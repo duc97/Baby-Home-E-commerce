@@ -1,0 +1,48 @@
+networks:
+  dev:
+    name: nhabe-dev
+
+volumes:
+  postgres_data:
+  nats_data:
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nhabe}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nhabe_dev_only}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - dev
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nhabe}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  cache:
+    image: ${CACHE_IMAGE:-redis:7-alpine}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    networks:
+      - dev
+
+  nats:
+    image: nats:2-alpine
+    restart: unless-stopped
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports:
+      - "127.0.0.1:4222:4222" # client
+      - "127.0.0.1:8222:8222" # HTTP monitoring (/healthz, /varz, /jsz)
+    volumes:
+      - nats_data:/data
+    networks:
+      - dev
