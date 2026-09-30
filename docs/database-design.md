@@ -896,7 +896,7 @@ CREATE INDEX idempotency_keys_created_idx ON idempotency_keys (created_at);   --
 
 **Quyết định: đặt hàng phải đăng nhập** (`orders.user_id` có giá trị lúc tạo). Đăng nhập bằng OTP chỉ mất vài giây, và bắt buộc đăng nhập giữ cho idempotency, "đơn của tôi", điểm thưởng, quyền xoá dữ liệu đơn giản hơn nhiều. Nếu kinh doanh cần mua không đăng nhập — ghi ở `backend-plan.md` §13, đổi `idempotency_keys` sang khoá theo phiên.
 
-**Hoá đơn điện tử và thuế** chưa có bảng — việc chặn launch ở `backend-plan.md` §13, thêm khi chốt nhà cung cấp hoá đơn (§11).
+**Hoá đơn điện tử và thuế** chưa có bảng (bối cảnh pháp lý ở `backend-plan.md` §13, thêm khi chốt nhà cung cấp hoá đơn — §11).
 
 ### 5.2. Vận chuyển
 
@@ -1427,15 +1427,15 @@ Theo §0 của `backend-plan.md` (1,5 nghìn đơn/ngày, 150 nghìn người d�
 
 **Partition chưa dùng ngay**: partition làm mọi truy vấn phải có khoá partition và làm migration phức tạp hơn. Dưới vài chục triệu dòng, index đúng là đủ.
 
-**Cố ý chưa làm — và thời điểm phải làm:**
+**Cố ý chưa làm — và thời điểm phải làm nếu dự án trở thành sản phẩm thật:**
 
-| Chưa có                                                                     | Làm khi                                                                   |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Hoá đơn điện tử: thuế suất theo dòng, bảng `invoices`, mã số thuế người mua | Trước launch — ngay khi chốt nhà cung cấp hoá đơn (`backend-plan.md` §13) |
-| Đổi/trả một phần đơn (RMA: `returns`, `return_items`)                       | Trước khi mở tính năng đổi trả cho khách                                  |
-| Thông tin chuyển khoản để hoàn tiền đơn COD                                 | Khi mở hoàn tiền COD                                                      |
-| Cấu hình chi tiết NATS/Kafka (dung lượng, cảnh báo tụt lại, tombstone)      | B9 — trước khi lên production                                             |
-| ACL Redis theo service                                                      | B9 — trước khi lên production                                             |
+| Chưa có                                                                     | Làm khi                                                                       |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Hoá đơn điện tử: thuế suất theo dòng, bảng `invoices`, mã số thuế người mua | Ngay khi chốt nhà cung cấp hoá đơn (bối cảnh pháp lý — `backend-plan.md` §13) |
+| Đổi/trả một phần đơn (RMA: `returns`, `return_items`)                       | Trước khi mở tính năng đổi trả cho khách                                      |
+| Thông tin chuyển khoản để hoàn tiền đơn COD                                 | Khi mở hoàn tiền COD                                                          |
+| Cấu hình chi tiết NATS/Kafka (dung lượng, cảnh báo tụt lại, tombstone)      | B9 — trước khi lên production                                                 |
+| ACL Redis theo service                                                      | B9 — trước khi lên production                                                 |
 
 ---
 
