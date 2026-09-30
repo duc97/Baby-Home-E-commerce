@@ -68,6 +68,8 @@ Verify: không mở được browser trong sandbox, nên xác nhận bằng các
 **Làm gì**: ESLint + Prettier + husky/lint-staged.
 **Xong khi**: Cố tình commit một file sai format → bị hook chặn lại.
 
+> **Cập nhật ở backend B0.3**: husky đã được bỏ. Hook của cả repo giờ là `.githooks/pre-commit` (shell thuần, `git config core.hooksPath .githooks`), vẫn gọi đúng `cd apps/storefront && pnpm exec lint-staged` cho phần frontend rồi chạy thêm lint Go. Phần dưới giữ lại làm lịch sử — cách nối hook mô tả ở đó không còn dùng; xem `CLAUDE.md` mục "Pre-commit hook".
+
 **Đã làm** (2026-09-22): mọi thứ (`package.json`, `.prettierrc.json`, `.prettierignore`, `lint-staged.config.mjs`, `.husky/`) nằm gọn trong **`apps/storefront/`**, không có gì ở repo root. ESLint đã có sẵn từ `create-next-app`, thêm `eslint-config-prettier` để tắt các rule format trùng với Prettier.
 
 **Lần đầu tôi làm sai**: đặt toàn bộ tooling này ở repo root, với lý do "git hook vốn dĩ là repo-wide". Bị nhắc lại là làm vậy không clean vì hiện tại toàn repo chỉ có `apps/storefront` là code thật — mọi thư mục khác chỉ là `README.md` placeholder. Cái giá phải trả đã hiện ra ngay: 2 `pnpm-lock.yaml` (root + `apps/storefront`) làm Turbopack suy luận sai project root, phải vá bằng `turbopack: { root: __dirname }`. Đó là dấu hiệu cấu trúc không tự nhiên — đã dọn lại toàn bộ vào `apps/storefront`, bỏ được luôn dòng vá đó (`next.config.ts` giờ trống trơn).

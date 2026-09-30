@@ -36,7 +36,7 @@ Three decisions that shape everything downstream:
 
 Each placeholder folder's `README.md` is the source of truth for what's planned there — read it before scaffolding real code into that folder, and update it (or delete it once superseded by real content) as that part of the system gets built.
 
-**There is no root-level `package.json` and none should be added casually.** All JS/TS tooling (deps, Prettier, lint-staged, husky) lives inside `apps/storefront/` — see "Pre-commit hook" below for why, and for the real constraint (husky v9 requires `.git` in the same directory as its `package.json`) that shapes how this has to be wired. Before adding a root `package.json` for any future reason (a second Node app, a pnpm workspace), re-read that section — it documents a real, tested limitation, not just a style preference.
+**There is no root-level `package.json` and none should be added casually.** All JS/TS tooling (deps, Prettier, lint-staged) lives inside `apps/storefront/` — the repo-wide hook is a plain shell script in `.githooks/`, so nothing at the root needs Node (see "Pre-commit hook" below). An earlier root-level `package.json` attempt had a real, immediate cost (two `pnpm-lock.yaml` files confusing Turbopack's project-root inference); re-read that section before adding one for any future reason (a second Node app, a pnpm workspace).
 
 ## Running the storefront locally
 
@@ -65,18 +65,12 @@ npx tsc --noEmit   # type-check
 
 ## Pre-commit hook
 
-Everything (`package.json`, `.prettierrc.json`, `.prettierignore`, `lint-staged.config.mjs`, `.husky/`) lives inside `apps/storefront/` — there is deliberately no root-level copy of any of this. For staged files under `apps/storefront/` (excluding `_prototype/`): `*.{ts,tsx,js,jsx}` get Prettier then ESLint `--fix`; `*.{json,css}` get Prettier only. A file that fails to parse (not just misformatted) aborts the whole commit with a non-zero exit — verified by actually staging a syntax-broken file and running `git commit` from the repo root (it failed, no commit was created) versus a merely-misformatted-but-valid file (auto-fixed, exit 0).
+**One hook for the whole repo: `.githooks/pre-commit`, a plain shell script.** One-time per clone (and in CI): `git config core.hooksPath .githooks`. Git runs hooks with cwd at the repo root; the script runs two checks in order, and either failing aborts the commit:
 
-**Why this couldn't just be `"prepare": "husky"` like a normal single-repo project**: husky v9's setup function hard-checks `fs.existsSync('.git')` **in its own process's cwd**, with no upward directory search — verified directly from `node_modules/husky/index.js`. Since `apps/storefront` has no `.git` of its own (it's a subdirectory of this repo), running husky's setup from there always no-ops (prints `.git can't be found`, but doesn't fail the `pnpm install` — the CLI always exits 0 regardless). The one-time fix: husky's underlying function takes the hooks-directory as an argument, so it was invoked directly from the **repo root** with that argument pointing into the subdirectory:
+1. **Frontend** — `cd apps/storefront && pnpm exec lint-staged` (config: `apps/storefront/lint-staged.config.mjs`, all JS tooling stays inside `apps/storefront/`). For staged files under `apps/storefront/` (excluding `_prototype/`): `*.{ts,tsx,js,jsx}` get Prettier then ESLint `--fix`; `*.{json,css}` get Prettier only. A file that fails to parse aborts the commit; a merely misformatted one is auto-fixed. No matching staged files → it prints "could not find any staged files" and passes.
+2. **Backend** — `backend/scripts/pre-commit.sh`: if any `backend/**/*.go` is staged, runs `backend/scripts/lint.sh` (golangci-lint v2.14.0, pinned via `go run`, config `backend/.golangci.yml`: `standard` set + `gosec` + `revive`, `gofmt` as formatter) over the whole module. **Check only, no auto-fix** — fix by hand or `backend/scripts/lint.sh fmt`.
 
-```bash
-# from the repo root, one-time (already done for this repo)
-node apps/storefront/node_modules/husky/bin.js apps/storefront/.husky
-```
-
-This sets `git config core.hooksPath apps/storefront/.husky/_` (check with `git config core.hooksPath`) and generates the internal shim files under `apps/storefront/.husky/_/`. The user-editable hook itself is `apps/storefront/.husky/pre-commit`, a two-line script — because git always runs hooks with cwd at the repo root regardless of where `core.hooksPath` points, that script's first line is `cd apps/storefront` before running `pnpm exec lint-staged`.
-
-**The tradeoff, stated plainly**: a fresh clone does not get the hook wired up automatically via `pnpm install` (unlike a normal husky setup) — `apps/storefront/package.json`'s `"prepare": "husky"` script is a harmless no-op there for the reason above. Anyone setting up a fresh clone (or CI) needs to run the one-time command above once. This was a deliberate tradeoff, chosen after an earlier attempt put `package.json`/`lint-staged.config.mjs`/`.husky` at the repo root and found the cost was already real and immediate (two `pnpm-lock.yaml` files confusing Turbopack's project-root inference) for a benefit (support for future non-frontend pre-commit checks) that doesn't exist yet — reconsider a root orchestrator only once `backend/services/*` actually needs pre-commit checks of its own, not before.
+**Why not husky** (used until B0.3): husky v9's setup hard-checks `fs.existsSync('.git')` in its own cwd with no upward search, so from `apps/storefront` it silently no-ops; the workaround was invoking husky's bin from the repo root with a hooks dir inside `apps/storefront/.husky`, which put the repo-wide hook inside the frontend app. Once the backend needed its own check, a root `.githooks/` script was simpler than keeping that workaround, and it needs no root `package.json`.
 
 ## Architecture — apps/storefront (the real Next.js app)
 

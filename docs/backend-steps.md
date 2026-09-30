@@ -67,6 +67,7 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 **Xong khi**: Cố ý viết một dòng bỏ qua lỗi (`f.Close()` không kiểm tra err) → lint báo lỗi, commit bị chặn.
 **Vì sao**: `errcheck` bắt đúng loại bug Go hay gặp nhất: lỗi trả về bị lờ đi.
 **Lưu ý**: `CLAUDE.md` đã ghi pre-commit hiện chỉ nằm trong `apps/storefront/` và "chỉ cân nhắc orchestrator ở root khi `backend/services/*` thật sự cần pre-commit" — **đây chính là lúc đó**. Đọc lại mục "Pre-commit hook" trong `CLAUDE.md` trước khi quyết định cách gộp.
+**Đã làm**: hook chung `.githooks/pre-commit` (shell thuần, `git config core.hooksPath .githooks`) chạy lint-staged của storefront rồi `backend/scripts/pre-commit.sh`; bỏ husky. `golangci-lint` v2.14.0 pin qua `go run` (`backend/scripts/lint.sh`), cấu hình `backend/.golangci.yml` — nằm trong `backend/` chứ không ở gốc repo, theo `go.mod`. Chỉ kiểm tra, không tự sửa. Đã thử bằng `git commit` thật: file Go bỏ qua lỗi `f.Close()` → bị chặn (`errcheck`, kèm `gofmt`, `gosec`, `revive`); file `.ts` sai cú pháp → vẫn bị lint-staged chặn qua hook mới.
 
 ### Bước B0.4 — Bazel + Gazelle cho Go
 
