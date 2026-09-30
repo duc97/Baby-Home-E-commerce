@@ -8,6 +8,11 @@ volumes:
     name: nhabe-postgres-restore-data
   pgbackrest_repo:
   nats_data:
+  vault_data:
+  vault_logs:
+  vault_agent_catalog_auth:
+    name: nhabe-vault-agent-catalog-auth # vault.sh setup writes here by name
+  catalog_secrets:
 
 services:
   postgres:
@@ -92,6 +97,53 @@ services:
       interval: 1s
       timeout: 3s
       retries: 30
+
+  # Production-like: raft storage, starts sealed, needs `vault operator init` once and an
+  # unseal after every restart (infra/scripts/vault.sh). Unseal keys/root token stay with you.
+  vault:
+    image: hashicorp/vault:2.1.1
+    restart: unless-stopped
+    command: server
+    environment:
+      VAULT_ADDR: http://127.0.0.1:8200
+    ports:
+      - "127.0.0.1:8200:8200" # API + UI
+    volumes:
+      - ./vault/vault.hcl:/vault/config/vault.hcl:ro
+      - vault_data:/vault/file
+      - vault_logs:/vault/logs # audit log
+    networks:
+      - dev
+    healthcheck:
+      # Healthy only when unsealed (`vault status` exits 2 while sealed).
+      test: ["CMD", "vault", "status"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+
+  vault-agent-catalog:
+    image: hashicorp/vault:2.1.1
+    restart: unless-stopped
+    command: agent -config=/vault/config/agent.hcl
+    volumes:
+      - ./vault/agent-catalog.hcl:/vault/config/agent.hcl:ro
+      - ./vault/templates:/vault/templates:ro
+      - vault_agent_catalog_auth:/vault/auth:ro # AppRole role_id/secret_id, written by vault.sh setup
+      - catalog_secrets:/vault/file # rendered output; the entrypoint chowns /vault/file to the vault user
+    networks:
+      - dev
+    depends_on:
+      - vault
+
+  # Uses the rendered credential without printing it: vault.sh verify runs SQL through it.
+  vault-verify-catalog:
+    profiles: [tools]
+    image: postgres:17
+    entrypoint: ["sh", "-c", 'exec psql "$$(cat /run/secrets/catalog/database_url)" "$$@"', "psql"]
+    volumes:
+      - catalog_secrets:/run/secrets/catalog:ro
+    networks:
+      - dev
 
   cache:
     image: ${CACHE_IMAGE:-redis:7-alpine}

@@ -85,6 +85,19 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 
 ---
 
+### Bước B0.6 — Vault (làm sớm, trước B1.1)
+
+**Làm gì**: Vault chạy giống production (raft, unseal Shamir 3/5), audit log ra file, database secrets engine cấp user Postgres tạm cho `<svc>-app`/`<svc>-migrator` của cả 7 service, AppRole + Vault Agent cho `catalog` ghi credential ra file (`backend-plan.md` §9.6).
+**Xong khi** (`infra/scripts/vault.sh verify`, không in secret nào):
+
+- Agent ghi được file; Postgres có user `v-approle-catalog-...` có hạn 1 giờ, là thành viên `catalog_app`.
+- Kết nối `catalog` bằng credential đó được; `CREATE TABLE` → `permission denied`; `\c cart` → `permission denied`.
+- Mật khẩu ban đầu của `vault_admin` bị từ chối (Vault đã xoay) — kiểm tra **qua mạng Docker**, không qua `127.0.0.1` trong container Postgres (image mặc định `trust` loopback, kiểm tra mật khẩu ở đó không chứng minh gì).
+- Khởi động lại Vault → sealed, nhưng credential đã cấp vẫn kết nối được tới khi hết hạn.
+
+**Vì sao làm trước B1.1**: B1.1 chốt cách service đọc secret (`_FILE`), nên dựng nguồn cấp secret thật trước để hợp đồng đó được kiểm chứng ngay, không phải đoán.
+**Tìm hiểu sâu**: Shamir's Secret Sharing; vì sao "secret zero" (thứ dùng để lấy mọi secret khác — ở đây là `secret_id` của AppRole) là bài toán không biến mất, chỉ chuyển chỗ. Đọc: tài liệu Vault về AppRole "pull vs push" và response wrapping.
+
 ## Giai đoạn B1 — `backend/libs/go-common` + service mẫu
 
 ### Bước B1.1 — Config từ biến môi trường, đặt tên có namespace
@@ -670,7 +683,7 @@ Trước mắt **không dùng Kubernetes**: toàn bộ hệ thống chạy thàn
 ### Bước B9.2 — Postgres: một container, backup ra ngoài máy
 
 **Làm gì**: Một container Postgres. Script khởi tạo tạo **mỗi service một database + một role** chỉ có quyền trên database đó (`backend-plan.md` §4.1). Backup **liên tục** (WAL archive) + base backup hằng ngày bằng công cụ như pgBackRest hoặc WAL-G, đẩy lên object storage **ngoài máy và ngoài nhà** (B2/R2). Cứng hoá theo `backend-plan.md` §4.1: `REVOKE CONNECT ... FROM PUBLIC`, `CONNECTION LIMIT` theo role, `statement_timeout` + `idle_in_transaction_session_timeout` theo role, autovacuum riêng cho bảng ghi/xoá liên tục. Container Postgres `mem_limit` ~4 GB (`shared_buffers` ~1 GB, `effective_cache_size` ~3 GB — lý do ở §9.2). Backup **mã hoá phía mình** trước khi đẩy lên. PgBouncer chưa bắt buộc ở giai đoạn này (~80–85 kết nối kể cả relay, sweeper, backup, exporter — dưới mức 100 mặc định) — thêm khi số kết nối tiến gần giới hạn.
-**Đã làm sớm ở môi trường dev** (`infra/README.md`): database + role theo service, `REVOKE CONNECT ... FROM PUBLIC`, pgBackRest + WAL archive + PITR, restore thành instance riêng (cổng 5433) — mục (1) và (4) của "Xong khi" đã chạy thử được trên dev. **Còn lại cho bước này**: repo thứ hai ngoài máy (B2/R2) + `repo-cipher-type` với passphrase do bạn tự quản lý (SOPS), `CONNECTION LIMIT`/timeout theo role, autovacuum, `mem_limit`, và chạy lại toàn bộ "Xong khi" trên máy production.
+**Đã làm sớm ở môi trường dev** (`infra/README.md`): database + role theo service, `REVOKE CONNECT ... FROM PUBLIC`, pgBackRest + WAL archive + PITR, restore thành instance riêng (cổng 5433) — mục (1) và (4) của "Xong khi" đã chạy thử được trên dev. **Còn lại cho bước này**: repo thứ hai ngoài máy (B2/R2) + `repo-cipher-type` với passphrase lấy từ Vault, `CONNECTION LIMIT`/timeout theo role, autovacuum, `mem_limit`, **siết `pg_hba.conf`** (image mặc định `trust` mọi kết nối loopback/socket trong container — ai chạy được lệnh trong container Postgres là vào được bằng bất kỳ role nào, kể cả superuser), và chạy lại toàn bộ "Xong khi" trên máy production.
 **Xong khi**:
 
 1. Role của `cart` **không `CONNECT` được** vào database của `catalog` (không chỉ là không đọc được bảng — mặc định Postgres cho mọi role kết nối vào mọi database).

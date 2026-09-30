@@ -24,6 +24,21 @@ Deployment and local-orchestration infrastructure (not populated yet — nothing
 
 Why no ORM-style auto-migration or Atlas: see the reasoning recorded in `docs/backend-plan.md` §1 (Migration row).
 
+### Vault (`scripts/vault.sh`) — secrets, production-like
+
+Raft storage on `vault_data`, starts **sealed**, Shamir unseal (3 of 5 keys), audit log in `vault_logs`, UI at http://127.0.0.1:8200. Services never talk to Vault: a Vault Agent next to each service logs in with AppRole and keeps secrets rendered to files (`vault-agent-catalog` → volume `catalog_secrets`, file `database_url`), read via `<SVC>_<KEY>_FILE`. Design and reasoning: `docs/backend-plan.md` §9.6.
+
+| Command | Who | |
+| --- | --- | --- |
+| `vault.sh init` | **you, own terminal, once** | prints 5 unseal keys + root token — store them (password manager), never paste them into a chat/AI session |
+| `vault.sh unseal` | **you, after every Vault restart** | paste 3 different keys, one per prompt (hidden input) |
+| `vault.sh setup` | **you** (asks for the root token) | idempotent: audit device, database engine (connects as `vault_admin`, then rotates its password so only Vault knows it), `<svc>-app`/`<svc>-migrator` roles + policies for all 7 services, AppRole for catalog, writes `role_id`/`secret_id` into the agent's auth volume |
+| `vault.sh status`, `vault.sh verify` | anyone | no secrets printed; verify checks agent → file → short-lived Postgres user → permissions |
+
+- Short-lived users: `default_ttl=1h`, `max_ttl=24h` (migrator 4h). A sealed Vault does not break running services until their credential expires.
+- Dev shortcuts (not production): listener without TLS (ports on 127.0.0.1 only), AppRole `secret_id` never expires and stays on disk for agent restarts (production: short TTL + response wrapping), single node without auto-unseal.
+- `postgres/init/03-vault-admin.sh` creates `vault_admin` (`CREATEROLE`, holds each `<svc>_app`/`<svc>_migrator` WITH ADMIN OPTION, as PG16+ requires).
+
 ### One-time ZFS setup (needs sudo, only on a ZFS machine)
 
 ```bash
