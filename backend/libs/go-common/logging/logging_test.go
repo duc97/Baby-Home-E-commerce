@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"maps"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -70,6 +72,18 @@ func TestLogLineFollowsTheSchema(t *testing.T) {
 	}
 	if _, ok := got["time"]; ok {
 		t.Error(`slog's default "time" key must be renamed to "timestamp"`)
+	}
+}
+
+func TestLogLineNamesTheCallingFileAndLine(t *testing.T) {
+	logger, buf := newLogger(t, logging.Config{Service: "catalog", Env: "dev"})
+
+	logger.Info("here")
+	_, _, line, _ := runtime.Caller(0)
+
+	want := fmt.Sprintf("libs/go-common/logging/logging_test.go:%d", line-1)
+	if got := only(t, buf)["source"]; got != want {
+		t.Errorf("source = %v, want %q (module-relative, not an absolute build path)", got, want)
 	}
 }
 

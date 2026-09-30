@@ -56,6 +56,9 @@ func TestMiddlewareGeneratesRequestIDAndLogsOneAccessLine(t *testing.T) {
 	if _, ok := access["duration_ms"]; !ok {
 		t.Error("access line has no duration_ms")
 	}
+	if src, _ := access["source"].(string); !strings.HasPrefix(src, "libs/go-common/logging/middleware.go:") {
+		t.Errorf("access line source = %q, want the middleware's own line", src)
+	}
 	for k, v := range access {
 		if s, ok := v.(string); ok && strings.Contains(s, "0901234567") {
 			t.Errorf("query string leaked into %s: %v", k, v)

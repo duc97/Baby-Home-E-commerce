@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -46,13 +47,28 @@ func New(w io.Writer, cfg Config) (*slog.Logger, error) {
 	if level == nil {
 		level = slog.LevelInfo
 	}
-	json := slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level, ReplaceAttr: replaceAttr})
+	json := slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level, AddSource: true, ReplaceAttr: replaceAttr})
 	return slog.New(contextHandler{json}).With("service", cfg.Service, "env", cfg.Env), nil
 }
 
+// moduleRoot is how the compiler recorded this module's root: an absolute directory with
+// `go build`, the module path with -trimpath (Bazel). Derived from this file's own path.
+var moduleRoot = func() string {
+	_, file, _, _ := runtime.Caller(0)
+	return strings.TrimSuffix(file, "libs/go-common/logging/logging.go")
+}()
+
 func replaceAttr(groups []string, a slog.Attr) slog.Attr {
-	if len(groups) == 0 && a.Key == slog.TimeKey {
-		return slog.Time("timestamp", a.Value.Time().UTC())
+	if len(groups) == 0 {
+		switch a.Key {
+		case slog.TimeKey:
+			return slog.Time("timestamp", a.Value.Time().UTC())
+		case slog.SourceKey:
+			// One clickable "path:line", relative to the module root, same for every build.
+			if src, ok := a.Value.Any().(*slog.Source); ok {
+				return slog.String("source", fmt.Sprintf("%s:%d", strings.TrimPrefix(src.File, moduleRoot), src.Line))
+			}
+		}
 	}
 	if isSensitive(a.Key) {
 		return slog.String(a.Key, redacted)
