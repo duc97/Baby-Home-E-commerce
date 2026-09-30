@@ -151,6 +151,7 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 ### Bước B2.1 — Schema `catalog` (làm trước mọi thứ khác)
 
 **Làm gì**: Migration đầu tiên theo đúng `database-design.md` §2.2 (trừ `reviews` — B7.5) + bảng hạ tầng §1.1: thương hiệu, danh mục (có `path`), sản phẩm + bản dịch + lịch sử slug + `product_stats`, **trục biến thể + SKU + combo**, lịch giá, **kho (một kho mặc định), tồn kho theo (kho, SKU), lô hàng có hạn dùng**, phiếu giữ kho, `lot_allocations`, sổ cái `inventory_movements`. Cột **`promotion_restricted`** trên `products` (sữa công thức cho trẻ dưới 24 tháng không được khuyến mãi — `backend-plan.md` §13). Tiền là `bigint`, ID là UUIDv7. Role runtime bị `REVOKE UPDATE, DELETE` trên các bảng chỉ-ghi-thêm (`database-design.md` §1).
+**Công cụ đã có sẵn** (`infra/README.md`, mục "Database tooling"): database `catalog` + role `catalog_migrator`/`catalog_app` đã được tạo lúc init; viết DDL mong muốn vào `backend/services/catalog/schema/*.sql` → `infra/scripts/schema.sh catalog diff <tên>` sinh migration goose → **đọc lại và sửa tay** (REVOKE cho bảng chỉ-ghi-thêm, `EXCLUDE`… công cụ có thể không sinh đủ) → `infra/scripts/migrate.sh catalog up`. Binary `cmd/migrate` của service (nhúng migration, dùng cho deploy) vẫn là việc của bước này.
 **Xong khi**:
 
 - Chạy migration lên/xuống (`goose up` rồi `goose down`) không lỗi.
@@ -668,6 +669,7 @@ Trước mắt **không dùng Kubernetes**: toàn bộ hệ thống chạy thàn
 ### Bước B9.2 — Postgres: một container, backup ra ngoài máy
 
 **Làm gì**: Một container Postgres. Script khởi tạo tạo **mỗi service một database + một role** chỉ có quyền trên database đó (`backend-plan.md` §4.1). Backup **liên tục** (WAL archive) + base backup hằng ngày bằng công cụ như pgBackRest hoặc WAL-G, đẩy lên object storage **ngoài máy và ngoài nhà** (B2/R2). Cứng hoá theo `backend-plan.md` §4.1: `REVOKE CONNECT ... FROM PUBLIC`, `CONNECTION LIMIT` theo role, `statement_timeout` + `idle_in_transaction_session_timeout` theo role, autovacuum riêng cho bảng ghi/xoá liên tục. Container Postgres `mem_limit` ~4 GB (`shared_buffers` ~1 GB, `effective_cache_size` ~3 GB — lý do ở §9.2). Backup **mã hoá phía mình** trước khi đẩy lên. PgBouncer chưa bắt buộc ở giai đoạn này (~80–85 kết nối kể cả relay, sweeper, backup, exporter — dưới mức 100 mặc định) — thêm khi số kết nối tiến gần giới hạn.
+**Đã làm sớm ở môi trường dev** (`infra/README.md`): database + role theo service, `REVOKE CONNECT ... FROM PUBLIC`, pgBackRest + WAL archive + PITR, restore thành instance riêng (cổng 5433) — mục (1) và (4) của "Xong khi" đã chạy thử được trên dev. **Còn lại cho bước này**: repo thứ hai ngoài máy (B2/R2) + `repo-cipher-type` với passphrase do bạn tự quản lý (SOPS), `CONNECTION LIMIT`/timeout theo role, autovacuum, `mem_limit`, và chạy lại toàn bộ "Xong khi" trên máy production.
 **Xong khi**:
 
 1. Role của `cart` **không `CONNECT` được** vào database của `catalog` (không chỉ là không đọc được bảng — mặc định Postgres cho mọi role kết nối vào mọi database).

@@ -4,21 +4,41 @@ networks:
 
 volumes:
   postgres_data:
+  postgres_restore_data:
+    name: nhabe-postgres-restore-data
+  pgbackrest_repo:
   nats_data:
 
 services:
   postgres:
-    image: postgres:17
+    build: ./postgres
+    image: nhabe-dev/postgres:17
     restart: unless-stopped
-    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=pgbackrest --stanza=main archive-push %p
+      # Force a WAL segment switch at least every 60s so PITR can reach recent points in time.
+      - -c
+      - archive_timeout=60
     environment:
+      PGDATA: /var/lib/postgresql/cluster/pgdata
       POSTGRES_USER: ${POSTGRES_USER:-nhabe}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nhabe_dev_only}
+      DEV_DB_PASSWORD: ${DEV_DB_PASSWORD:-dev_only}
+      PGBACKREST_PG1_USER: ${POSTGRES_USER:-nhabe}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # On a ZFS machine, docker-compose.zfs.yml replaces this with the dataset (see infra/README.md).
+      - postgres_data:/var/lib/postgresql/cluster
+      - pgbackrest_repo:/var/lib/pgbackrest
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./postgres/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
     networks:
       - dev
     healthcheck:
@@ -26,6 +46,52 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Restored copy (restore.sh new / snapshot.sh restore-new) — like RDS "restore to a new instance":
+  # the main cluster is never touched. archive_mode=off so the copy can never push WAL into the repo.
+  postgres-restore:
+    profiles: [restore]
+    image: nhabe-dev/postgres:17
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - archive_mode=off
+    environment:
+      PGDATA: /var/lib/postgresql/cluster/pgdata
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_restore_data:/var/lib/postgresql/cluster
+      - pgbackrest_repo:/var/lib/pgbackrest:ro
+      - ./postgres/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+    networks:
+      - dev
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nhabe}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Throwaway server for schema.sh (pg-schema-diff): tmpfs, recreated on every run, never holds real data.
+  schema-dev:
+    profiles: [tools]
+    image: postgres:17
+    command: ["postgres", "-c", "fsync=off", "-c", "full_page_writes=off", "-c", "synchronous_commit=off"]
+    environment:
+      POSTGRES_PASSWORD: schema_dev
+    tmpfs:
+      - /var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5434:5432"
+    networks:
+      - dev
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
 
   cache:
     image: ${CACHE_IMAGE:-redis:7-alpine}
