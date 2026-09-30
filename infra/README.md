@@ -1,6 +1,6 @@
 # infra
 
-Deployment and local-orchestration infrastructure (not populated yet — nothing to orchestrate until `services/*` exist). Everything is **self-hosted**; there is no cloud provider and no managed database. Decisions and reasoning: `docs/backend-plan.md` §9.
+Deployment and local-orchestration infrastructure (not populated yet — nothing to orchestrate until `backend/services/*` exist). Everything is **self-hosted**; there is no cloud provider and no managed database. Decisions and reasoning: `docs/backend-plan.md` §9.
 
 **Current target: Docker containers on a single machine, orchestrated with Docker Compose.** Kubernetes comes later and is not designed in detail yet (`docs/backend-plan.md` §9.5).
 

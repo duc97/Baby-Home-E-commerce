@@ -47,11 +47,11 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 
 ## Giai đoạn B0 — Nền repo & môi trường local
 
-### Bước B0.1 — `go.mod` ở root
+### Bước B0.1 — `go.mod` trong `backend/`
 
-**Làm gì**: `go mod init` ở root repo (module path theo tên repo). Tạo thư mục `services/`, `libs/` theo đúng cấu trúc đã chốt. Thêm `toolchain` directive để mọi máy dùng cùng bản Go.
-**Xong khi**: `go build ./...` và `go vet ./...` chạy sạch (dù chưa có gì nhiều).
-**Vì sao**: Một module duy nhất là điều kiện để Gazelle hoạt động trơn (`backend-plan.md` §1). Chốt module path ngay từ đầu vì đổi sau phải sửa mọi dòng import.
+**Làm gì**: `go mod init` **trong thư mục `backend/`**, không phải ở gốc repo — vì phần còn lại của repo (`apps/storefront`) không phải code Go, đặt `go.mod` ở gốc sẽ khiến module path trỏ vào cả những thứ không liên quan. Module path = URL repo + hậu tố `/backend` (ví dụ `github.com/<user>/<repo>/backend`). Tạo thư mục `backend/services/`, `backend/libs/` theo đúng cấu trúc đã chốt. Directive `go` ghi đúng bản patch (`go 1.x.y`) — từ Go 1.21 trở đi, chính dòng `go` này (không cần thêm dòng `toolchain` riêng nếu trùng bản đang cài) đã đóng vai trò pin bản Go, nhờ `GOTOOLCHAIN=auto` tự tải đúng bản khi máy khác có bản thấp hơn.
+**Xong khi**: Từ trong `backend/`: `go build ./...` chạy sạch (chỉ có warning vô hại "matched no packages" vì chưa có file `.go`); `go vet ./...` báo "no packages to vet" — đây **không phải lỗi**, chỉ là hành vi của Go khi chưa có gói nào để kiểm, sẽ tự hết khi có service đầu tiên ở B1.5. Lưu ý: các lệnh `go build`/`go test`/`go vet` phải chạy với cwd là `backend/` (hoặc dùng `go -C backend ...`), không chạy được `./...` từ gốc repo vì `go.mod` không nằm ở đó.
+**Vì sao**: Một module duy nhất là điều kiện để Gazelle hoạt động trơn (`backend-plan.md` §1). Đặt trong `backend/` thay vì gốc repo giữ ranh giới Go tách bạch khỏi phần frontend — không có tác động kỹ thuật (Go/Bazel không quan tâm độ sâu thư mục), nhưng module path tự nói đúng phạm vi của nó. Chốt module path ngay từ đầu vì đổi sau phải sửa mọi dòng import.
 **Tìm hiểu sâu**: Go modules — `go.mod`, `go.sum`, MVS (Minimal Version Selection: vì sao Go chọn bản _thấp nhất_ thoả mãn mọi yêu cầu, khác npm). Đọc: Go Modules Reference.
 
 ### Bước B0.2 — Hạ tầng local bằng docker-compose
@@ -66,25 +66,25 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 **Làm gì**: `golangci-lint` với file cấu hình ở root (bật tối thiểu: `errcheck`, `govet`, `staticcheck`, `gosec`, `revive`). Pre-commit chạy `gofmt` + lint cho file `.go` đã stage.
 **Xong khi**: Cố ý viết một dòng bỏ qua lỗi (`f.Close()` không kiểm tra err) → lint báo lỗi, commit bị chặn.
 **Vì sao**: `errcheck` bắt đúng loại bug Go hay gặp nhất: lỗi trả về bị lờ đi.
-**Lưu ý**: `CLAUDE.md` đã ghi pre-commit hiện chỉ nằm trong `apps/storefront/` và "chỉ cân nhắc orchestrator ở root khi `services/*` thật sự cần pre-commit" — **đây chính là lúc đó**. Đọc lại mục "Pre-commit hook" trong `CLAUDE.md` trước khi quyết định cách gộp.
+**Lưu ý**: `CLAUDE.md` đã ghi pre-commit hiện chỉ nằm trong `apps/storefront/` và "chỉ cân nhắc orchestrator ở root khi `backend/services/*` thật sự cần pre-commit" — **đây chính là lúc đó**. Đọc lại mục "Pre-commit hook" trong `CLAUDE.md` trước khi quyết định cách gộp.
 
 ### Bước B0.4 — Bazel + Gazelle cho Go
 
 **Làm gì**: `MODULE.bazel` (bzlmod), `.bazelversion`, `rules_go`, Gazelle. Chạy Gazelle sinh `BUILD.bazel`.
-**Xong khi**: `bazel build //services/...` và `go build ./...` **cùng** chạy được. Đổi một dòng import, chạy lại Gazelle → BUILD file tự cập nhật.
+**Xong khi**: `bazel build //backend/services/...` và `go build ./...` **cùng** chạy được. Đổi một dòng import, chạy lại Gazelle → BUILD file tự cập nhật.
 **Vì sao**: Giữ được cả hai đường: học/dev bằng `go` chuẩn, CI/image bằng Bazel.
 **Tìm hiểu sâu**: Hermetic build là gì, vì sao Bazel cache được kết quả build giữa các máy. Đọc: tài liệu `rules_go` và Gazelle; phần "visibility" của Bazel.
 
 ### Bước B0.5 — Protobuf với `buf`
 
-**Làm gì**: `libs/proto/buf.yaml`, bật `buf lint`. Viết một file proto nhỏ (`health/v1`) để thử luồng sinh code `connect-go`.
+**Làm gì**: `backend/libs/proto/buf.yaml`, bật `buf lint`. Viết một file proto nhỏ (`health/v1`) để thử luồng sinh code `connect-go`.
 **Xong khi**: `buf lint` sạch; cố ý xoá một trường khỏi message rồi chạy `buf breaking` so với nhánh main → bị báo breaking change.
 **Vì sao**: Contract đổi âm thầm là nguồn lỗi khó tìm nhất giữa các service. `buf breaking` biến nó thành lỗi CI rõ ràng.
 **Tìm hiểu sâu**: Vì sao trong Protobuf **không bao giờ được tái sử dụng số thứ tự trường** (field number) đã xoá — dùng `reserved`.
 
 ---
 
-## Giai đoạn B1 — `libs/go-common` + service mẫu
+## Giai đoạn B1 — `backend/libs/go-common` + service mẫu
 
 ### Bước B1.1 — Config từ biến môi trường, đặt tên có namespace
 
@@ -95,7 +95,7 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 
 ### Bước B1.2 — Logger có cấu trúc, cùng schema cho mọi service
 
-**Làm gì**: Dùng `log/slog` (stdlib), output JSON, theo đúng schema trường ở `backend-plan.md` §8.1 (`timestamp`, `level`, `service`, `env`, `msg`, `trace_id`/`span_id`, `request_id`, `error` khi có, id nghiệp vụ khi liên quan). Viết **một** constructor `logging.New(service string) *slog.Logger` trong `libs/go-common/logging` — gắn sẵn `service`/`env`, và một middleware HTTP + interceptor gRPC tự gắn `request_id`/`trace_id` vào context, không để mỗi handler tự truyền tay. Bộ lọc chặn cứng các tên trường nhạy cảm (số điện thoại, token...) trước khi ghi ra — lưới an toàn, không chỉ dựa vào tự giác của người viết code sau này (`backend-plan.md` §6.3). Không bao giờ log token, mật khẩu, số điện thoại đầy đủ.
+**Làm gì**: Dùng `log/slog` (stdlib), output JSON, theo đúng schema trường ở `backend-plan.md` §8.1 (`timestamp`, `level`, `service`, `env`, `msg`, `trace_id`/`span_id`, `request_id`, `error` khi có, id nghiệp vụ khi liên quan). Viết **một** constructor `logging.New(service string) *slog.Logger` trong `backend/libs/go-common/logging` — gắn sẵn `service`/`env`, và một middleware HTTP + interceptor gRPC tự gắn `request_id`/`trace_id` vào context, không để mỗi handler tự truyền tay. Bộ lọc chặn cứng các tên trường nhạy cảm (số điện thoại, token...) trước khi ghi ra — lưới an toàn, không chỉ dựa vào tự giác của người viết code sau này (`backend-plan.md` §6.3). Không bao giờ log token, mật khẩu, số điện thoại đầy đủ.
 **Xong khi**:
 
 - Gọi một request → một dòng log JSON có đủ `service`, `env`, `msg`, `request_id`, `trace_id`, `span_id` (chuỗi rỗng chấp nhận được cho `trace_id` trước khi bật tracing ở B10, nhưng trường phải luôn có mặt).
@@ -119,7 +119,7 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 
 ### Bước B1.5 — Service mẫu chạy trọn
 
-**Làm gì**: `services/catalog` với `cmd/server/main.go` chỉ lắp ráp các phần trên + một endpoint `Ping`. Image build bằng `rules_oci` trên nền distroless.
+**Làm gì**: `backend/services/catalog` với `cmd/server/main.go` chỉ lắp ráp các phần trên + một endpoint `Ping`. Image build bằng `rules_oci` trên nền distroless.
 **Xong khi**: `bazel run` ra image, `docker run` image đó → `/readyz` 200. Kiểm tra dung lượng image (thường chỉ khoảng 10–20 MB).
 **Vì sao**: Service này là **khuôn** mà 7 service sau copy. Làm kỹ ở đây, tiết kiệm công ở mọi chỗ khác.
 **Tìm hiểu sâu**: Vì sao binary Go static + distroless nhỏ và an toàn (không có shell, không có package manager để kẻ tấn công dùng).
@@ -132,7 +132,7 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
    - `internal/model` không được import bất kỳ package nào khác trong module này (vòng trong cùng).
    - `internal/service` không được import `net/http`, `connectrpc.com/connect`, package do `sqlc` sinh (`internal/repository/sqlc` hoặc tương đương), hay driver `pgx` — chỉ được import `internal/model` và interface do chính nó khai báo.
    - `internal/repository` không được import `internal/handler`.
-2. Thêm vào `services/catalog` một use case thật đầu tiên (ví dụ `GetProduct`) xuyên đủ 3 lớp: `handler/` (parse request, gọi `service`, map lỗi), `service/` (định nghĩa interface `ProductRepository` nó cần, gọi qua interface đó), `repository/` (implement interface bằng `sqlc`).
+2. Thêm vào `backend/services/catalog` một use case thật đầu tiên (ví dụ `GetProduct`) xuyên đủ 3 lớp: `handler/` (parse request, gọi `service`, map lỗi), `service/` (định nghĩa interface `ProductRepository` nó cần, gọi qua interface đó), `repository/` (implement interface bằng `sqlc`).
 
 **Xong khi**:
 
@@ -177,7 +177,7 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 
 ### Bước B2.4 — Service layer + gRPC API
 
-**Làm gì**: `libs/proto/catalog/v1/catalog.proto`: `GetProduct`, `ListProducts`, `ListCategories`, `GetPrices` (dùng cho `cart`/`order` sau này), và bản **batch** `GetProducts(ids)`, `GetCategories(ids)` cho DataLoader của gateway (B3.3). Implement bằng `connect-go`.
+**Làm gì**: `backend/libs/proto/catalog/v1/catalog.proto`: `GetProduct`, `ListProducts`, `ListCategories`, `GetPrices` (dùng cho `cart`/`order` sau này), và bản **batch** `GetProducts(ids)`, `GetCategories(ids)` cho DataLoader của gateway (B3.3). Implement bằng `connect-go`.
 **Xong khi**: Gọi được bằng `buf curl` (hoặc `grpcurl`) và nhận dữ liệu đúng cho cả `vi` và `en`.
 **Vì sao**: `GetPrices` phải có ngay từ đầu vì cơ chế bảo vệ giá (`backend-plan.md` §5.5) phụ thuộc vào nó.
 
@@ -225,7 +225,7 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 
 ### Bước B2.8 — Đổi được cache giữa Redis và Dragonfly
 
-**Làm gì**: Mọi truy cập cache đi qua `libs/go-common/cache` (**Adapter pattern** — `backend-plan.md` §10.2: code nghiệp vụ gọi `cache.Get`/`cache.Set`, không biết bên dưới là Redis hay Dragonfly), theo 5 quy tắc tương thích ở `backend-plan.md` §4.4 (chỉ lệnh cốt lõi, không module, Lua script khai báo đủ `KEYS[]`, không cluster). Test tích hợp của package này chạy **hai lượt**: một lượt trên Redis, một lượt trên Dragonfly (testcontainers). Các script Lua của rate limit (B3.6) và cổng lọc flash sale cũng nằm trong bộ test này khi được viết.
+**Làm gì**: Mọi truy cập cache đi qua `backend/libs/go-common/cache` (**Adapter pattern** — `backend-plan.md` §10.2: code nghiệp vụ gọi `cache.Get`/`cache.Set`, không biết bên dưới là Redis hay Dragonfly), theo 5 quy tắc tương thích ở `backend-plan.md` §4.4 (chỉ lệnh cốt lõi, không module, Lua script khai báo đủ `KEYS[]`, không cluster). Test tích hợp của package này chạy **hai lượt**: một lượt trên Redis, một lượt trên Dragonfly (testcontainers). Các script Lua của rate limit (B3.6) và cổng lọc flash sale cũng nằm trong bộ test này khi được viết.
 **Xong khi**:
 
 - Test của package cache xanh trên **cả Redis lẫn Dragonfly**.
@@ -240,7 +240,7 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 **Làm gì**: Theo `backend-plan.md` §9.6 — **không tự viết cơ chế flag**, dùng **Unleash** (self-hosted, Apache-2.0) ngay từ bước này:
 
 - Thêm container `unleash` vào compose (dev ở B0.2, sẽ mang sang production ở B9.1), cấu hình Postgres backend trỏ vào **một database riêng** trên cùng cụm Postgres đã có (`unleash`, theo đúng quy tắc mỗi service một database + một role, §4.1 — Unleash được coi như một "service" hạ tầng dùng chung, không phải service nghiệp vụ).
-- `libs/go-common/flags`: lớp bọc mỏng quanh `unleash-client-go` (SDK chính thức) — expose đúng một hàm `flags.Enabled(ctx, "checkout_enabled")` (**Adapter pattern**, §10.2), cấu hình SDK dùng cache cục bộ trong process + interval polling mặc định (không tự viết lại phần đồng bộ), và **giá trị mặc định khi Unleash không kết nối được** truyền tường minh ở nơi gọi (ví dụ `flags.Enabled(ctx, "checkout_enabled", true)` — mặc định `true` để không tự làm sập checkout chỉ vì Unleash chết).
+- `backend/libs/go-common/flags`: lớp bọc mỏng quanh `unleash-client-go` (SDK chính thức) — expose đúng một hàm `flags.Enabled(ctx, "checkout_enabled")` (**Adapter pattern**, §10.2), cấu hình SDK dùng cache cục bộ trong process + interval polling mặc định (không tự viết lại phần đồng bộ), và **giá trị mặc định khi Unleash không kết nối được** truyền tường minh ở nơi gọi (ví dụ `flags.Enabled(ctx, "checkout_enabled", true)` — mặc định `true` để không tự làm sập checkout chỉ vì Unleash chết).
 - Tạo một cờ mẫu (`checkout_enabled`) qua UI của Unleash để kiểm.
 
 **Xong khi**:
@@ -272,7 +272,7 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 
 ### Bước B3.1 — GraphQL schema-first
 
-**Làm gì**: `services/gateway/graph/schema/*.graphqls` cho phần catalog công khai: `product(slug, locale)`, `products(first, after, categoryId)` theo chuẩn Connection, `categories`, `search`. Lỗi nghiệp vụ nằm trong kiểu trả về (`userErrors`), không nhét vào `errors` (`backend-plan.md` §3.3). Sinh code server bằng `gqlgen`; sinh type TS vào `packages/api-client` bằng GraphQL Code Generator. Thêm kiểm tra breaking change của schema vào CI.
+**Làm gì**: `backend/services/gateway/graph/schema/*.graphqls` cho phần catalog công khai: `product(slug, locale)`, `products(first, after, categoryId)` theo chuẩn Connection, `categories`, `search`. Lỗi nghiệp vụ nằm trong kiểu trả về (`userErrors`), không nhét vào `errors` (`backend-plan.md` §3.3). Sinh code server bằng `gqlgen`; sinh type TS vào `packages/api-client` bằng GraphQL Code Generator. Thêm kiểm tra breaking change của schema vào CI.
 **Xong khi**: Frontend import được type `Product` từ `packages/api-client` và `tsc` sạch — đúng tiêu chí "Xong khi" của frontend bước 3.1. Xoá một field khỏi schema → CI báo breaking change.
 **Vì sao**: Một file schema sinh ra cả hai phía → không thể lệch nhau. Kiểm tra breaking change quan trọng hơn ở GraphQL so với REST, vì app mobile bản cũ vẫn chạy trên máy người dùng nhiều tháng sau khi bạn đổi schema.
 **Tìm hiểu sâu**: Thiết kế schema GraphQL — Connection pattern (Relay), vì sao mutation nên nhận một `input` và trả một `payload`. Đọc: tài liệu `gqlgen`; GraphQL spec phần Validation.
@@ -308,7 +308,7 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 
 ### Bước B3.6 — Rate limiting
 
-**Làm gì**: Đây là tầng rate limit **hiểu nghiệp vụ** (`backend-plan.md` §6.2) — rate limit thô theo IP đặt ở Envoy, làm ở bước B9.3, không viết lại ở đây. Token bucket trong cache (qua `libs/go-common/cache`), theo **user** khi đã đăng nhập và **theo tên operation GraphQL** (`createOrder` chặt hơn `product`) — có được nhờ trusted documents ở B3.4. Vượt giới hạn → `429` + header `Retry-After`. Giới hạn nào ở gateway cần IP thì **lấy IP thật từ `CF-Connecting-IP`, và chỉ tin header này khi request mang kèm header bí mật dùng chung** do Envoy và storefront đặt (bí mật lấy từ SOPS) — storefront chuyển tiếp IP của người dùng khi SSR gọi gateway. Không nhận diện nguồn tin cậy bằng IP container (IP đổi mỗi lần tạo lại container).
+**Làm gì**: Đây là tầng rate limit **hiểu nghiệp vụ** (`backend-plan.md` §6.2) — rate limit thô theo IP đặt ở Envoy, làm ở bước B9.3, không viết lại ở đây. Token bucket trong cache (qua `backend/libs/go-common/cache`), theo **user** khi đã đăng nhập và **theo tên operation GraphQL** (`createOrder` chặt hơn `product`) — có được nhờ trusted documents ở B3.4. Vượt giới hạn → `429` + header `Retry-After`. Giới hạn nào ở gateway cần IP thì **lấy IP thật từ `CF-Connecting-IP`, và chỉ tin header này khi request mang kèm header bí mật dùng chung** do Envoy và storefront đặt (bí mật lấy từ SOPS) — storefront chuyển tiếp IP của người dùng khi SSR gọi gateway. Không nhận diện nguồn tin cậy bằng IP container (IP đổi mỗi lần tạo lại container).
 **Xong khi**:
 
 - Một user gọi `createOrder` dồn dập → bị 429 sau ngưỡng của operation đó, trong khi vẫn xem sản phẩm (`product`) bình thường.
@@ -341,7 +341,7 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 
 **Làm gì**: Ký access token bằng Ed25519, sống 15 phút. Endpoint `/.well-known/jwks.json`. Gateway tải JWKS (cache lại) và tự kiểm tra token — nhận token từ **cookie** (web) hoặc từ header **`Authorization: Bearer`** (app mobile sau này, `backend-plan.md` §3.4).
 **Xong khi**: Cùng một token gửi qua cookie hay qua header `Authorization` đều được chấp nhận. Sửa một ký tự trong token → gateway từ chối. Token hết hạn → từ chối. **Tắt hẳn service `user`** → gateway vẫn chấp nhận token hợp lệ (chứng minh kiểm tra token không cần gọi mạng tới `user`).
-**Token giữa các service** (`backend-plan.md` §6.1): interceptor gRPC trong `libs/go-common` — gateway truyền JWT người dùng xuống, kèm token service ngắn hạn (ký bằng khoá riêng của từng service gọi); service nhận kiểm cả hai. JWT admin có `aud` riêng, gateway công khai từ chối.
+**Token giữa các service** (`backend-plan.md` §6.1): interceptor gRPC trong `backend/libs/go-common` — gateway truyền JWT người dùng xuống, kèm token service ngắn hạn (ký bằng khoá riêng của từng service gọi); service nhận kiểm cả hai. JWT admin có `aud` riêng, gateway công khai từ chối.
 **Xong khi (phần giữa service)**: Gọi thẳng `catalog.Reserve` từ một container không có token service → bị từ chối. JWT admin gửi tới gateway công khai → bị từ chối.
 **Tìm hiểu sâu**: Ký đối xứng (HS256) vs bất đối xứng (EdDSA/RS256) — vì sao bất đối xứng cho phép nhiều service kiểm tra mà không service nào giả mạo được. Cách xoay vòng khoá (key rotation) bằng `kid`.
 
@@ -383,7 +383,7 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 
 ### Bước B4.6 — Tài khoản quản trị: vai trò, passkey, nhật ký thao tác
 
-**Làm gì**: `user_roles` (ADMIN, CONTENT_EDITOR, SUPPORT); đăng nhập quản trị **bắt buộc passkey/WebAuthn** (`webauthn_credentials`) sau OTP; JWT quản trị có `aud` riêng, chỉ hostname quản trị (sau Cloudflare Access) nhận (`backend-plan.md` §2). Package ghi `admin_audit_log` trong `libs/go-common` (`database-design.md` §1.1): mọi thao tác ghi của API quản trị tự ghi một dòng (ai, làm gì, trước/sau, `request_id`) trong **cùng transaction** với thay đổi.
+**Làm gì**: `user_roles` (ADMIN, CONTENT_EDITOR, SUPPORT); đăng nhập quản trị **bắt buộc passkey/WebAuthn** (`webauthn_credentials`) sau OTP; JWT quản trị có `aud` riêng, chỉ hostname quản trị (sau Cloudflare Access) nhận (`backend-plan.md` §2). Package ghi `admin_audit_log` trong `backend/libs/go-common` (`database-design.md` §1.1): mọi thao tác ghi của API quản trị tự ghi một dòng (ai, làm gì, trước/sau, `request_id`) trong **cùng transaction** với thay đổi.
 **Xong khi**:
 
 - Tài khoản có vai trò ADMIN nhưng chưa đăng ký passkey → không lấy được JWT quản trị.
@@ -431,13 +431,13 @@ Hướng dẫn thực thi cho lộ trình ở [`backend-plan.md`](./backend-plan
 
 ### Bước B6.1 — NATS JetStream cơ bản
 
-**Làm gì**: Tạo stream `ORDERS`, consumer bền (durable). Viết publisher và consumer mẫu trong `libs/go-common`.
+**Làm gì**: Tạo stream `ORDERS`, consumer bền (durable). Viết publisher và consumer mẫu trong `backend/libs/go-common`.
 **Xong khi**: Tắt consumer, publish 100 event, bật lại consumer → nhận đủ 100.
 **Tìm hiểu sâu**: Push vs pull consumer, ack/nak, `MaxDeliver`. Đọc: tài liệu NATS JetStream.
 
 ### Bước B6.2 — Transactional outbox
 
-**Làm gì**: Bảng `outbox`; ghi đơn và event trong cùng transaction. **Một** relay (bầu leader bằng Postgres advisory lock **giữ trên một kết nối riêng, ngoài pool** — chạy nhiều bản `order` thì chỉ một bản làm relay) đọc outbox theo `WHERE sent_at IS NULL ORDER BY id` (không theo mốc id đã gửi) → publish với header `Nats-Msg-Id = event_id` → đánh dấu đã gửi. Job dọn dòng đã gửi quá vài ngày. Outbox + relay viết thành package dùng chung trong `libs/go-common` — mọi service có phát event đều dùng nó (`backend-plan.md` §2). Thêm **điểm tiêm lỗi** chỉ bật ở môi trường test (ví dụ biến môi trường `FAULT_EXIT_AFTER_COMMIT=1` làm process thoát ngay sau commit, trước khi publish).
+**Làm gì**: Bảng `outbox`; ghi đơn và event trong cùng transaction. **Một** relay (bầu leader bằng Postgres advisory lock **giữ trên một kết nối riêng, ngoài pool** — chạy nhiều bản `order` thì chỉ một bản làm relay) đọc outbox theo `WHERE sent_at IS NULL ORDER BY id` (không theo mốc id đã gửi) → publish với header `Nats-Msg-Id = event_id` → đánh dấu đã gửi. Job dọn dòng đã gửi quá vài ngày. Outbox + relay viết thành package dùng chung trong `backend/libs/go-common` — mọi service có phát event đều dùng nó (`backend-plan.md` §2). Thêm **điểm tiêm lỗi** chỉ bật ở môi trường test (ví dụ biến môi trường `FAULT_EXIT_AFTER_COMMIT=1` làm process thoát ngay sau commit, trước khi publish).
 **Xong khi**:
 
 - Bật `FAULT_EXIT_AFTER_COMMIT` → đặt đơn → process thoát → tắt cờ, khởi động lại → event vẫn được publish. (Không có điểm tiêm lỗi thì không thể "kill đúng khoảnh khắc" bằng tay được.)
@@ -577,7 +577,7 @@ COD tạo giao dịch ở trạng thái `PENDING_COD` (chưa có tiền), không
 
 ### Bước B8.3 — Kafka chạy local + helper trong `go-common`
 
-**Làm gì**: Thêm Kafka (image chính thức, chế độ KRaft, một broker kiêm controller, heap giới hạn ~512 MB) vào compose dev — **chỉ từ bước này**, trước đó không chạy để tiết kiệm RAM. Helper producer/consumer trong `libs/go-common` dùng `franz-go`: idempotent producer, `acks=all`, nén `zstd`; consumer theo group, commit offset thủ công.
+**Làm gì**: Thêm Kafka (image chính thức, chế độ KRaft, một broker kiêm controller, heap giới hạn ~512 MB) vào compose dev — **chỉ từ bước này**, trước đó không chạy để tiết kiệm RAM. Helper producer/consumer trong `backend/libs/go-common` dùng `franz-go`: idempotent producer, `acks=all`, nén `zstd`; consumer theo group, commit offset thủ công.
 **Xong khi**:
 
 - Produce 1.000 message với khoá `anonymous_id` ngẫu nhiên, consume đủ 1.000.
@@ -589,11 +589,11 @@ COD tạo giao dịch ở trạng thái `PENDING_COD` (chưa có tiền), không
 
 ### Bước B8.4 — Contract event với bên AI
 
-**Làm gì**: Chốt với bên AI các mục ở `backend-plan.md` §13 (event nào, thuộc tính nào, định dạng, cách giao). Viết schema ở `libs/events/analytics/v1/` với phần bọc chung (`event_id`, `event_type`, `schema_version`, `occurred_at`, `received_at`, `anonymous_id`, `user_id` đã ẩn danh, `session_id`, `locale`, `platform`, `app_version`) và `properties` theo loại. Gửi bên AI **file event mẫu** cho từng loại.
+**Làm gì**: Chốt với bên AI các mục ở `backend-plan.md` §13 (event nào, thuộc tính nào, định dạng, cách giao). Viết schema ở `backend/libs/events/analytics/v1/` với phần bọc chung (`event_id`, `event_type`, `schema_version`, `occurred_at`, `received_at`, `anonymous_id`, `user_id` đã ẩn danh, `session_id`, `locale`, `platform`, `app_version`) và `properties` theo loại. Gửi bên AI **file event mẫu** cho từng loại.
 **Xong khi**: Bên AI xác nhận đọc được file mẫu. Xoá một trường khỏi schema → `buf breaking` báo lỗi ở CI.
 **Vì sao**: Bên AI là hệ thống của người khác — đổi contract không báo trước thì pipeline của họ hỏng âm thầm, và mình không thấy lỗi ở phía mình.
 
-### Bước B8.5 — `services/tracking`: nhận event
+### Bước B8.5 — `backend/services/tracking`: nhận event
 
 **Làm gì**: REST `POST /api/v1/events` (Envoy route thẳng tới `tracking`, không qua `gateway`): validate theo schema, lô tối đa 50 event / 64 KB, gắn `received_at`, loại event sai và đếm lại, rate limit theo `anonymous_id`, loại bot hiển nhiên, **bỏ lô không có cờ consent cá nhân hoá**, trả `202` ngay. Produce vào `user-behavior.v1` với khoá `anonymous_id`. Kafka lỗi → bộ đệm có giới hạn, đầy thì bỏ và tăng metric `events_dropped`. **Van xả khi quá tải**: bộ đệm vượt ngưỡng → lấy mẫu `product_impression` (ghi tỉ lệ lấy mẫu vào event) trước khi bỏ bất kỳ loại event nào khác.
 **Xong khi**:

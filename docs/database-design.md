@@ -1,6 +1,6 @@
 # Database Design — RDBMS (PostgreSQL) & NoSQL
 
-Tài liệu này là **nguồn sự thật cho schema** của toàn bộ backend. `backend-plan.md` §4 ghi các _nguyên tắc_ dữ liệu và §5 giải thích _vì sao_ các luồng nghiệp vụ được thiết kế như vậy; ở đây là _thiết kế cụ thể_: bảng, cột, ràng buộc, index, **các câu SQL giữ/nhả/chốt kho**, key cache, stream, topic. Migration thật (`services/<svc>/migrations/*.sql`) được viết từ tài liệu này; khi hai bên lệch nhau, sửa tài liệu trong cùng PR với migration.
+Tài liệu này là **nguồn sự thật cho schema** của toàn bộ backend. `backend-plan.md` §4 ghi các _nguyên tắc_ dữ liệu và §5 giải thích _vì sao_ các luồng nghiệp vụ được thiết kế như vậy; ở đây là _thiết kế cụ thể_: bảng, cột, ràng buộc, index, **các câu SQL giữ/nhả/chốt kho**, key cache, stream, topic. Migration thật (`backend/services/<svc>/migrations/*.sql`) được viết từ tài liệu này; khi hai bên lệch nhau, sửa tài liệu trong cùng PR với migration.
 
 **Sơ đồ quan hệ giữa các bảng (tương tác, mở bằng trình duyệt): [`database-diagram.html`](./database-diagram.html)** — sinh tự động từ các khối `CREATE TABLE` trong tài liệu này bằng `python3 docs/tools/gen_db_diagram.py`; sửa schema ở đây thì chạy lại lệnh đó.
 
@@ -47,7 +47,7 @@ Mở rộng từ `backend-plan.md` §4.2:
 
 ### 1.1. Bảng hạ tầng dùng chung
 
-Bốn bảng này có **cùng một định nghĩa** ở mọi database cần chúng, do package dùng chung trong `libs/go-common` quản lý (`backend-plan.md` §5.4, §10.4). Ba bảng đầu có ở mọi database có phát/nghe event; `admin_audit_log` có ở mọi database có API quản trị ghi dữ liệu.
+Bốn bảng này có **cùng một định nghĩa** ở mọi database cần chúng, do package dùng chung trong `backend/libs/go-common` quản lý (`backend-plan.md` §5.4, §10.4). Ba bảng đầu có ở mọi database có phát/nghe event; `admin_audit_log` có ở mọi database có API quản trị ghi dữ liệu.
 
 ```sql
 -- Transactional outbox (backend-plan.md §5.4): ghi cùng transaction với dữ liệu nghiệp vụ
@@ -56,7 +56,7 @@ CREATE TABLE outbox (
   aggregate_type text        NOT NULL,           -- 'order', 'payment', ...
   aggregate_id   uuid        NOT NULL,
   event_type     text        NOT NULL,           -- 'order.confirmed'
-  payload        bytea       NOT NULL,           -- Protobuf theo libs/events
+  payload        bytea       NOT NULL,           -- Protobuf theo backend/libs/events
   headers        jsonb       NOT NULL DEFAULT '{}', -- trace context, request_id
   created_at     timestamptz NOT NULL DEFAULT now(),
   sent_at        timestamptz
@@ -1363,7 +1363,7 @@ trả "PASS" (vẫn phải qua UPDATE flash_sale_items ở Postgres — cổng l
 - Lưu trên đĩa (`file` storage), **1 bản** ở giai đoạn một máy; 3 bản khi lên k8s (`backend-plan.md` §9.5).
 - **Consumer durable, tên `<service>-<mục đích>`** (`cart-order-confirmed`), ack tường minh, `max_deliver` 10 với backoff tăng dần. Quá 10 lần → consumer ghi vào `failed_events` (§1.1) của chính nó rồi ack — JetStream không có dead-letter queue sẵn.
 - **Dedup window 2 phút** (mặc định) chặn bản trùng khi relay outbox gửi lại ngay; bản trùng tới muộn hơn do `processed_events` chặn (§1.1).
-- Payload: Protobuf theo `libs/events`, **chỉ id + dữ liệu tối thiểu, không dữ liệu cá nhân** (`backend-plan.md` §2).
+- Payload: Protobuf theo `backend/libs/events`, **chỉ id + dữ liệu tối thiểu, không dữ liệu cá nhân** (`backend-plan.md` §2).
 - Giới hạn dung lượng stream (`max_bytes`), cảnh báo consumer tụt lại, `ack_wait`/`max_ack_pending`: chốt ở B9 (§11).
 
 **Ai nghe `user.deleted`** — mỗi service tự xử lý phần của mình theo **đúng bảng ở §10**: `cart`, `order`, `catalog`, `notification`, `tracking`.

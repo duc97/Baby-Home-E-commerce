@@ -1,6 +1,6 @@
 # libs
 
-Shared Go code used across `services/*` (not implemented yet). Part of the **single root `go.mod`** — no `go.work`, no per-library module (see `docs/backend-plan.md` §1 and `services/README.md`). Local changes are visible to every service immediately because it's all one module.
+Shared Go code used across `backend/services/*` (not implemented yet). Part of the **single `go.mod` in `backend/`** — no `go.work`, no per-library module (see `docs/backend-plan.md` §1 and `backend/services/README.md`). Local changes are visible to every service immediately because it's all one module.
 
 - `proto/` — gRPC service contracts shared between services (e.g. `catalog/v1/catalog.proto`, `order/v1/order.proto`), managed with `buf` (lint + breaking-change checks)
 - `go-common/` — `cache` package (the only place that talks to the Redis-protocol cache, so Redis and Dragonfly stay swappable), `flags` package (thin wrapper around the official `unleash-client-go` SDK — feature flags/kill switches, not hand-rolled — `docs/backend-plan.md` §9.6), config from env, `log/slog` logger, OpenTelemetry setup, server bootstrap with graceful shutdown + `/livez` `/readyz`, JWT auth middleware, shared error types, NATS publish/consume helpers

@@ -2,7 +2,7 @@
 
 **Trạng thái**: đã chốt về mặt kế hoạch, **chưa implement**. `apps/storefront` hiện vẫn là prototype HTML/CSS/vanilla-JS tĩnh (6 trang, không build step, data hardcode, cart chỉ nằm trong `localStorage`).
 
-**Mục tiêu ràng buộc**: e-commerce mẹ & bé, SEO là kênh acquisition chính, định hướng scale tới hàng triệu người dùng, hỗ trợ đa ngôn ngữ, backend là Go microservices truy cập qua `services/gateway`.
+**Mục tiêu ràng buộc**: e-commerce mẹ & bé, SEO là kênh acquisition chính, định hướng scale tới hàng triệu người dùng, hỗ trợ đa ngôn ngữ, backend là Go microservices truy cập qua `backend/services/gateway`.
 
 ---
 
@@ -48,9 +48,9 @@ Ingress (chỉ routing/TLS, không cache)
    ▼
 Pod Next.js × N replica  ←── KHÔNG giữ cache HTML nào
    ▼
-services/gateway (pass-through, không cache nội dung domain)
+backend/services/gateway (pass-through, không cache nội dung domain)
    ▼
-services/catalog
+backend/services/catalog
    │  ③ Redis ←── TRONG cluster, tầng cache DỮ LIỆU duy nhất
    ▼
 Postgres (nguồn sự thật)
@@ -64,7 +64,7 @@ Cái giá phải trả: mỗi lần CDN miss là một lần render đầy đủ
 >
 > Cập nhật từ `backend-plan.md`: "Redis" ở tài liệu này nghĩa là một server nói giao thức Redis — **Redis** mặc định, đổi được sang **Dragonfly** mà không sửa code (`backend-plan.md` §4.4), và giai đoạn đầu chạy bằng Docker Compose trên một máy thay vì k8s — sơ đồ tầng cache ở trên giữ nguyên.
 
-**Quyền sở hữu cache dữ liệu**: Redis là hạ tầng dùng chung, nhưng **key thuộc quyền service sở hữu dữ liệu**. `services/catalog` cache dữ liệu catalog và tự xoá key ngay trong luồng ghi — nó là bên duy nhất biết chính xác khi nào dữ liệu cũ. Đặt cache ở `gateway` sẽ buộc gateway phải _đoán_, và ta lại quay về bài toán invalidation phức tạp.
+**Quyền sở hữu cache dữ liệu**: Redis là hạ tầng dùng chung, nhưng **key thuộc quyền service sở hữu dữ liệu**. `backend/services/catalog` cache dữ liệu catalog và tự xoá key ngay trong luồng ghi — nó là bên duy nhất biết chính xác khi nào dữ liệu cũ. Đặt cache ở `gateway` sẽ buộc gateway phải _đoán_, và ta lại quay về bài toán invalidation phức tạp.
 
 ### 2.2. Chính sách cache — cái gì được cache, cache bao lâu
 
@@ -81,11 +81,11 @@ Cái giá phải trả: mỗi lần CDN miss là một lần render đầy đủ
 
 ⚠️ Dòng cuối là điểm dễ sai nhất: nếu cache giá lâu ở Redis thì micro-caching 15s ở CDN thành vô nghĩa — chỉ là đẩy dữ liệu cũ xuống một tầng thấp hơn.
 
-**Không phải cache, đừng để lẫn**: giỏ hàng, session, đơn hàng là **state** — nguồn sự thật ở Postgres của `services/cart` / `services/order`, và luôn `no-store` ở CDN.
+**Không phải cache, đừng để lẫn**: giỏ hàng, session, đơn hàng là **state** — nguồn sự thật ở Postgres của `backend/services/cart` / `backend/services/order`, và luôn `no-store` ở CDN.
 
 ### 2.3. Bảo vệ giá — thứ thực sự quan trọng
 
-**Giá hiển thị ≠ giá tính tiền.** Backend phải tính lại giá từ DB tại hai thời điểm: **khi thêm vào giỏ** (`services/cart`) và **khi đặt hàng** (`services/order`) — chi tiết ở `backend-plan.md` §5.5. Nếu lệch so với giá client gửi lên thì không âm thầm chấp nhận, mà trả lỗi có cấu trúc để frontend hiện thông báo rõ ràng (kiểu "Giá sản phẩm vừa cập nhật từ 629.000₫ còn 599.000₫, mẹ kiểm tra lại giúp nhé").
+**Giá hiển thị ≠ giá tính tiền.** Backend phải tính lại giá từ DB tại hai thời điểm: **khi thêm vào giỏ** (`backend/services/cart`) và **khi đặt hàng** (`backend/services/order`) — chi tiết ở `backend-plan.md` §5.5. Nếu lệch so với giá client gửi lên thì không âm thầm chấp nhận, mà trả lỗi có cấu trúc để frontend hiện thông báo rõ ràng (kiểu "Giá sản phẩm vừa cập nhật từ 629.000₫ còn 599.000₫, mẹ kiểm tra lại giúp nhé").
 
 Đây mới là cơ chế bảo đảm không bán sai giá — không phải cache invalidation. Lý do: người dùng có thể mở tab từ sáng và bấm mua buổi chiều; không cơ chế cache nào cứu được tình huống đó, chỉ có kiểm tra lại ở server. Có bước này thì cache lệch vài chục giây hoàn toàn vô hại; không có bước này thì cache hoàn hảo tới đâu vẫn bán sai giá.
 
@@ -111,12 +111,12 @@ Cái giá phải trả: mỗi lần CDN miss là một lần render đầy đủ
 
 - **Routing bắt buộc có prefix locale**: `/vi/san-pham/...`, `/en/products/...`. **Không dùng cookie-only** — mỗi ngôn ngữ cần được index riêng với `hreflang` đúng, và link chia sẻ phải mở đúng ngôn ngữ cho người nhận.
 - **Prefix cho locale mặc định**: dùng `localePrefix: 'always'` của `next-intl` (kể cả `vi` cũng có prefix `/vi/`). Lý do: chỉ một dạng URL duy nhất cho mỗi trang, không có cặp `/san-pham/x` và `/vi/san-pham/x` cùng tồn tại gây duplicate content; đổi lại URL tiếng Việt dài hơn một chút. Nếu ưu tiên URL gọn cho thị trường chính thì chuyển sang `'as-needed'`, nhưng khi đó phải set canonical cẩn thận.
-- ⚠️ **Slug phải dịch theo locale và cần bản đồ ánh xạ giữa các locale**: `/vi/san-pham/sua-cong-thuc-huu-co` ↔ `/en/products/organic-formula-milk`. Nút chuyển ngôn ngữ **phải đưa người dùng tới đúng sản phẩm đó ở locale kia**, không phải về trang chủ — đây là lỗi UX rất phổ biến ở site đa ngôn ngữ. Yêu cầu này bắt `services/catalog` phải trả về slug của mọi locale cho cùng một product id.
+- ⚠️ **Slug phải dịch theo locale và cần bản đồ ánh xạ giữa các locale**: `/vi/san-pham/sua-cong-thuc-huu-co` ↔ `/en/products/organic-formula-milk`. Nút chuyển ngôn ngữ **phải đưa người dùng tới đúng sản phẩm đó ở locale kia**, không phải về trang chủ — đây là lỗi UX rất phổ biến ở site đa ngôn ngữ. Yêu cầu này bắt `backend/services/catalog` phải trả về slug của mọi locale cho cùng một product id.
 - **Tiền tệ vẫn chỉ là VND cho cả 2 locale** (chỉ khác cách format: `629.000₫` vs `629,000 ₫`). Ngôn ngữ ≠ tiền tệ — người dùng tiếng Anh ở Việt Nam vẫn thanh toán bằng VND. Chỉ mở đa tiền tệ khi thực sự bán xuyên biên giới, vì nó kéo theo tỉ giá, quy tắc làm tròn và cấu hình cổng thanh toán.
 - **Khối lượng nội dung tăng gấp đôi**: mọi tên/mô tả sản phẩm và mọi bài cẩm nang đều cần bản tiếng Anh. Đây là chi phí vận hành thật, cần có người phụ trách nội dung EN trước khi tới bước 4 của lộ trình.
 - **Tách 2 loại nội dung dịch vì chúng sống ở 2 nơi khác nhau**:
   - Chuỗi giao diện (nút, nhãn form, thông báo lỗi) → JSON theo locale, quản lý bằng `next-intl`.
-  - Nội dung động (tên/mô tả sản phẩm, bài viết) → **bảng/cột đa ngôn ngữ trong DB của `services/catalog` và `services/content`**.
+  - Nội dung động (tên/mô tả sản phẩm, bài viết) → **bảng/cột đa ngôn ngữ trong DB của `backend/services/catalog` và `backend/services/content`**.
 - ⚠️ **Quyết định schema đa ngôn ngữ phải làm TRƯỚC khi catalog có dữ liệu thật.** Thêm sau khi đã có hàng chục nghìn sản phẩm đồng nghĩa phải backfill bản dịch cho toàn bộ dữ liệu cũ.
 - **Tên route bằng tiếng Anh, URL công khai dịch theo locale.** Thư mục route trong code luôn là tiếng Anh (`app/[locale]/product/[slug]`), còn URL người dùng thấy được dịch qua cấu hình `pathnames` của `next-intl`: `/vi/san-pham/...` và `/en/products/...`. Đây là cách giữ code sạch tiếng Anh mà vẫn có URL thân thiện SEO cho từng thị trường.
 - **Số/tiền tệ/ngày tháng**: dùng `Intl` API qua `next-intl` theo locale. Hiện tại `assets/js/cart-store.js` hardcode `toLocaleString('vi-VN')` trong hàm `vnd()` — phải bỏ khi migrate, nếu không mỗi lần thêm locale/tiền tệ sẽ phải sửa rải rác từng chỗ gọi.
@@ -141,8 +141,8 @@ Cái giá phải trả: mỗi lần CDN miss là một lần render đầy đủ
 
 Vấn đề UX lớn nhất ở scale không phải "trang hơi chậm" mà là **hành vi khi hệ thống quá tải** (flash sale, giờ cao điểm):
 
-- **Optimistic UI** cho thao tác giỏ hàng — cập nhật UI ngay, đồng bộ ngầm với `services/cart`.
-- **Checkout qua hàng đợi**: `services/order` nhận đơn → phát event qua NATS → trả về "đơn đang được xử lý", thay vì bắt người dùng chờ cả chuỗi trừ kho/tính phí/gọi payment chạy xong. Đây là cách chống sập giờ cao điểm.
+- **Optimistic UI** cho thao tác giỏ hàng — cập nhật UI ngay, đồng bộ ngầm với `backend/services/cart`.
+- **Checkout qua hàng đợi**: `backend/services/order` nhận đơn → phát event qua NATS → trả về "đơn đang được xử lý", thay vì bắt người dùng chờ cả chuỗi trừ kho/tính phí/gọi payment chạy xong. Đây là cách chống sập giờ cao điểm.
 - **Graceful degradation**: mỗi phần không thiết yếu (gợi ý sản phẩm, bài viết liên quan) nằm trong `Suspense` boundary riêng — một service phụ chậm/down không được làm hỏng luồng mua hàng chính.
 - **Prefetch điều hướng**: `<Link>` của Next.js prefetch sẵn trang trong viewport — giảm cảm giác chờ khi chuyển trang.
 - **Cart của khách vãng lai**: giữ pattern `localStorage` hiện tại làm guest cart, khi đăng nhập thì **merge** với cart phía server. Đây là UX chuẩn của mọi sàn lớn, tránh mất giỏ hàng khi đổi thiết bị.
@@ -157,7 +157,7 @@ Phát hiện từ chính bản prototype hiện tại:
 - **Contrast**: các màu chữ mờ (`#A89086`, `#B4A196`) trên nền kem có khả năng không đạt WCAG AA cho text nhỏ — cần audit bằng Lighthouse/axe.
 - **Focus state**: toggle/checkbox custom (ẩn input bằng `opacity:0`) chưa có `:focus-visible` rõ ràng cho người dùng bàn phím.
 - **Mobile nav**: thiết kế gốc không có hamburger, chỉ `flex-wrap` — dưới ~380px logo + search + cart bị bóp chật.
-- **Checkout form**: chưa có validate (required/format) và trạng thái lỗi — bắt buộc phải có ở cả client lẫn server khi nối `services/order`.
+- **Checkout form**: chưa có validate (required/format) và trạng thái lỗi — bắt buộc phải có ở cả client lẫn server khi nối `backend/services/order`.
 - **Product routing**: mọi link "xem chi tiết" đang trỏ về một trang tĩnh duy nhất (`product.html`, cứng cho sản phẩm `p1`) — cần route động `app/[locale]/product/[slug]` (URL công khai `/vi/san-pham/...`) + structured data schema.org `Product`/`Offer` để có rich snippet.
 - **Loading/empty state**: data hiện là local nên hiển thị tức thời; khi gọi API thật cần skeleton để tránh giật layout.
 - **Product data hardcode lặp ở từng file JS** (`home.js`, `catalog.js`, `product.js`) — thay bằng fetch từ `gateway`.
@@ -192,14 +192,14 @@ Bazel là build system cho **toàn bộ repo** (Go services, TS frontend, proto 
 | Khai báo dependency | **bzlmod** (`MODULE.bazel`)                     | WORKSPACE đã deprecated, không dùng                         |
 | Pin version         | `.bazelversion` + **bazelisk**                  | Mọi máy dev và CI dùng đúng một version                     |
 | Go                  | `rules_go` + **Gazelle**                        | Gazelle tự sinh/cập nhật BUILD file — **không viết tay**    |
-| Proto/gRPC          | `rules_proto` + proto support của `rules_go`    | `libs/proto` không cần script `protoc` thủ công             |
+| Proto/gRPC          | `rules_proto` + proto support của `rules_go`    | `backend/libs/proto` không cần script `protoc` thủ công             |
 | TS/JS               | `aspect_rules_js` + `rules_ts`                  | Đọc pnpm lockfile                                           |
 | Container image     | `rules_oci`                                     | Thay `rules_docker` (đã archive); bỏ Dockerfile per-service |
 | Remote cache        | BuildBuddy / EngFlow / self-host `bazel-remote` | Bắt buộc có để CI không build lại từ đầu                    |
 
 **Hai hệ quả cấu trúc cần lưu ý:**
 
-1. **Một `go.mod` duy nhất ở root**, không phải mỗi service một module như mô tả ban đầu trong `services/README.md`. Gazelle + `go_deps` hoạt động trơn nhất với một module; và ranh giới giữa các service khi đó do **`visibility` trong BUILD file** cưỡng chế — chặt hơn tách go.mod, vì Bazel sẽ fail build nếu `order` import vào `internal/` của `catalog`.
+1. **Một `go.mod` duy nhất trong `backend/`** (không phải ở gốc repo, vì phần còn lại của repo không phải code Go), không phải mỗi service một module như mô tả ban đầu trong `backend/services/README.md`. Gazelle + `go_deps` hoạt động trơn nhất với một module; và ranh giới giữa các service khi đó do **`visibility` trong BUILD file** cưỡng chế — chặt hơn tách go.mod, vì Bazel sẽ fail build nếu `order` import vào `internal/` của `catalog`.
 2. **Next.js là điểm yếu của Bazel.** Next mang theo bundler/cache/dev server riêng. Hướng đi: bọc `next build` thành **một action thô** do Bazel quản lý input/output (chấp nhận mất incrementality chi tiết bên trong Next), còn **dev loop vẫn chạy `next dev` native ngoài Bazel** vì HMR dưới Bazel rất khó chịu. Nếu ma sát quá lớn, escape hatch là để `apps/*` hoàn toàn ngoài Bazel và chỉ dùng Bazel cho phần Go + proto + image.
 
 CI thay đổi theo: bỏ path-filter, dùng `bazel query` để tính affected targets và chỉ build/test đúng phần đó.

@@ -954,7 +954,7 @@
         const d = DBS.find((x) => x.id === db);
         const note =
           db === "shared"
-            ? "Bốn bảng này có <strong>cùng định nghĩa</strong> trong mọi database cần chúng (outbox/chống trùng/event lỗi ở database có event; nhật ký quản trị ở database có API quản trị) — do package dùng chung trong <code>libs/go-common</code> quản lý, không vẽ lặp lại trong từng tab."
+            ? "Bốn bảng này có <strong>cùng định nghĩa</strong> trong mọi database cần chúng (outbox/chống trùng/event lỗi ở database có event; nhật ký quản trị ở database có API quản trị) — do package dùng chung trong <code>backend/libs/go-common</code> quản lý, không vẽ lặp lại trong từng tab."
             : `${esc(d.desc)}. ${db !== "user" && db !== "content" ? "Kèm các bảng hạ tầng dùng chung (tab <em>shared</em>)." : ""}`;
         return `
   <div class="legend">
