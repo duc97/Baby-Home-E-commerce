@@ -860,7 +860,7 @@ Không làm ở giai đoạn hiện tại. Ghi lại hướng đi và các đi�
 
 Dev: `infra/scripts/vault.sh` (`init`/`unseal`/`setup`/`verify`), xem `infra/README.md`.
 
-**Đặt tên biến môi trường — namespacing theo service**: `<SERVICE>_<THÀNH_PHẦN>_<KEY>`, viết hoa, ví dụ `CATALOG_DB_URL`, `CATALOG_CACHE_TTL_SECONDS`, `TRACKING_KAFKA_BROKERS` — không đặt tên trần `DB_URL`/`CACHE_TTL`. Lý do: khi có 8 `.env.example` khác nhau, tên trần rất dễ copy nhầm giá trị của service này sang service khác mà không ai để ý (giá trị vẫn hợp lệ cú pháp, chỉ sai ngữ nghĩa). Ngoại lệ: biến đã có tên chuẩn từ thư viện/công cụ ngoài (`OTEL_EXPORTER_OTLP_ENDPOINT`, `GOMEMLIMIT`) giữ nguyên tên chuẩn, không tự thêm tiền tố — namespacing chỉ áp cho biến do chính service này định nghĩa.
+**Đặt tên biến môi trường — namespacing theo service**: `<SERVICE>_<THÀNH_PHẦN>_<KEY>`, viết hoa, ví dụ `CATALOG_DATABASE_URL_FILE`, `CATALOG_CACHE_TTL_SECONDS`, `TRACKING_KAFKA_BROKERS` — không đặt tên trần `DATABASE_URL`/`CACHE_TTL`. **Secret luôn đi qua file**: biến đuôi `_FILE` chứa đường dẫn, không chứa giá trị (package `backend/libs/go-common/config` từ chối khởi động nếu bản không có `_FILE` cũng được đặt). Lý do: khi có 8 `.env.example` khác nhau, tên trần rất dễ copy nhầm giá trị của service này sang service khác mà không ai để ý (giá trị vẫn hợp lệ cú pháp, chỉ sai ngữ nghĩa). Ngoại lệ: biến đã có tên chuẩn từ thư viện/công cụ ngoài (`OTEL_EXPORTER_OTLP_ENDPOINT`, `GOMEMLIMIT`) giữ nguyên tên chuẩn, không tự thêm tiền tố — namespacing chỉ áp cho biến do chính service này định nghĩa.
 
 ---
 
