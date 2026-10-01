@@ -23,6 +23,73 @@ bazel-*
 .env.*
 !.env.example
 
+# Secrets / credentials (infra/README.md: unseal keys + root token never touch the repo)
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*
+kubeconfig
+*.kubeconfig
+.kube/
+secrets/
+.secrets/
+.vault-token
+vault-init*
+*unseal-keys*
+*root-token*
+.pgpass
+*.tfstate
+*.tfstate.*
+.terraform/
+
+# Database dumps / backups / local data (backups go to artifact storage, not git)
+*.dump
+*.sql.gz
+*.bak
+backups/
+pgdata/
+
+# Go build / test output
+/backend/bin/
+*.test
+*.out
+*.exe
+coverage.html
+
+# Frontend test / tooling output
+coverage/
+playwright-report/
+test-results/
+.eslintcache
+.turbo/
+.vercel/
+
+# ML model weights / checkpoints (repos hold configs + download scripts only)
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.safetensors
+*.h5
+*.tflite
+*.engine
+*.weights
+
+# Python (docs/tools scripts)
+__pycache__/
+*.pyc
+.venv/
+
 # OS / editor
 .DS_Store
+Thumbs.db
 *.log
+*.swp
+*~
+.idea/
+.vscode/
+
+# Claude Code local state (CLAUDE.md itself stays tracked)
+.claude/settings.local.json
+.claude/worktrees/
