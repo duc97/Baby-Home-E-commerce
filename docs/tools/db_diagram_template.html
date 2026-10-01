@@ -1,0 +1,1368 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sơ đồ database Nhà Bé</title>
+    <meta
+      name="description"
+      content="Sơ đồ quan hệ giữa các bảng PostgreSQL của từng service, sinh từ docs/database-design.md."
+    />
+    <style>
+      :root {
+        --bg: #fbf8f5;
+        --surface: #ffffff;
+        --surface-2: #f4efe9;
+        --text: #2d2622;
+        --muted: #7a6f67;
+        --border: #e6ddd4;
+        --edge: #b9aca0;
+        --accent: #d9684f;
+        --accent-soft: #fbe3dc;
+        --pk: #b7791f;
+        --fk: #2f7fb8;
+        --uq: #6b6fd4;
+        --soft: #9a5fb5;
+        --shadow:
+          0 1px 2px rgba(45, 38, 34, 0.06), 0 4px 14px rgba(45, 38, 34, 0.06);
+        --c-catalog: #2f8f72;
+        --c-user: #6b6fd4;
+        --c-cart: #c7811f;
+        --c-order: #d9684f;
+        --c-payment: #2f7fb8;
+        --c-content: #9a5fb5;
+        --c-notification: #5b8a3c;
+        --c-shared: #8a8078;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #171412;
+          --surface: #221e1b;
+          --surface-2: #2b2623;
+          --text: #eee6df;
+          --muted: #a89b90;
+          --border: #3a332e;
+          --edge: #6d625a;
+          --accent: #f08f78;
+          --accent-soft: #3d2721;
+          --pk: #e0a84a;
+          --fk: #6fb0e0;
+          --uq: #9fa2f0;
+          --soft: #c795de;
+          --shadow:
+            0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.25);
+          --c-catalog: #4fbf9c;
+          --c-user: #9195f0;
+          --c-cart: #e3a64a;
+          --c-order: #f08f78;
+          --c-payment: #62a8dc;
+          --c-content: #c08fd8;
+          --c-notification: #86b862;
+          --c-shared: #a89b90;
+          color-scheme: dark;
+        }
+      }
+      :root[data-theme="dark"] {
+        --bg: #171412;
+        --surface: #221e1b;
+        --surface-2: #2b2623;
+        --text: #eee6df;
+        --muted: #a89b90;
+        --border: #3a332e;
+        --edge: #6d625a;
+        --accent: #f08f78;
+        --accent-soft: #3d2721;
+        --pk: #e0a84a;
+        --fk: #6fb0e0;
+        --uq: #9fa2f0;
+        --soft: #c795de;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.25);
+        --c-catalog: #4fbf9c;
+        --c-user: #9195f0;
+        --c-cart: #e3a64a;
+        --c-order: #f08f78;
+        --c-payment: #62a8dc;
+        --c-content: #c08fd8;
+        --c-notification: #86b862;
+        --c-shared: #a89b90;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.5 system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          "Helvetica Neue",
+          Arial,
+          sans-serif;
+      }
+      code,
+      .mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      a {
+        color: var(--accent);
+      }
+      .wrap {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 20px 16px 48px;
+      }
+      header.top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 20px;
+        align-items: flex-end;
+        justify-content: space-between;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 4px;
+        letter-spacing: -0.01em;
+      }
+      .sub {
+        color: var(--muted);
+        margin: 0;
+        font-size: 13px;
+      }
+      .tools {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .search {
+        position: relative;
+      }
+      .search input {
+        width: min(280px, 70vw);
+        padding: 7px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font: inherit;
+      }
+      .results {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 4px);
+        z-index: 30;
+        width: min(360px, 90vw);
+        max-height: 320px;
+        overflow: auto;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+        display: none;
+      }
+      .results.open {
+        display: block;
+      }
+      .results button {
+        display: block;
+        width: 100%;
+        text-align: left;
+        border: 0;
+        background: none;
+        color: var(--text);
+        padding: 7px 12px;
+        font: inherit;
+        cursor: pointer;
+        border-bottom: 1px solid var(--border);
+      }
+      .results button:hover,
+      .results button:focus-visible {
+        background: var(--surface-2);
+        outline: none;
+      }
+      .results .none {
+        padding: 10px 12px;
+        color: var(--muted);
+      }
+      .btn {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        border-radius: 8px;
+        padding: 6px 10px;
+        font: inherit;
+        cursor: pointer;
+        min-width: 34px;
+      }
+      .btn:hover {
+        background: var(--surface-2);
+      }
+      .btn:focus-visible,
+      .tab:focus-visible,
+      .card:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      nav.tabs {
+        display: flex;
+        gap: 6px;
+        margin: 18px 0 14px;
+        overflow-x: auto;
+        padding-bottom: 4px;
+        border-bottom: 1px solid var(--border);
+      }
+      .tab {
+        flex: 0 0 auto;
+        border: 1px solid transparent;
+        background: none;
+        color: var(--muted);
+        font: inherit;
+        padding: 7px 12px;
+        border-radius: 8px 8px 0 0;
+        cursor: pointer;
+        display: flex;
+        gap: 7px;
+        align-items: center;
+      }
+      .tab[aria-selected="true"] {
+        color: var(--text);
+        background: var(--surface);
+        border-color: var(--border);
+        border-bottom-color: var(--surface);
+        margin-bottom: -5px;
+        padding-bottom: 11px;
+      }
+      .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--c);
+        display: inline-block;
+        flex: none;
+      }
+      .count {
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+        color: var(--muted);
+        font-size: 12px;
+        margin: 0 0 10px;
+        align-items: center;
+      }
+      .badge {
+        display: inline-block;
+        font-size: 10px;
+        font-weight: 600;
+        padding: 0 5px;
+        border-radius: 4px;
+        line-height: 16px;
+        letter-spacing: 0.02em;
+      }
+      .b-pk {
+        color: var(--pk);
+        border: 1px solid var(--pk);
+      }
+      .b-fk {
+        color: var(--fk);
+        border: 1px solid var(--fk);
+      }
+      .b-uq {
+        color: var(--uq);
+        border: 1px solid var(--uq);
+      }
+      .b-soft {
+        color: var(--soft);
+        border: 1px dashed var(--soft);
+      }
+      .b-gen {
+        color: var(--muted);
+        border: 1px solid var(--border);
+      }
+
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: var(--shadow);
+      }
+      .intro {
+        padding: 14px 16px;
+        margin-bottom: 12px;
+        color: var(--muted);
+      }
+      .intro strong {
+        color: var(--text);
+      }
+
+      .viewport {
+        position: relative;
+        overflow: auto;
+        height: min(72vh, 900px);
+        border-radius: 12px;
+        background:
+          radial-gradient(var(--border) 1px, transparent 1px) 0 0 / 18px 18px,
+          var(--surface-2);
+        border: 1px solid var(--border);
+      }
+      .scaler {
+        position: relative;
+      }
+      .canvas {
+        position: absolute;
+        left: 0;
+        top: 0;
+        transform-origin: 0 0;
+      }
+      svg.edges {
+        position: absolute;
+        left: 0;
+        top: 0;
+        overflow: visible;
+        pointer-events: none;
+      }
+      .edge {
+        fill: none;
+        stroke: var(--edge);
+        stroke-width: 1.4;
+        transition:
+          opacity 0.15s,
+          stroke 0.15s;
+      }
+      .edge.hl {
+        stroke: var(--accent);
+        stroke-width: 2.2;
+      }
+      .dim .edge:not(.hl) {
+        opacity: 0.18;
+      }
+      .card {
+        position: absolute;
+        width: 270px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+        overflow: hidden;
+        cursor: pointer;
+        transition:
+          opacity 0.15s,
+          border-color 0.15s;
+      }
+      .card header {
+        height: 36px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 10px;
+        border-bottom: 1px solid var(--border);
+        border-top: 4px solid var(--c);
+        font-weight: 600;
+        font-size: 13px;
+      }
+      .card header .grp {
+        margin-left: auto;
+        font-weight: 400;
+        font-size: 10.5px;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 110px;
+      }
+      .card ul {
+        list-style: none;
+        margin: 0;
+        padding: 4px 0;
+      }
+      .card li {
+        height: 22px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 10px;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .card li .n {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .card li .t {
+        margin-left: auto;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .card li.pk .n {
+        font-weight: 600;
+      }
+      .card li.null .n::after {
+        content: "?";
+        color: var(--muted);
+        margin-left: 1px;
+      }
+      .card li.match {
+        background: var(--accent-soft);
+      }
+      .dim .card:not(.hl) {
+        opacity: 0.35;
+      }
+      .card.sel {
+        border-color: var(--accent);
+        box-shadow:
+          0 0 0 2px var(--accent),
+          var(--shadow);
+      }
+      .card.flash {
+        animation: flash 1.2s ease-out 1;
+      }
+      @keyframes flash {
+        0% {
+          box-shadow: 0 0 0 6px var(--accent);
+        }
+        100% {
+          box-shadow: var(--shadow);
+        }
+      }
+
+      .zoom {
+        position: sticky;
+        left: 10px;
+        top: 10px;
+        z-index: 5;
+        display: inline-flex;
+        gap: 4px;
+        padding: 4px;
+        margin: 10px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        box-shadow: var(--shadow);
+      }
+
+      .details {
+        margin-top: 14px;
+        padding: 16px;
+      }
+      .details h2 {
+        margin: 0 0 2px;
+        font-size: 17px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .details .muted {
+        color: var(--muted);
+        font-size: 13px;
+        margin: 0 0 10px;
+      }
+      .tbl-wrap {
+        overflow-x: auto;
+      }
+      table.cols {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      table.cols th,
+      table.cols td {
+        text-align: left;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+      table.cols th {
+        color: var(--muted);
+        font-weight: 500;
+        font-size: 12px;
+      }
+      table.cols td.note {
+        color: var(--muted);
+        min-width: 220px;
+      }
+      .refs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 10px 0 0;
+      }
+      .chip {
+        border: 1px solid var(--border);
+        background: var(--surface-2);
+        color: var(--text);
+        border-radius: 999px;
+        padding: 2px 10px;
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .chip.soft {
+        border-style: dashed;
+        border-color: var(--soft);
+      }
+      .chip:hover {
+        border-color: var(--accent);
+      }
+
+      /* overview */
+      .ov {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      }
+      @media (max-width: 900px) {
+        .ov {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .ov .panel {
+        padding: 16px;
+      }
+      .ov h2 {
+        font-size: 15px;
+        margin: 0 0 10px;
+      }
+      .map svg {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      .node rect {
+        fill: var(--surface);
+        stroke: var(--c);
+        stroke-width: 2;
+      }
+      .node text {
+        fill: var(--text);
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .node text.small {
+        fill: var(--muted);
+        font-size: 11px;
+        font-weight: 400;
+      }
+      .node {
+        cursor: pointer;
+      }
+      .node:hover rect {
+        fill: var(--surface-2);
+      }
+      .link {
+        fill: none;
+        stroke: var(--soft);
+        stroke-width: 1.6;
+        stroke-dasharray: 5 4;
+      }
+      .link-label {
+        fill: var(--muted);
+        font-size: 11px;
+      }
+      .dbgrid {
+        display: grid;
+        gap: 10px;
+        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      }
+      .dbcard {
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--c);
+        border-radius: 10px;
+        padding: 10px 12px;
+        background: var(--surface);
+        cursor: pointer;
+        text-align: left;
+        color: var(--text);
+        font: inherit;
+      }
+      .dbcard:hover {
+        background: var(--surface-2);
+      }
+      .dbcard b {
+        display: block;
+      }
+      .dbcard span {
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+      .xref {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12.5px;
+      }
+      .xref td {
+        padding: 5px 6px;
+        border-bottom: 1px solid var(--border);
+      }
+      .xref td:first-child {
+        white-space: nowrap;
+      }
+      .foot {
+        color: var(--muted);
+        font-size: 12px;
+        margin-top: 22px;
+      }
+      @media (max-width: 600px) {
+        h1 {
+          font-size: 19px;
+        }
+        .viewport {
+          height: 64vh;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div>
+          <h1>Sơ đồ database Nhà Bé</h1>
+          <p class="sub">
+            PostgreSQL — mỗi service một database. Sinh từ
+            <code>docs/database-design.md</code> bằng
+            <code>python3 docs/tools/gen_db_diagram.py</code> — không sửa tay
+            file này.
+          </p>
+        </div>
+        <div class="tools">
+          <div class="search">
+            <input
+              id="q"
+              type="search"
+              placeholder="Tìm bảng hoặc cột…"
+              autocomplete="off"
+              aria-label="Tìm bảng hoặc cột"
+            />
+            <div id="results" class="results" role="listbox"></div>
+          </div>
+          <button
+            class="btn"
+            id="theme"
+            type="button"
+            aria-label="Đổi giao diện sáng/tối"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+              style="display: block"
+            >
+              <circle
+                cx="8"
+                cy="8"
+                r="6.5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+              />
+              <path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <nav class="tabs" id="tabs" role="tablist"></nav>
+      <main id="main"></main>
+      <p class="foot">
+        Đường liền: khoá ngoại thật trong cùng một database. Đường/nhãn nét đứt:
+        tham chiếu mềm sang database khác — chỉ là cột <code>uuid</code>, không
+        có khoá ngoại vì mỗi service một database (<code
+          >database-design.md</code
+        >
+        §1).
+      </p>
+    </div>
+
+    <script>
+      const MODEL = /*__MODEL__*/ null;
+      const SOFT = /*__SOFT__*/ null;
+
+      const DBS = [
+        {
+          id: "catalog",
+          desc: "Sản phẩm, biến thể, combo, giá, kho, lô hàng, đánh giá",
+        },
+        { id: "user", desc: "Tài khoản, hồ sơ bé, địa chỉ, consent, token" },
+        { id: "cart", desc: "Giỏ hàng, yêu thích" },
+        {
+          id: "order",
+          desc: "Đơn hàng, vận chuyển, voucher, flash sale, điểm thưởng",
+        },
+        { id: "payment", desc: "Thanh toán, hoàn tiền, đối soát COD" },
+        { id: "content", desc: "Bài cẩm nang, tác giả, tag" },
+        { id: "notification", desc: "Template và nhật ký gửi thông báo" },
+        {
+          id: "shared",
+          desc: "Outbox, chống trùng event, event lỗi, nhật ký quản trị",
+        },
+      ];
+      const W = 270,
+        HEADER = 40,
+        ROW = 22,
+        PAD = 8,
+        GAPX = 110,
+        GAPY = 26,
+        MARGIN = 30;
+      const color = (id) => `var(--c-${id})`;
+      const tablesOf = (db) => MODEL.tables.filter((t) => t.db === db);
+      const keyOf = (t) => `${t.db}.${t.name}`;
+      const byKey = Object.fromEntries(MODEL.tables.map((t) => [keyOf(t), t]));
+      const softFrom = (key) => SOFT.filter((s) => s.from === key);
+      const softTo = (key) => SOFT.filter((s) => s.to === key);
+      const esc = (s) =>
+        String(s).replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+
+      let state = { tab: "overview", sel: null, zoom: 1 };
+
+      /* ---------- layout: parents (referenced tables) on the left, children to the right ---------- */
+      function layout(db) {
+        const ts = tablesOf(db);
+        const by = Object.fromEntries(ts.map((t) => [t.name, t]));
+        const parents = (t) => [
+          ...new Set(
+            t.fks.map((f) => f.table).filter((n) => n !== t.name && by[n]),
+          ),
+        ];
+        const rank = {};
+        const visit = (t, stack) => {
+          if (rank[t.name] != null) return rank[t.name];
+          if (stack.has(t.name)) return 0;
+          stack.add(t.name);
+          const ps = parents(t);
+          rank[t.name] = ps.length
+            ? 1 + Math.max(...ps.map((p) => visit(by[p], stack)))
+            : 0;
+          stack.delete(t.name);
+          return rank[t.name];
+        };
+        ts.forEach((t) => visit(t, new Set()));
+        const related = new Set();
+        ts.forEach((t) =>
+          parents(t).forEach((p) => {
+            related.add(t.name);
+            related.add(p);
+          }),
+        );
+        const maxRank = Math.max(
+          0,
+          ...ts.filter((t) => related.has(t.name)).map((t) => rank[t.name]),
+        );
+        const cols = [];
+        ts.forEach((t) => {
+          const r = related.has(t.name)
+            ? rank[t.name]
+            : related.size
+              ? maxRank + 1
+              : 0;
+          (cols[r] = cols[r] || []).push(t);
+        });
+        const pos = {};
+        const height = (t) => HEADER + t.columns.length * ROW + PAD;
+        cols.forEach((col, ci) => {
+          if (!col) return;
+          if (ci > 0) {
+            // barycenter: order children by the average vertical position of their parents
+            const score = (t) => {
+              const ys = parents(t)
+                .filter((p) => pos[p])
+                .map((p) => pos[p].y + pos[p].h / 2);
+              return ys.length
+                ? ys.reduce((a, b) => a + b, 0) / ys.length
+                : Infinity;
+            };
+            col.sort((a, b) => score(a) - score(b));
+          }
+          let y = MARGIN;
+          col.forEach((t) => {
+            const h = height(t);
+            pos[t.name] = { x: MARGIN + ci * (W + GAPX), y, h };
+            y += h + GAPY;
+          });
+        });
+        const width = MARGIN * 2 + cols.length * (W + GAPX) - GAPX;
+        const heightTotal =
+          Math.max(...Object.values(pos).map((p) => p.y + p.h)) + MARGIN;
+        return { pos, width: Math.max(width, 320), height: heightTotal };
+      }
+
+      function rowY(p, t, colName) {
+        let i = t.columns.findIndex((c) => c.name === colName);
+        if (i < 0)
+          i = Math.max(
+            0,
+            t.columns.findIndex((c) => c.pk),
+          );
+        return p.y + HEADER + i * ROW + ROW / 2 + 4;
+      }
+
+      /* ---------- render ---------- */
+      function renderTabs() {
+        const tabs = [
+          { id: "overview", label: "Tổng quan", n: MODEL.tables.length },
+        ].concat(
+          DBS.map((d) => ({ id: d.id, label: d.id, n: tablesOf(d.id).length })),
+        );
+        document.getElementById("tabs").innerHTML = tabs
+          .map(
+            (t) => `
+    <button class="tab" role="tab" type="button" data-tab="${t.id}" aria-selected="${state.tab === t.id}"
+      style="--c:${t.id === "overview" ? "var(--accent)" : color(t.id)}">
+      <span class="dot"></span>${esc(t.label)} <span class="count">${t.n}</span></button>`,
+          )
+          .join("");
+        const nav = document.getElementById("tabs"),
+          cur = nav.querySelector('[aria-selected="true"]');
+        if (cur)
+          nav.scrollLeft =
+            cur.offsetLeft - nav.clientWidth / 2 + cur.offsetWidth / 2;
+      }
+
+      function render() {
+        renderTabs();
+        const main = document.getElementById("main");
+        if (state.tab === "overview") {
+          main.innerHTML = overviewHTML();
+          return;
+        }
+        main.innerHTML = dbHTML(state.tab);
+        drawDb(state.tab);
+      }
+
+      function overviewHTML() {
+        // aggregate soft references between databases
+        const pairs = {};
+        SOFT.forEach((s) => {
+          const a = s.from.split(".")[0],
+            b = s.to.split(".")[0];
+          (pairs[`${a}>${b}`] = pairs[`${a}>${b}`] || []).push(s);
+        });
+        const N = {
+          notification: [130, 70],
+          user: [400, 70],
+          cart: [130, 250],
+          catalog: [400, 250],
+          order: [670, 250],
+          payment: [670, 430],
+          content: [400, 430],
+        };
+        const nw = 170,
+          nh = 58;
+        const links = Object.entries(pairs)
+          .map(([k, list]) => {
+            const [a, b] = k.split(">");
+            const [x1, y1] = N[a],
+              [x2, y2] = N[b];
+            const dx = x2 - x1,
+              dy = y2 - y1,
+              len = Math.hypot(dx, dy) || 1;
+            // shorten so the arrow stops at the node border; offset parallel links
+            const off = pairs[`${b}>${a}`] ? 7 : 0;
+            const ox = (-dy / len) * off,
+              oy = (dx / len) * off;
+            const cut = (ux, uy) => {
+              const tx = Math.abs(ux) > 1e-6 ? nw / 2 / Math.abs(ux) : Infinity;
+              const ty = Math.abs(uy) > 1e-6 ? nh / 2 / Math.abs(uy) : Infinity;
+              return Math.min(tx, ty) + 6;
+            };
+            const ux = dx / len,
+              uy = dy / len,
+              c = cut(ux, uy);
+            const sx = x1 + ux * c + ox,
+              sy = y1 + uy * c + oy,
+              ex = x2 - ux * c + ox,
+              ey = y2 - uy * c + oy;
+            const mx = (sx + ex) / 2,
+              my = (sy + ey) / 2;
+            return `<path class="link" d="M${sx},${sy} L${ex},${ey}" marker-end="url(#arr)"></path>
+      <text class="link-label" x="${mx + ox * 2}" y="${my + oy * 2 - 4}" text-anchor="middle">${list.length}</text>`;
+          })
+          .join("");
+        const nodes = Object.entries(N)
+          .map(
+            ([id, [x, y]]) => `
+    <g class="node" data-tab="${id}" style="--c:${color(id)}" tabindex="0" role="button" aria-label="Mở database ${id}">
+      <rect x="${x - nw / 2}" y="${y - nh / 2}" width="${nw}" height="${nh}" rx="12"></rect>
+      <text x="${x}" y="${y - 3}" text-anchor="middle">${id}</text>
+      <text class="small" x="${x}" y="${y + 15}" text-anchor="middle">${tablesOf(id).length} bảng</text>
+    </g>`,
+          )
+          .join("");
+        const rows = Object.entries(pairs)
+          .sort()
+          .map(([k, list]) => {
+            const [a, b] = k.split(">");
+            return `<tr><td><span class="dot" style="--c:${color(a)}"></span> ${a} → <span class="dot" style="--c:${color(b)}"></span> ${b}</td>
+      <td>${list.map((s) => `<code>${esc(s.from.split(".")[1])}.${esc(s.col)}</code> → <code>${esc(s.to.split(".")[1])}</code>`).join("<br>")}</td></tr>`;
+          })
+          .join("");
+        return `
+  <div class="panel intro"><strong>Đọc sơ đồ thế nào:</strong> mỗi ô là một database riêng của một service — không service nào đọc database của service khác.
+    Mũi tên nét đứt "A → B" nghĩa là bảng trong A lưu <em>id</em> của một bản ghi thuộc B (ví dụ <code>order_items.sku_id</code> → <code>catalog.skus</code>),
+    nhưng <strong>không có khoá ngoại</strong>: tính đúng giữ bằng snapshot + event. Số trên mũi tên = số cột tham chiếu. Bấm vào một database để xem bảng bên trong.</div>
+  <div class="ov">
+    <div class="panel map">
+      <h2>Tham chiếu giữa các database</h2>
+      <svg viewBox="0 0 800 490" role="img" aria-label="Sơ đồ tham chiếu mềm giữa 7 database">
+        <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--soft)"></path></marker></defs>
+        ${links}${nodes}
+      </svg>
+    </div>
+    <div class="panel">
+      <h2>Database</h2>
+      <div class="dbgrid">${DBS.map(
+        (
+          d,
+        ) => `<button type="button" class="dbcard" data-tab="${d.id}" style="--c:${color(d.id)}">
+        <b>${d.id} <span>· ${tablesOf(d.id).length} bảng</span></b><span>${esc(d.desc)}</span></button>`,
+      ).join("")}</div>
+      <p class="sub" style="margin-top:12px">Không có database: <code>gateway</code>, <code>tracking</code>. Unleash có database riêng nhưng schema do nó tự quản.
+        NoSQL (Redis, NATS, Kafka) không có bảng — xem <code>database-design.md</code> §7–§9.</p>
+    </div>
+    <div class="panel" style="grid-column: 1 / -1">
+      <h2>Chi tiết các tham chiếu mềm (${SOFT.length})</h2>
+      <div class="tbl-wrap"><table class="xref">${rows}</table></div>
+    </div>
+  </div>`;
+      }
+
+      function dbHTML(db) {
+        const d = DBS.find((x) => x.id === db);
+        const note =
+          db === "shared"
+            ? "Bốn bảng này có <strong>cùng định nghĩa</strong> trong mọi database cần chúng (outbox/chống trùng/event lỗi ở database có event; nhật ký quản trị ở database có API quản trị) — do package dùng chung trong <code>backend/libs/go-common</code> quản lý, không vẽ lặp lại trong từng tab."
+            : `${esc(d.desc)}. ${db !== "user" && db !== "content" ? "Kèm các bảng hạ tầng dùng chung (tab <em>shared</em>)." : ""}`;
+        return `
+  <div class="legend">
+    <span><span class="badge b-pk">PK</span> khoá chính</span>
+    <span><span class="badge b-fk">FK</span> khoá ngoại (đường liền)</span>
+    <span><span class="badge b-uq">UQ</span> unique</span>
+    <span><span class="badge b-soft">↗</span> tham chiếu mềm sang database khác</span>
+    <span><span class="badge b-gen">GEN</span> cột sinh tự động</span>
+    <span><code>tên?</code> = cho phép NULL</span>
+  </div>
+  <p class="sub" style="margin:0 0 10px">${note} Bấm một bảng để xem chi tiết; rê chuột để làm nổi quan hệ.</p>
+  <div class="viewport" id="vp">
+    <div class="zoom">
+      <button class="btn" type="button" data-zoom="-1" aria-label="Thu nhỏ">−</button>
+      <button class="btn" type="button" data-zoom="0" aria-label="Cỡ gốc">100%</button>
+      <button class="btn" type="button" data-zoom="1" aria-label="Phóng to">+</button>
+      <button class="btn" type="button" data-zoom="fit" aria-label="Vừa khung">Vừa khung</button>
+    </div>
+    <div class="scaler" id="scaler"><div class="canvas" id="canvas"></div></div>
+  </div>
+  <div class="panel details" id="details" hidden></div>`;
+      }
+
+      function cardHTML(t, p) {
+        const key = keyOf(t);
+        const soft = Object.fromEntries(
+          softFrom(key).map((s) => [s.col, s.to]),
+        );
+        const items = t.columns
+          .map((c) => {
+            const badges = [
+              c.pk ? '<span class="badge b-pk">PK</span>' : "",
+              c.fk ? '<span class="badge b-fk">FK</span>' : "",
+              c.unique && !c.pk ? '<span class="badge b-uq">UQ</span>' : "",
+              soft[c.name]
+                ? `<span class="badge b-soft" title="→ ${esc(soft[c.name])}">↗</span>`
+                : "",
+              c.generated ? '<span class="badge b-gen">GEN</span>' : "",
+            ].join("");
+            const title = [c.name, c.type, c.note].filter(Boolean).join(" — ");
+            return `<li class="${c.pk ? "pk" : ""} ${c.nullable ? "null" : ""}" data-col="${esc(c.name)}" title="${esc(title)}">
+      <span class="n mono">${esc(c.name)}</span>${badges}<span class="t mono">${esc(c.type)}</span></li>`;
+          })
+          .join("");
+        return `<div class="card" tabindex="0" role="button" data-key="${esc(key)}" aria-label="Bảng ${esc(t.name)}"
+    style="left:${p.x}px;top:${p.y}px;--c:${color(t.db)}">
+    <header><span class="mono">${esc(t.name)}</span>${t.group ? `<span class="grp">${esc(t.group)}</span>` : ""}</header>
+    <ul>${items}</ul></div>`;
+      }
+
+      function drawDb(db) {
+        const L = layout(db);
+        const canvas = document.getElementById("canvas");
+        const ts = tablesOf(db);
+        const by = Object.fromEntries(ts.map((t) => [t.name, t]));
+        let paths = "";
+        ts.forEach((t) => {
+          const pc = L.pos[t.name];
+          t.fks.forEach((f, i) => {
+            const parent = by[f.table];
+            if (!parent) return;
+            const pp = L.pos[f.table];
+            const yChild = rowY(pc, t, f.col);
+            const yParent = rowY(
+              pp,
+              parent,
+              parent.columns.some((c) => c.name === f.col && c.pk)
+                ? f.col
+                : null,
+            );
+            let d;
+            if (f.table === t.name) {
+              const x = pc.x + W;
+              d = `M${x},${yParent} C${x + 46},${yParent} ${x + 46},${yChild} ${x},${yChild}`;
+            } else if (pc.x > pp.x) {
+              const x1 = pp.x + W,
+                x2 = pc.x,
+                mid = (x2 - x1) * 0.5;
+              d = `M${x1},${yParent} C${x1 + mid},${yParent} ${x2 - mid},${yChild} ${x2},${yChild}`;
+            } else {
+              const x1 = pp.x + W,
+                x2 = pc.x + W;
+              d = `M${x1},${yParent} C${x1 + 60},${yParent} ${x2 + 60},${yChild} ${x2},${yChild}`;
+            }
+            paths += `<path class="edge" data-a="${t.name}" data-b="${f.table}" d="${d}" marker-start="url(#one)" marker-end="url(#many)"></path>`;
+          });
+        });
+        canvas.style.width = L.width + "px";
+        canvas.style.height = L.height + "px";
+        canvas.innerHTML = `
+    <svg class="edges" width="${L.width}" height="${L.height}" aria-hidden="true">
+      <defs>
+        <marker id="one" viewBox="0 0 12 12" refX="1" refY="6" markerWidth="12" markerHeight="12" orient="auto-start-reverse">
+          <path d="M4,1 V11 M8,1 V11" stroke="var(--edge)" stroke-width="1.4" fill="none"></path></marker>
+        <marker id="many" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto">
+          <path d="M11,1 L1,6 L11,11 M1,6 H11" stroke="var(--edge)" stroke-width="1.4" fill="none"></path></marker>
+      </defs>${paths}</svg>
+    ${ts.map((t) => cardHTML(t, L.pos[t.name])).join("")}`;
+        canvas.dataset.w = L.width;
+        canvas.dataset.h = L.height;
+        applyZoom();
+        if (state.sel && byKey[state.sel] && byKey[state.sel].db === db)
+          select(state.sel, true);
+      }
+
+      function applyZoom() {
+        const canvas = document.getElementById("canvas"),
+          scaler = document.getElementById("scaler");
+        if (!canvas) return;
+        canvas.style.transform = `scale(${state.zoom})`;
+        scaler.style.width = canvas.dataset.w * state.zoom + "px";
+        scaler.style.height = canvas.dataset.h * state.zoom + "px";
+        const label = document.querySelector('[data-zoom="0"]');
+        if (label) label.textContent = Math.round(state.zoom * 100) + "%";
+      }
+
+      function highlight(name, on) {
+        const canvas = document.getElementById("canvas");
+        if (!canvas) return;
+        canvas.classList.toggle("dim", on);
+        canvas
+          .querySelectorAll(".card")
+          .forEach((c) => c.classList.remove("hl"));
+        canvas
+          .querySelectorAll(".edge")
+          .forEach((e) => e.classList.remove("hl"));
+        if (!on) return;
+        const db = state.tab;
+        canvas
+          .querySelector(`.card[data-key="${db}.${name}"]`)
+          ?.classList.add("hl");
+        canvas.querySelectorAll(".edge").forEach((e) => {
+          if (e.dataset.a === name || e.dataset.b === name) {
+            e.classList.add("hl");
+            canvas
+              .querySelector(`.card[data-key="${db}.${e.dataset.a}"]`)
+              ?.classList.add("hl");
+            canvas
+              .querySelector(`.card[data-key="${db}.${e.dataset.b}"]`)
+              ?.classList.add("hl");
+          }
+        });
+      }
+
+      function select(key, quiet) {
+        const t = byKey[key];
+        if (!t) return;
+        state.sel = key;
+        const canvas = document.getElementById("canvas");
+        canvas
+          .querySelectorAll(".card.sel")
+          .forEach((c) => c.classList.remove("sel"));
+        const card = canvas.querySelector(`.card[data-key="${key}"]`);
+        card?.classList.add("sel");
+        const incomingFk = tablesOf(t.db).filter(
+          (o) => o.fks.some((f) => f.table === t.name) && o.name !== t.name,
+        );
+        const incomingSoft = softTo(key);
+        const outSoft = softFrom(key);
+        const soft = Object.fromEntries(outSoft.map((s) => [s.col, s.to]));
+        const det = document.getElementById("details");
+        det.hidden = false;
+        det.innerHTML = `
+    <h2><span class="dot" style="--c:${color(t.db)}"></span><span class="mono">${esc(t.db)}.${esc(t.name)}</span></h2>
+    <p class="muted">${t.columns.length} cột${t.group ? " · " + esc(t.group) : ""}</p>
+    <div class="tbl-wrap"><table class="cols">
+      <thead><tr><th>Cột</th><th>Kiểu</th><th>Ràng buộc</th><th>Ghi chú</th></tr></thead>
+      <tbody>${t.columns
+        .map(
+          (c) => `<tr>
+        <td class="mono">${esc(c.name)}</td>
+        <td class="mono">${esc(c.type)}${c.nullable ? " <span class='muted'>null</span>" : ""}</td>
+        <td>${[
+          c.pk && '<span class="badge b-pk">PK</span>',
+          c.fk && `<span class="badge b-fk">FK → ${esc(c.fk)}</span>`,
+          c.unique && !c.pk && '<span class="badge b-uq">UQ</span>',
+          soft[c.name] &&
+            `<span class="badge b-soft">↗ ${esc(soft[c.name])}</span>`,
+          c.generated && '<span class="badge b-gen">GEN</span>',
+        ]
+          .filter(Boolean)
+          .join(" ")}</td>
+        <td class="note">${esc(c.note)}</td></tr>`,
+        )
+        .join("")}</tbody>
+    </table></div>
+    ${
+      incomingFk.length || incomingSoft.length
+        ? `<p class="muted" style="margin:14px 0 0">Được tham chiếu bởi:</p>
+    <div class="refs">${incomingFk.map((o) => `<button class="chip" type="button" data-go="${esc(keyOf(o))}">${esc(o.name)}</button>`).join("")}
+      ${incomingSoft.map((s) => `<button class="chip soft" type="button" data-go="${esc(s.from)}">${esc(s.from)}.${esc(s.col)}</button>`).join("")}</div>`
+        : ""
+    }
+    ${
+      outSoft.length
+        ? `<p class="muted" style="margin:14px 0 0">Tham chiếu mềm sang database khác:</p>
+    <div class="refs">${outSoft.map((s) => `<button class="chip soft" type="button" data-go="${esc(s.to)}">${esc(s.col)} → ${esc(s.to)}</button>`).join("")}</div>`
+        : ""
+    }`;
+        if (!quiet) {
+          const vp = document.getElementById("vp");
+          if (card && vp) {
+            const z = state.zoom;
+            vp.scrollTo({
+              left: Math.max(0, card.offsetLeft * z - 40),
+              top: Math.max(0, card.offsetTop * z - 60),
+              behavior: "smooth",
+            });
+            card.classList.remove("flash");
+            void card.offsetWidth;
+            card.classList.add("flash");
+          }
+        }
+        writeHash();
+      }
+
+      function go(key) {
+        const t = byKey[key];
+        if (!t) return;
+        if (state.tab !== t.db) {
+          state.tab = t.db;
+          state.zoom = 1;
+          render();
+        }
+        select(key);
+      }
+
+      function markMatches(q) {
+        document
+          .querySelectorAll(".card li.match")
+          .forEach((li) => li.classList.remove("match"));
+        if (!q) return;
+        document.querySelectorAll(".card li").forEach((li) => {
+          if (li.dataset.col.toLowerCase().includes(q))
+            li.classList.add("match");
+        });
+      }
+
+      /* ---------- search ---------- */
+      function search(q) {
+        const box = document.getElementById("results");
+        q = q.trim().toLowerCase();
+        markMatches(q);
+        if (!q) {
+          box.classList.remove("open");
+          return;
+        }
+        const hits = [];
+        MODEL.tables.forEach((t) => {
+          if (t.name.includes(q))
+            hits.push({
+              key: keyOf(t),
+              label: `${t.db}.${t.name}`,
+              kind: "bảng",
+            });
+          t.columns.forEach((c) => {
+            if (c.name.includes(q))
+              hits.push({
+                key: keyOf(t),
+                label: `${t.db}.${t.name}.${c.name}`,
+                kind: c.type,
+              });
+          });
+        });
+        box.innerHTML = hits.length
+          ? hits
+              .slice(0, 60)
+              .map(
+                (h) =>
+                  `<button type="button" data-go="${esc(h.key)}"><span class="mono">${esc(h.label)}</span> <span class="count">${esc(h.kind)}</span></button>`,
+              )
+              .join("")
+          : '<div class="none">Không tìm thấy</div>';
+        box.classList.add("open");
+      }
+
+      /* ---------- state in URL hash (shareable links) ---------- */
+      function writeHash() {
+        const h =
+          state.tab === "overview"
+            ? ""
+            : `#${state.tab}${state.sel && byKey[state.sel]?.db === state.tab ? "/" + byKey[state.sel].name : ""}`;
+        if (location.hash !== h)
+          history.replaceState(
+            null,
+            "",
+            h || location.pathname + location.search,
+          );
+      }
+      function readHash() {
+        const [tab, table] = location.hash.replace(/^#/, "").split("/");
+        if (tab && DBS.some((d) => d.id === tab)) {
+          state.tab = tab;
+          state.sel = table ? `${tab}.${table}` : null;
+        }
+      }
+
+      /* ---------- events ---------- */
+      document.addEventListener("click", (e) => {
+        const tab = e.target.closest("[data-tab]");
+        if (tab) {
+          state.tab = tab.dataset.tab;
+          state.sel = null;
+          state.zoom = 1;
+          render();
+          writeHash();
+          window.scrollTo({ top: 0 });
+          return;
+        }
+        const goBtn = e.target.closest("[data-go]");
+        if (goBtn) {
+          document.getElementById("results").classList.remove("open");
+          go(goBtn.dataset.go);
+          return;
+        }
+        const card = e.target.closest(".card");
+        if (card) {
+          select(card.dataset.key);
+          return;
+        }
+        const z = e.target.closest("[data-zoom]");
+        if (z) {
+          const v = z.dataset.zoom;
+          if (v === "fit") {
+            const vp = document.getElementById("vp"),
+              c = document.getElementById("canvas");
+            state.zoom = Math.max(
+              0.3,
+              Math.min(
+                1,
+                (vp.clientWidth - 20) / c.dataset.w,
+                (vp.clientHeight - 60) / c.dataset.h,
+              ),
+            );
+          } else
+            state.zoom =
+              v === "0"
+                ? 1
+                : Math.max(
+                    0.3,
+                    Math.min(2, +(state.zoom + v * 0.15).toFixed(2)),
+                  );
+          applyZoom();
+          return;
+        }
+        if (!e.target.closest(".search"))
+          document.getElementById("results").classList.remove("open");
+      });
+      document.addEventListener("keydown", (e) => {
+        if (
+          (e.key === "Enter" || e.key === " ") &&
+          e.target.matches(".card, .node")
+        ) {
+          e.preventDefault();
+          if (e.target.matches(".card")) select(e.target.dataset.key);
+          else {
+            state.tab = e.target.dataset.tab;
+            state.sel = null;
+            render();
+            writeHash();
+          }
+        }
+        if (e.key === "Escape")
+          document.getElementById("results").classList.remove("open");
+      });
+      document.addEventListener("mouseover", (e) => {
+        const card = e.target.closest(".card");
+        if (card) highlight(byKey[card.dataset.key].name, true);
+      });
+      document.addEventListener("mouseout", (e) => {
+        const card = e.target.closest(".card");
+        if (card && !card.contains(e.relatedTarget)) highlight(null, false);
+      });
+      document
+        .getElementById("q")
+        .addEventListener("input", (e) => search(e.target.value));
+      document.getElementById("q").addEventListener("focus", (e) => {
+        if (e.target.value) search(e.target.value);
+      });
+
+      const themes = ["auto", "light", "dark"];
+      function applyTheme(t) {
+        if (t === "auto")
+          document.documentElement.removeAttribute("data-theme");
+        else document.documentElement.setAttribute("data-theme", t);
+        document.getElementById("theme").title =
+          "Giao diện: " +
+          { auto: "theo hệ thống", light: "sáng", dark: "tối" }[t];
+      }
+      let theme = "auto";
+      try {
+        theme = localStorage.getItem("nhabe-erd-theme") || "auto";
+      } catch (_) {}
+      applyTheme(theme);
+      document.getElementById("theme").addEventListener("click", () => {
+        theme = themes[(themes.indexOf(theme) + 1) % themes.length];
+        applyTheme(theme);
+        try {
+          localStorage.setItem("nhabe-erd-theme", theme);
+        } catch (_) {}
+      });
+
+      readHash();
+      render();
+      window.addEventListener("hashchange", () => {
+        readHash();
+        render();
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,8 @@
+node_modules
+.next
+.next/**
+pnpm-lock.yaml
+*.tsbuildinfo
+
+# Reference-only legacy prototype — not edited going forward, don't churn it.
+_prototype

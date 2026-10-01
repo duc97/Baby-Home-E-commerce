@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tất cả sản phẩm — Nhà Bé</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&family=Baloo+2:wght@500;600;700&family=Dancing+Script:wght@600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="assets/css/styles.css" />
+</head>
+<body>
+
+<div class="topbar">Miễn phí giao hàng cho đơn từ 399.000₫ · Đổi trả trong 30 ngày</div>
+
+<header class="site-header">
+  <div class="container header-row">
+    <a href="index.html" class="brand">
+      <div class="brand-mark"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#E8836F" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.3-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.7-7 9-7 9z" /></svg></div>
+      <div class="brand-text"><span class="brand-name">Nhà Bé</span><span class="brand-sub">MẸ &amp; BÉ</span></div>
+    </a>
+    <div class="search-box">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C0A79A" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.2-3.2" /></svg>
+      <input placeholder="Mẹ đang tìm gì cho bé hôm nay?" />
+    </div>
+    <a href="cart.html" class="cart-btn">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6h15l-1.6 8.5a2 2 0 0 1-2 1.6H9.2a2 2 0 0 1-2-1.6L5.4 4H3" /><circle cx="9.5" cy="20" r="1.3" /><circle cx="18" cy="20" r="1.3" /></svg>
+      <span data-cart-count>Giỏ · 0</span>
+    </a>
+  </div>
+</header>
+
+<section class="container" style="padding:22px 24px 0">
+  <div class="breadcrumb"><a href="index.html">Trang chủ</a><span>/</span><span class="current">Danh mục sản phẩm</span></div>
+  <div class="panel panel-gradient">
+    <p class="eyebrow">Chọn cho bé yêu</p>
+    <h1 style="font-size:clamp(28px,3.4vw,42px);margin:0 0 12px">Tất cả sản phẩm</h1>
+    <p style="font-size:16px;line-height:1.7;color:#6B5548;margin:0;max-width:560px;text-wrap:pretty">728 sản phẩm cho mẹ bầu và bé từ sơ sinh đến 6 tuổi. Mọi mặt hàng đều có nguồn gốc rõ ràng và được kiểm tra trước khi giao.</p>
+  </div>
+</section>
+
+<section class="container" style="padding:32px 24px 0;display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start">
+  <aside style="flex:1 1 260px;max-width:320px;display:flex;flex-direction:column;gap:18px" id="filters">
+    <div class="card card-pad">
+      <div class="trust-title" style="margin-bottom:14px">Độ tuổi của bé</div>
+      <div style="display:flex;flex-direction:column;gap:12px" data-group="age">
+        <label class="filter-opt"><input type="checkbox" value="0-6" /><span>0–6 tháng</span><em>186</em></label>
+        <label class="filter-opt"><input type="checkbox" value="6-12" /><span>6–12 tháng</span><em>164</em></label>
+        <label class="filter-opt"><input type="checkbox" value="1-3" /><span>1–3 tuổi</span><em>221</em></label>
+        <label class="filter-opt"><input type="checkbox" value="3-6" /><span>3–6 tuổi</span><em>157</em></label>
+        <label class="filter-opt"><input type="checkbox" value="bau" /><span>Mẹ bầu &amp; sau sinh</span><em>88</em></label>
+      </div>
+    </div>
+    <div class="card card-pad">
+      <div class="trust-title" style="margin-bottom:14px">Nhóm sản phẩm</div>
+      <div style="display:flex;flex-direction:column;gap:12px" data-group="cat">
+        <label class="filter-opt"><input type="checkbox" value="sua" /><span>Sữa &amp; dinh dưỡng</span><em>148</em></label>
+        <label class="filter-opt"><input type="checkbox" value="ta" /><span>Tã &amp; vệ sinh</span><em>96</em></label>
+        <label class="filter-opt"><input type="checkbox" value="dochoi" /><span>Đồ chơi</span><em>132</em></label>
+        <label class="filter-opt"><input type="checkbox" value="quanao" /><span>Quần áo</span><em>210</em></label>
+        <label class="filter-opt"><input type="checkbox" value="andam" /><span>Ăn dặm</span><em>74</em></label>
+      </div>
+    </div>
+    <div class="card card-pad">
+      <div class="trust-title" style="margin-bottom:14px">Khoảng giá</div>
+      <div style="display:flex;flex-direction:column;gap:12px" data-group="gia">
+        <label class="filter-opt"><input type="checkbox" value="g1" /><span>Dưới 200.000₫</span><em>143</em></label>
+        <label class="filter-opt"><input type="checkbox" value="g2" /><span>200.000 – 500.000₫</span><em>268</em></label>
+        <label class="filter-opt"><input type="checkbox" value="g3" /><span>500.000 – 1 triệu</span><em>197</em></label>
+        <label class="filter-opt"><input type="checkbox" value="g4" /><span>Trên 1 triệu</span><em>120</em></label>
+      </div>
+    </div>
+    <div class="card card-pad">
+      <div class="trust-title" style="margin-bottom:14px">Chứng nhận</div>
+      <div style="display:flex;flex-direction:column;gap:12px" data-group="chungnhan">
+        <label class="filter-opt"><input type="checkbox" value="organic" /><span>Hữu cơ (Organic)</span><em>64</em></label>
+        <label class="filter-opt"><input type="checkbox" value="vnclc" /><span>Hàng Việt Nam CLC</span><em>231</em></label>
+        <label class="filter-opt"><input type="checkbox" value="bpafree" /><span>Không BPA</span><em>118</em></label>
+      </div>
+    </div>
+    <div style="background:var(--green-bg);border-radius:24px;padding:24px">
+      <div style="font-family:var(--font-heading);font-size:18px;font-weight:700;color:#31614F;margin-bottom:8px">Cần mẹ tư vấn thêm?</div>
+      <p style="font-size:14px;line-height:1.65;color:#3F7A63;margin:0 0 14px;text-wrap:pretty">Điều dưỡng nhi của Nhà Bé hỗ trợ chọn sản phẩm theo tháng tuổi và cân nặng của bé.</p>
+      <a href="article.html" class="btn btn-sm" style="background:#fff;color:#3F7A63">Nhắn cho chuyên gia</a>
+    </div>
+  </aside>
+
+  <div style="flex:999 1 560px;min-width:320px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px">
+      <div style="font-size:14.5px;color:#8C7A70;font-weight:600">Hiển thị <strong style="color:#4A3B36" id="shown-count">12</strong> sản phẩm phù hợp</div>
+      <div class="flex-wrap-gap" id="sort-bar">
+        <button class="pill-btn active" data-sort="hot">Bán chạy</button>
+        <button class="pill-btn" data-sort="thap">Giá thấp → cao</button>
+        <button class="pill-btn" data-sort="cao">Giá cao → thấp</button>
+      </div>
+    </div>
+
+    <div class="grid grid-products" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))" id="product-grid"></div>
+
+    <div style="display:flex;justify-content:center;align-items:center;gap:10px;margin-top:40px">
+      <button class="pill-btn active">1</button>
+      <button class="pill-btn">2</button>
+      <button class="pill-btn">3</button>
+      <button class="pill-btn">…</button>
+      <button class="pill-btn">12</button>
+      <button class="pill-btn">Trang sau →</button>
+    </div>
+  </div>
+</section>
+
+<footer class="footer-simple">
+  <div class="container">
+    <div class="brand-name" style="font-size:23px">Nhà Bé</div>
+    <div class="header-links">
+      <a href="index.html" style="color:#7A675C">Trang chủ</a>
+      <a href="product.html" style="color:#7A675C">Chi tiết sản phẩm</a>
+      <a href="article.html" style="color:#7A675C">Cẩm nang mẹ bỉm</a>
+      <a href="cart.html" style="color:#7A675C">Giỏ hàng</a>
+    </div>
+    <span style="font-size:13px;color:var(--muted-3);font-weight:600">© 2026 Nhà Bé</span>
+  </div>
+</footer>
+
+<style>
+  .filter-opt { display: flex; align-items: center; gap: 11px; cursor: pointer; font-size: 14.5px; font-weight: 600; color: #6B5548; }
+  .filter-opt input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .filter-opt span::before {
+    content: ''; display: inline-block; width: 22px; height: 22px; border-radius: 8px; border: 2px solid #E7D5C3;
+    background: #fff; margin-right: 0; vertical-align: middle; flex-shrink: 0;
+  }
+  .filter-opt input:checked + span::before {
+    border-color: #E8836F; background: #E8836F url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E") center/13px no-repeat;
+  }
+  .filter-opt em { font-style: normal; font-size: 12.5px; color: #B4A196; font-weight: 600; margin-left: auto; }
+</style>
+
+<script src="assets/js/cart-store.js"></script>
+<script src="assets/js/catalog.js"></script>
+</body>
+</html>

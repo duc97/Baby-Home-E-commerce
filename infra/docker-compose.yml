@@ -1,0 +1,166 @@
+networks:
+  dev:
+    name: nhabe-dev
+
+volumes:
+  postgres_data:
+  postgres_restore_data:
+    name: nhabe-postgres-restore-data
+  pgbackrest_repo:
+  nats_data:
+  vault_data:
+  vault_logs:
+  vault_agent_catalog_auth:
+    name: nhabe-vault-agent-catalog-auth # vault.sh setup writes here by name
+  catalog_secrets:
+
+services:
+  postgres:
+    build: ./postgres
+    image: nhabe-dev/postgres:17
+    restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=pgbackrest --stanza=main archive-push %p
+      # Force a WAL segment switch at least every 60s so PITR can reach recent points in time.
+      - -c
+      - archive_timeout=60
+    environment:
+      PGDATA: /var/lib/postgresql/cluster/pgdata
+      POSTGRES_USER: ${POSTGRES_USER:-nhabe}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nhabe_dev_only}
+      DEV_DB_PASSWORD: ${DEV_DB_PASSWORD:-dev_only}
+      PGBACKREST_PG1_USER: ${POSTGRES_USER:-nhabe}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # On a ZFS machine, docker-compose.zfs.yml replaces this with the dataset (see infra/README.md).
+      - postgres_data:/var/lib/postgresql/cluster
+      - pgbackrest_repo:/var/lib/pgbackrest
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./postgres/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+    networks:
+      - dev
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nhabe}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Restored copy (restore.sh new / snapshot.sh restore-new) — like RDS "restore to a new instance":
+  # the main cluster is never touched. archive_mode=off so the copy can never push WAL into the repo.
+  postgres-restore:
+    profiles: [restore]
+    image: nhabe-dev/postgres:17
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - archive_mode=off
+    environment:
+      PGDATA: /var/lib/postgresql/cluster/pgdata
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_restore_data:/var/lib/postgresql/cluster
+      - pgbackrest_repo:/var/lib/pgbackrest:ro
+      - ./postgres/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+    networks:
+      - dev
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nhabe}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Throwaway server for schema.sh (pg-schema-diff): tmpfs, recreated on every run, never holds real data.
+  schema-dev:
+    profiles: [tools]
+    image: postgres:17
+    command: ["postgres", "-c", "fsync=off", "-c", "full_page_writes=off", "-c", "synchronous_commit=off"]
+    environment:
+      POSTGRES_PASSWORD: schema_dev
+    tmpfs:
+      - /var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5434:5432"
+    networks:
+      - dev
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  # Production-like: raft storage, starts sealed, needs `vault operator init` once and an
+  # unseal after every restart (infra/scripts/vault.sh). Unseal keys/root token stay with you.
+  vault:
+    image: hashicorp/vault:2.1.1
+    restart: unless-stopped
+    command: server
+    environment:
+      VAULT_ADDR: http://127.0.0.1:8200
+    ports:
+      - "127.0.0.1:8200:8200" # API + UI
+    volumes:
+      - ./vault/vault.hcl:/vault/config/vault.hcl:ro
+      - vault_data:/vault/file
+      - vault_logs:/vault/logs # audit log
+    networks:
+      - dev
+    healthcheck:
+      # Healthy only when unsealed (`vault status` exits 2 while sealed).
+      test: ["CMD", "vault", "status"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+
+  vault-agent-catalog:
+    image: hashicorp/vault:2.1.1
+    restart: unless-stopped
+    command: agent -config=/vault/config/agent.hcl
+    volumes:
+      - ./vault/agent-catalog.hcl:/vault/config/agent.hcl:ro
+      - ./vault/templates:/vault/templates:ro
+      - vault_agent_catalog_auth:/vault/auth:ro # AppRole role_id/secret_id, written by vault.sh setup
+      - catalog_secrets:/vault/file # rendered output; the entrypoint chowns /vault/file to the vault user
+    networks:
+      - dev
+    depends_on:
+      - vault
+
+  # Uses the rendered credential without printing it: vault.sh verify runs SQL through it.
+  vault-verify-catalog:
+    profiles: [tools]
+    image: postgres:17
+    entrypoint: ["sh", "-c", 'exec psql "$$(cat /run/secrets/catalog/database_url)" "$$@"', "psql"]
+    volumes:
+      - catalog_secrets:/run/secrets/catalog:ro
+    networks:
+      - dev
+
+  cache:
+    image: ${CACHE_IMAGE:-redis:7-alpine}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    networks:
+      - dev
+
+  nats:
+    image: nats:2-alpine
+    restart: unless-stopped
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports:
+      - "127.0.0.1:4222:4222" # client
+      - "127.0.0.1:8222:8222" # HTTP monitoring (/healthz, /varz, /jsz)
+    volumes:
+      - nats_data:/data
+    networks:
+      - dev
