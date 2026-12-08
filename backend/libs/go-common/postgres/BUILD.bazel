@@ -1,0 +1,40 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "postgres",
+    srcs = ["postgres.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/postgres",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//backend/libs/go-common/config",
+        "//backend/libs/go-common/health",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_jackc_pgx_v5//pgconn",
+        "@com_github_jackc_pgx_v5//pgxpool",
+    ],
+)
+
+go_test(
+    name = "postgres_test",
+    srcs = [
+        "hardening_test.go",
+        "postgres_test.go",
+    ],
+    data = [
+        "//infra/postgres:pg_hba.conf",
+        "//infra/postgres:pg_ident.conf",
+        "//infra/postgres/init:02-service-databases.sh",
+        "//infra/postgres/init:03-vault-admin.sh",
+        "//infra/postgres/init:05-limits.sh",
+    ],
+    deps = [
+        ":postgres",
+        "//backend/libs/go-common/config",
+        "//backend/libs/go-common/health",
+        "//backend/libs/go-common/logging",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_testcontainers_testcontainers_go//:testcontainers-go",
+        "@com_github_testcontainers_testcontainers_go//exec",
+        "@com_github_testcontainers_testcontainers_go_modules_postgres//:postgres",
+    ],
+)

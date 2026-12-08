@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "config",
+    srcs = [
+        "config.go",
+        "secret.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/config",
+    visibility = ["//visibility:public"],
+    deps = ["@com_github_caarlos0_env_v11//:env"],
+)
+
+go_test(
+    name = "config_test",
+    srcs = ["config_test.go"],
+    deps = [":config"],
+)

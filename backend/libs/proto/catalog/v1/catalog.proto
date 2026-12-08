@@ -1,0 +1,370 @@
+syntax = "proto3";
+
+package catalog.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// CatalogService is catalog's internal API, served with connect-go (gRPC, gRPC-Web and the
+// Connect protocol on one port). Frontends never call it: the gateway's GraphQL does
+// (docs/backend-plan.md §3.1). Only ACTIVE products and active categories are visible.
+service CatalogService {
+  // GetProduct returns one product with its SKUs and every locale's slug, or NOT_FOUND.
+  rpc GetProduct(GetProductRequest) returns (GetProductResponse);
+  // GetProductBySlug is GetProduct for a storefront URL, or NOT_FOUND. A slug the product
+  // had before a rename, or its slug in another language, still finds it: compare Product.slug
+  // with the slug asked for, and redirect (301) when they differ. The match is exact
+  // (case-sensitive). INVALID_ARGUMENT for an empty or oversized slug or an unknown locale.
+  rpc GetProductBySlug(GetProductBySlugRequest) returns (GetProductBySlugResponse);
+  // GetProducts is the batch form of GetProduct for the gateway's DataLoader: at most 100 ids;
+  // unknown or inactive ids are left out, results are not in request order.
+  rpc GetProducts(GetProductsRequest) returns (GetProductsResponse);
+  // ListProducts pages through active products (cheapest first unless `sort` says otherwise),
+  // optionally within a category and all its descendants and filtered by price, age and audience.
+  rpc ListProducts(ListProductsRequest) returns (ListProductsResponse);
+  // SearchProducts finds active products by name, ignoring case and Vietnamese diacritics and
+  // tolerating typos (trigram word similarity), best match first, at most 24, no paging.
+  // Names are matched in the requested locale and in en; each product comes back in the
+  // requested locale, else en. The query is trimmed and must be 2–100 Unicode characters, else
+  // INVALID_ARGUMENT. Has its own short database deadline: DEADLINE_EXCEEDED when exceeded.
+  rpc SearchProducts(SearchProductsRequest) returns (SearchProductsResponse);
+  // GetCategories is the batch form for DataLoader: at most 100 ids, unknown ones left out.
+  rpc GetCategories(GetCategoriesRequest) returns (GetCategoriesResponse);
+  // ListCategories returns every active category, roots first.
+  rpc ListCategories(ListCategoriesRequest) returns (ListCategoriesResponse);
+  // GetRatingSummary totals the ratings of every active product, for the storefront's headline
+  // figure: both zero while nobody has rated anything.
+  rpc GetRatingSummary(GetRatingSummaryRequest) returns (GetRatingSummaryResponse);
+  // GetPrices returns the price to charge now — the one place prices are computed: the
+  // price schedule in effect if any, else the SKU's regular price (docs/backend-plan.md
+  // §5.5). cart calls it at add-to-cart, order at checkout. At most 100 SKU ids; unknown
+  // ones are left out.
+  rpc GetPrices(GetPricesRequest) returns (GetPricesResponse);
+  // GetAvailability returns how many of each SKU can be bought now (unexpired lots minus
+  // reserved; a combo is limited by its scarcest component), capped at 99 so the real level
+  // stays private. For cart's advice: the hold at checkout (Reserve) is what decides. At most
+  // 100 SKU ids; unknown ones are left out.
+  rpc GetAvailability(GetAvailabilityRequest) returns (GetAvailabilityResponse);
+
+  // The four stock RPCs below are for `order` only (service token, go-common/authn): the gateway
+  // does not call them. All are idempotent per order_id, and all-or-nothing. Errors:
+  // INVALID_ARGUMENT a malformed id, line or quantity; FAILED_PRECONDITION "out of stock" (Reserve,
+  // or Commit with too little unexpired stock; nothing changed); ABORTED "reservation expired"
+  // (Commit after the hold was released: Reserve again, then Commit); NOT_FOUND no such order
+  // reservation (Restock; Commit); UNAVAILABLE a deadlock or the database being down (retry the
+  // same call).
+
+  // Reserve holds stock for an order for 20 minutes. A line may be a combo; the same SKU may
+  // appear in several lines (at most 100 lines, quantity 1-99 each). Calling it again for the
+  // same order holds nothing twice, and revives a reservation that was released.
+  rpc Reserve(ReserveRequest) returns (ReserveResponse);
+  // Release frees the order's held stock; again, or for an unknown order, it does nothing.
+  rpc Release(ReleaseRequest) returns (ReleaseResponse);
+  // Commit sells the stock held for a paid order, first-expired lots first.
+  rpc Commit(CommitRequest) returns (CommitResponse);
+  // Restock puts a returned order's stock back into the lots it came from, once.
+  rpc Restock(RestockRequest) returns (RestockResponse);
+
+  // ScheduleFlashSale gives every SKU its sale price over [starts_at, ends_at), all or nothing (order only:
+  // order owns the terms and the quota, this is the price it shows). Again with the same terms it does
+  // nothing; other terms under the same id are refused (FLASH_SALE_ID_REUSED), as are a restricted
+  // product (PROMOTION_RESTRICTED), a price not below the regular one (SALE_PRICE_NOT_LOWER), an
+  // unknown SKU (SKU_NOT_FOUND) and an overlap with another schedule (SCHEDULE_OVERLAP). The reason is in the
+  // Error-Reason header.
+  rpc ScheduleFlashSale(ScheduleFlashSaleRequest) returns (ScheduleFlashSaleResponse);
+  // EndFlashSale ends the flash sale's price now, on one SKU or on all (a schedule not started is
+  // deleted); again, or for an unknown sale, it does nothing.
+  rpc EndFlashSale(EndFlashSaleRequest) returns (EndFlashSaleResponse);
+}
+
+// Locale is a content language; required wherever text is returned. Every product and
+// category has an en translation; vi is optional, and a vi read without one returns en.
+enum Locale {
+  LOCALE_UNSPECIFIED = 0;
+  LOCALE_VI = 1;
+  LOCALE_EN = 2;
+}
+
+// LocalizedSlug lets the language switcher land on the same item in another locale. Every
+// supported locale is present; one without a translation carries the en slug.
+message LocalizedSlug {
+  Locale locale = 1;
+  string slug = 2;
+}
+
+message Product {
+  string id = 1;
+  // The language name, slug and description are in: the requested locale, or LOCALE_EN
+  // when the product has no translation in it.
+  Locale locale = 2;
+  string name = 3;
+  string slug = 4;
+  string description = 5;
+  string brand_id = 6;
+  string category_id = 7;
+  // Lowest current SKU price, for sorting and display only. GetPrices is the price charged.
+  int64 listing_price_vnd = 8;
+  // Infant formula for children under 24 months: no vouchers, points or flash sales.
+  bool promotion_restricted = 9;
+  // Filled by GetProduct, GetProductBySlug and GetProducts; empty in ListProducts.
+  repeated LocalizedSlug slugs = 10;
+  // Filled by GetProduct, GetProductBySlug and GetProducts; empty in ListProducts.
+  repeated Sku skus = 11;
+  Brand brand = 12;
+  // The age the product suits, in months: from age_min_months up to, excluding,
+  // age_max_months. Unset age_max_months means no upper limit.
+  int32 age_min_months = 13;
+  optional int32 age_max_months = 14;
+  bool is_vietnamese = 15;
+  bool is_organic = 16;
+  bool is_bpa_free = 17;
+}
+
+message Brand {
+  string id = 1;
+  string name = 2;
+  string slug = 3;
+}
+
+message Sku {
+  string id = 1;
+  string sku_code = 2;
+  // Empty when the product has a single SKU.
+  string variant_label = 3;
+  bool is_active = 4;
+}
+
+message Category {
+  string id = 1;
+  // Empty for a root category.
+  string parent_id = 2;
+  // Ancestors including itself, root first.
+  repeated string path = 3;
+  // As Product.locale: the requested locale, or LOCALE_EN when there is no translation in it.
+  Locale locale = 4;
+  string name = 5;
+  string slug = 6;
+  int32 sort_order = 7;
+  repeated LocalizedSlug slugs = 8;
+}
+
+enum PriceSource {
+  PRICE_SOURCE_UNSPECIFIED = 0;
+  PRICE_SOURCE_REGULAR = 1;
+  PRICE_SOURCE_FLASH_SALE = 2;
+  PRICE_SOURCE_CAMPAIGN = 3;
+}
+
+message SkuPrice {
+  string sku_id = 1;
+  // The price to charge now, in VND.
+  int64 price_vnd = 2;
+  // The SKU's regular price, in VND.
+  int64 regular_price_vnd = 3;
+  // Struck-through "was" price, 0 when there is none.
+  int64 compare_at_price_vnd = 4;
+  PriceSource source = 5;
+  // When price_vnd next changes (a schedule ends or starts); unset when nothing is planned.
+  // Callers must not cache a price beyond it.
+  google.protobuf.Timestamp valid_until = 6;
+  // Buyable: the SKU and its product are both active. An unbuyable SKU's price is still
+  // returned so carts can explain why.
+  bool is_active = 7;
+  string product_id = 8;
+  // Formula for children under 24 months (backend-plan.md §13): never discounted — schedules
+  // are ignored — and no voucher, points or gift may apply. order snapshots it on order_items.
+  bool promotion_restricted = 9;
+  // The flash sale / campaign id when source is FLASH_SALE or CAMPAIGN, else empty. A
+  // FLASH_SALE price holds only while order's quota for it lasts (B6.7: sold out → regular).
+  string source_ref = 10;
+}
+
+message GetProductRequest {
+  string id = 1;
+  Locale locale = 2;
+}
+
+message GetProductResponse {
+  Product product = 1;
+}
+
+message GetProductBySlugRequest {
+  string slug = 1;
+  Locale locale = 2;
+}
+
+message GetProductBySlugResponse {
+  Product product = 1;
+}
+
+message GetProductsRequest {
+  repeated string ids = 1;
+  Locale locale = 2;
+}
+
+message GetProductsResponse {
+  repeated Product products = 1;
+}
+
+message ListProductsRequest {
+  Locale locale = 1;
+  // Optional: only this category and its descendants.
+  string category_id = 2;
+  // 1–100; 0 means 24.
+  int32 page_size = 3;
+  // From a previous response; empty for the first page. A token only continues the sort it was
+  // issued for (INVALID_ARGUMENT otherwise).
+  string page_token = 4;
+  // Inclusive bounds on listing_price_vnd; each optional, both >= 0, min <= max.
+  optional int64 min_price_vnd = 5;
+  optional int64 max_price_vnd = 6;
+  // Age window in months, half-open [from, to), both or neither, 0 <= from < to <= 32767. Keeps
+  // BABY products whose [age_min, age_max) overlaps it (unbounded ones included); mother and
+  // pregnancy products never match an age filter.
+  optional int32 age_from_months = 7;
+  optional int32 age_to_months = 8;
+  Audience audience = 9;
+  ProductSort sort = 10;
+  // Fills price_facets in the response; off by default because it counts over the whole filter.
+  bool include_price_facets = 11;
+}
+
+enum Audience {
+  AUDIENCE_UNSPECIFIED = 0; // any
+  AUDIENCE_BABY = 1;
+  AUDIENCE_MOTHER = 2;
+  AUDIENCE_PREGNANCY = 3;
+}
+
+enum ProductSort {
+  PRODUCT_SORT_UNSPECIFIED = 0; // price ascending
+  PRODUCT_SORT_PRICE_DESC = 1;
+  // Sold in the last 30 days, most first (product_stats, refreshed every minute: a product
+  // without a stats row yet is absent from this sort).
+  PRODUCT_SORT_BESTSELLER = 2;
+}
+
+// PriceFacet counts the products matching every filter except the price one, in one price bucket
+// [min_vnd, max_vnd); max_vnd is unset for the open last bucket. Buckets are fixed by catalog.
+// Counts are approximate: they may include a product the list cannot show yet (no en
+// translation, or no product_stats row for BESTSELLER).
+message PriceFacet {
+  int64 min_vnd = 1;
+  optional int64 max_vnd = 2;
+  int64 count = 3;
+}
+
+message ListProductsResponse {
+  repeated Product products = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+  // Only when include_price_facets was set.
+  repeated PriceFacet price_facets = 3;
+}
+
+message SearchProductsRequest {
+  Locale locale = 1;
+  string query = 2;
+}
+
+message SearchProductsResponse {
+  repeated Product products = 1;
+}
+
+message GetCategoriesRequest {
+  repeated string ids = 1;
+  Locale locale = 2;
+}
+
+message GetCategoriesResponse {
+  repeated Category categories = 1;
+}
+
+message ListCategoriesRequest {
+  Locale locale = 1;
+}
+
+message ListCategoriesResponse {
+  repeated Category categories = 1;
+}
+
+message GetPricesRequest {
+  repeated string sku_ids = 1;
+}
+
+message GetPricesResponse {
+  repeated SkuPrice prices = 1;
+}
+
+message GetAvailabilityRequest {
+  repeated string sku_ids = 1;
+}
+
+message SkuAvailability {
+  string sku_id = 1;
+  // 0-99; 0 also when the SKU or one of its components cannot be sold.
+  int32 available_qty = 2;
+}
+
+message GetAvailabilityResponse {
+  repeated SkuAvailability availability = 1;
+}
+
+message GetRatingSummaryRequest {}
+
+message GetRatingSummaryResponse {
+  // Sum of the stars given and number of ratings; the average is rating_sum / rating_count.
+  int64 rating_sum = 1;
+  int64 rating_count = 2;
+}
+
+// StockLine is a SKU (plain or a combo) and how many of it.
+message StockLine {
+  string sku_id = 1;
+  int32 qty = 2;
+}
+
+message ReserveRequest {
+  string order_id = 1;
+  repeated StockLine lines = 2;
+}
+
+message ReserveResponse {}
+
+message FlashSalePrice {
+  string sku_id = 1;
+  int64 price_vnd = 2;
+}
+
+message ScheduleFlashSaleRequest {
+  string flash_sale_id = 1;
+  repeated FlashSalePrice items = 2; // 1-50, one per SKU
+  google.protobuf.Timestamp starts_at = 3;
+  google.protobuf.Timestamp ends_at = 4;
+}
+
+message ScheduleFlashSaleResponse {}
+
+message EndFlashSaleRequest {
+  string flash_sale_id = 1;
+  string sku_id = 2; // empty: every SKU of the sale
+}
+
+message EndFlashSaleResponse {}
+
+message ReleaseRequest {
+  string order_id = 1;
+}
+
+message ReleaseResponse {}
+
+message CommitRequest {
+  string order_id = 1;
+}
+
+message CommitResponse {}
+
+message RestockRequest {
+  string order_id = 1;
+}
+
+message RestockResponse {}

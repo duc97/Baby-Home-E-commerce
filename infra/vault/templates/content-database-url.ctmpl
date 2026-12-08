@@ -1,0 +1,3 @@
+{{- with secret "database/creds/content-app" -}}
+postgres://{{ .Data.username }}:{{ .Data.password }}@postgres:5432/content?sslmode=disable
+{{- end -}}

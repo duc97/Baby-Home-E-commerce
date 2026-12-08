@@ -1,0 +1,53 @@
+input CreateReviewInput {
+  "The order the product was bought in: it must be the shopper's, DELIVERED at most 90 days ago."
+  orderId: ID!
+  productId: ID!
+  "1-5."
+  rating: Int!
+  "At most 4000 characters, newlines allowed; may be left out."
+  body: String
+  "1-60 characters, shown next to the review (\"Ngọc A.\"). Replaced by \"Khách hàng\" if the account is deleted."
+  displayName: String!
+}
+
+enum ReviewUserErrorCode {
+  "The order is not the shopper's, is not DELIVERED (or was more than 90 days ago), or has no such product."
+  NOT_PURCHASED
+  "The shopper already reviewed this product from this order."
+  ALREADY_REVIEWED
+}
+
+"A refusal the shopper can act on. A machine code to translate, never text to show."
+type ReviewUserError {
+  code: ReviewUserErrorCode!
+  message: String!
+}
+
+"Exactly one of `reviewId` and a user error."
+type CreateReviewPayload {
+  "The new review, which waits for a moderator before anyone can read it."
+  reviewId: ID
+  userErrors: [ReviewUserError!]!
+}
+
+extend type Mutation {
+  "Reviews a product the shopper bought. At most one review per (order, product). A malformed id, a rating outside 1-5, a body over 4000 characters, a display name outside 1-60 characters or text with control characters is BAD_USER_INPUT."
+  createReview(input: CreateReviewInput!): CreateReviewPayload!
+}
+
+"A published review. It never says who the shopper is beyond the name they chose, nor which order it came from."
+type Review {
+  id: ID!
+  displayName: String!
+  "1-5."
+  rating: Int!
+  "May be empty; plain text with newlines, never HTML."
+  body: String!
+  "An RFC 3339 time: the first time a moderator published it."
+  publishedAt: String!
+}
+
+type ReviewConnection {
+  nodes: [Review!]!
+  pageInfo: PageInfo!
+}

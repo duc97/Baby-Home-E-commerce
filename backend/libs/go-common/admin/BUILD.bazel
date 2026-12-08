@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "admin",
+    srcs = ["admin.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/admin",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//backend/libs/go-common/health",
+        "//backend/libs/go-common/logging",
+    ],
+)
+
+go_test(
+    name = "admin_test",
+    srcs = ["admin_test.go"],
+    deps = [
+        ":admin",
+        "//backend/libs/go-common/health",
+        "//backend/libs/go-common/logging",
+    ],
+)

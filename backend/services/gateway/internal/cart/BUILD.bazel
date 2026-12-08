@@ -1,0 +1,35 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "cart",
+    srcs = [
+        "client.go",
+        "convert.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/cart",
+    visibility = ["//backend/services/gateway:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/authn",
+        "//backend/libs/proto/gen/go/cart/v1:cart",
+        "//backend/libs/proto/gen/go/cart/v1/cartv1connect",
+        "//backend/services/gateway/graph/model",
+        "//backend/services/gateway/internal/session",
+        "@com_connectrpc_connect//:connect",
+        "@com_github_sony_gobreaker_v2//:gobreaker",
+        "@org_golang_x_sync//semaphore",
+    ],
+)
+
+go_test(
+    name = "cart_test",
+    srcs = ["client_test.go"],
+    deps = [
+        ":cart",
+        "//backend/libs/go-common/authn",
+        "//backend/libs/proto/gen/go/cart/v1:cart",
+        "//backend/libs/proto/gen/go/cart/v1/cartv1connect",
+        "//backend/services/gateway/graph/model",
+        "//backend/services/gateway/internal/session",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

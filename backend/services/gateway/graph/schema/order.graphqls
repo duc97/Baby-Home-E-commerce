@@ -1,0 +1,173 @@
+enum PaymentMethod {
+  "Cash on delivery."
+  COD
+  VNPAY
+  MOMO
+  ZALOPAY
+  "Only in an answer: the order costs nothing after its voucher, so nothing is paid and it is CONFIRMED at once. Not accepted as input."
+  ZERO_TOTAL
+}
+
+"A line of the order: what the shopper wants and the price they saw."
+input OrderLineInput {
+  skuId: ID!
+  "1-99."
+  qty: Int!
+  "The price the shopper saw, in VND; above 0. When it is not the price now the answer is a PRICE_CHANGED user error and nothing is placed."
+  expectedUnitPrice: Int64!
+}
+
+input CreateOrderInput {
+  "1-100 lines, each SKU once."
+  lines: [OrderLineInput!]!
+  "One of the shopper's saved addresses."
+  addressId: ID!
+  paymentMethod: PaymentMethod!
+  "At most 500 characters."
+  customerNote: String
+  "The language of the notifications about this order, and of the names kept on it."
+  locale: Locale!
+  "A voucher code: upper case, 4-32 of A-Z, 0-9 and -. One per order. It takes nothing off infant formula, and a cart with infant formula gets no gift."
+  voucherCode: String
+  "Loyalty points to spend, 0 to 10000000; each takes 10 VND off the lines that may take it."
+  points: Int
+}
+
+"A line of a placed order, as it was sold: later changes to the product do not touch it."
+type OrderLine {
+  skuId: ID!
+  "The product: what createReview asks for."
+  productId: ID!
+  productName: String!
+  "Empty when the product has a single SKU."
+  variantLabel: String!
+  unitPrice: Int64!
+  qty: Int!
+  "After the voucher and the points."
+  lineTotal: Int64!
+  "A gift (unit price 0) added by a gift rule."
+  isGift: Boolean!
+  voucherDiscount: Int64!
+  pointsDiscount: Int64!
+}
+
+type Order {
+  id: ID!
+  "What the shopper reads out on the phone: NB-7K3QX9MD."
+  orderNumber: String!
+  "PENDING_PAYMENT while an online order waits for its payment (15 minutes at most, then CANCELLED), CONFIRMED once it is paid or, for COD, placed, then SHIPPED and DELIVERED (or DELIVERY_FAILED, RETURNING_TO_SENDER, RETURN_REQUESTED, RETURNED), or CANCELLED; more values may follow."
+  status: String!
+  paymentMethod: PaymentMethod!
+  subtotal: Int64!
+  total: Int64!
+  voucherDiscount: Int64!
+  pointsDiscount: Int64!
+  lines: [OrderLine!]!
+  "When the order was placed, an RFC 3339 time."
+  placedAt: String
+  "The fields from here on are null in createOrder's answer (read the order with viewer.order). When it was delivered; null until then."
+  deliveredAt: String
+  cancelledAt: String
+  cancelReason: OrderCancelReason
+  "Where it goes, as it was at the order; null once the order is anonymised."
+  shippingAddress: OrderAddress
+  "The live shipment; null until the order has one."
+  shipment: Shipment
+}
+
+enum OrderCancelReason {
+  "An online payment failed."
+  PAYMENT_FAILED
+  "An online payment was not made within 15 minutes."
+  PAYMENT_EXPIRED
+  OUT_OF_STOCK
+  STAFF_CANCELLED
+}
+
+type OrderAddress {
+  recipientName: String!
+  "In full, like Address.phone of the shopper's address book."
+  phone: String!
+  address: String!
+}
+
+type Shipment {
+  carrier: String!
+  "What the shopper enters on the carrier's tracking page."
+  trackingCode: String!
+  "CREATED, PICKED_UP, IN_TRANSIT, DELIVERED, DELIVERY_FAILED, RETURNING_TO_SENDER or RETURNED; more values may follow."
+  status: String!
+}
+
+type OrderConnection {
+  nodes: [Order!]!
+  pageInfo: PageInfo!
+}
+
+type Loyalty {
+  "The points that can be spent now (1 point = 10 VND); points past their date are not counted."
+  points: Int64!
+}
+
+extend type Viewer {
+  "One of the shopper's orders; null when they have none with this id. The page the payment provider returns to asks for it every 2-3 seconds for at most 2 minutes, by the id of createOrder's answer (or viewer.orders(first: 1) when the browser lost it): the return URL carries no order."
+  order(id: ID!): Order
+  "The shopper's orders, newest first. `first` is 1-50."
+  orders(first: Int! = 20, after: String): OrderConnection!
+  loyalty: Loyalty!
+}
+
+"Why no order was placed. Nothing was held or written."
+enum OrderUserErrorCode {
+  "The price of `skuId` is now `currentPrice`. Show it and ask again with `expectedUnitPrice` set to it."
+  PRICE_CHANGED
+  "`skuId` is unknown or not for sale."
+  SKU_UNAVAILABLE
+  "Some line has too little stock."
+  OUT_OF_STOCK
+  "The address is not one of the shopper's."
+  ADDRESS_NOT_FOUND
+  "The same request is still being processed: send it again, with the same Idempotency-Key, in a moment, and the answer is the order."
+  IDEMPOTENCY_IN_PROGRESS
+  "The Idempotency-Key was used for another request: a bug of the client. Make a new key."
+  IDEMPOTENCY_KEY_REUSED
+  "No such voucher, or a private one that was not given to the shopper."
+  VOUCHER_NOT_FOUND
+  VOUCHER_EXPIRED
+  "The lines that may be discounted are worth less than the voucher's minimum."
+  VOUCHER_MIN_ORDER
+  "The voucher would take nothing off this cart (only infant formula in it)."
+  VOUCHER_NOT_APPLICABLE
+  "Used up in total, or by this shopper."
+  VOUCHER_LIMIT_REACHED
+  "The shopper has bought all they may of the flash sale at `skuId`. Ask again with `expectedUnitPrice` set to `currentPrice` (the regular price)."
+  PURCHASE_LIMIT_EXCEEDED
+  "The shopper has fewer points that are still good than they asked to spend."
+  POINTS_INSUFFICIENT
+  "The lines that may take points (not infant formula, gifts or flash-sale lines; with the voucher at most half a line) are worth less than the points asked."
+  POINTS_NOT_APPLICABLE
+}
+
+"A refusal the shopper can act on. A machine code to translate, never text to show."
+type OrderUserError {
+  code: OrderUserErrorCode!
+  field: [String!]
+  message: String!
+  "With PRICE_CHANGED, PURCHASE_LIMIT_EXCEEDED and SKU_UNAVAILABLE: the line concerned."
+  skuId: ID
+  "With PRICE_CHANGED and PURCHASE_LIMIT_EXCEEDED."
+  currentPrice: Int64
+}
+
+"Exactly one of `order` and a user error."
+type CreateOrderPayload {
+  order: Order
+  "An online order waiting for payment: where the shopper pays (within 10 minutes of the order). Null otherwise."
+  paymentRedirectUrl: String
+  userErrors: [OrderUserError!]!
+}
+
+extend type Mutation {
+  "Places an order from the lines and holds their stock for 20 minutes. The HTTP header `Idempotency-Key` (16-64 characters, made by the client for this attempt; a UUID is right) is required: send the same request with the same key again after a timeout or a network error and the answer is the same order, never a second one; the same key with another request is IDEMPOTENCY_KEY_REUSED. A refusal frees the key: fix the cause and send again with the same one. A COD order comes back CONFIRMED; an online one comes back PENDING_PAYMENT with `paymentRedirectUrl`, and is confirmed when the payment succeeds or cancelled (stock released) when it fails or 15 minutes pass. A missing or malformed key, a bad id, quantity or price, more than 100 lines or a note over 500 characters is BAD_USER_INPUT."
+  createOrder(input: CreateOrderInput!): CreateOrderPayload!
+}

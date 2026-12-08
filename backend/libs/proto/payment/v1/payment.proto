@@ -1,0 +1,123 @@
+syntax = "proto3";
+
+package payment.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// PaymentService is payment's internal API, served with connect-go. Only `order` calls it, with its
+// service token (X-Service-Token, go-common/authn). It keeps no personal data: CreatePayment is given the
+// shopper's address for the redirect and does not store it.
+//
+// Errors (connect codes): INVALID_ARGUMENT a malformed id, an unknown method or reason, an amount
+// below 1; FAILED_PRECONDITION the method is not served here, or the payment of this order exists
+// with another amount or method; NOT_FOUND no such payment; UNAVAILABLE the database is down (send
+// the same call again).
+service PaymentService {
+  // CreatePayment opens the payment of an order, once per order: the same call again returns the
+  // same payment. COD becomes PENDING_COD at once (no event); an online method becomes PENDING and
+  // its result arrives as the event payment.succeeded or payment.failed.
+  rpc CreatePayment(CreatePaymentRequest) returns (CreatePaymentResponse);
+  // GetOrderPayment returns the payment of an order (NOT_FOUND when it has none).
+  rpc GetOrderPayment(GetOrderPaymentRequest) returns (GetOrderPaymentResponse);
+  // Refund gives back the whole of a paid payment, once: asked again it does nothing and succeeds.
+  // reason: ORDER_CANCELLED, OUT_OF_STOCK_AFTER_PAYMENT or ORPHAN_PAYMENT. Emits payment.refunded.
+  // FAILED_PRECONDITION when nothing was paid.
+  rpc Refund(RefundRequest) returns (RefundResponse);
+  // HandleCallback is a payment gateway's IPN, forwarded as it came (only the gateway service calls it). The
+  // answer is what to tell the gateway; UNAVAILABLE or INTERNAL means answer it "99", so that it sends the callback
+  // again. Every callback is kept, and one with a bad signature changes nothing.
+  rpc HandleCallback(HandleCallbackRequest) returns (HandleCallbackResponse);
+  // RecordCODStatement records a carrier's statement of the cash it collected for COD orders (only `order` calls it, for
+  // a staff member). Per order the lines of every statement are added up: the total equal to the payment moves it
+  // PENDING_COD to COD_COLLECTED, less is SHORT, more or a payment that is not PENDING_COD is OVERPAID (the line is kept,
+  // refunding is by hand). The same carrier and statement_ref again with the same content returns the stored statement
+  // with already_imported and no results; with other content FAILED_PRECONDITION. INVALID_ARGUMENT a malformed id, no
+  // lines or lines that do not add up to total_amount; NOT_FOUND an order that has no COD payment (nothing is recorded).
+  rpc RecordCODStatement(RecordCODStatementRequest) returns (RecordCODStatementResponse);
+}
+
+message RecordCODStatementRequest {
+  // The staff member, for the audit row.
+  string staff_id = 1;
+  string carrier = 2;
+  string statement_ref = 3;
+  // YYYY-MM-DD.
+  string period_start = 4;
+  string period_end = 5;
+  int64 total_amount = 6;
+  repeated CODLine lines = 7;
+}
+
+message CODLine {
+  string order_id = 1;
+  int64 amount = 2;
+}
+
+message RecordCODStatementResponse {
+  string statement_id = 1;
+  bool already_imported = 2;
+  repeated CODResult results = 3;
+}
+
+message CODResult {
+  string order_id = 1;
+  // COLLECTED, SHORT or OVERPAID.
+  string outcome = 2;
+  // The payment's amount and what the statements add up to for the order.
+  int64 expected = 3;
+  int64 settled = 4;
+}
+
+message HandleCallbackRequest {
+  // "vnpay".
+  string provider = 1;
+  // The query string of the callback, unparsed (it is what was signed).
+  string raw_query = 2;
+}
+
+message HandleCallbackResponse {
+  // VNPay's RspCode: 00 done, 01 no such payment, 02 already done, 04 wrong amount, 97 bad signature.
+  string rsp_code = 1;
+  string message = 2;
+}
+
+message CreatePaymentRequest {
+  string order_id = 1;
+  // COD, VNPAY, MOMO or ZALOPAY.
+  string method = 2;
+  int64 amount_vnd = 3;
+  // When an online payment stops being accepted (order places it 10 minutes after the order).
+  google.protobuf.Timestamp expires_at = 4;
+  // The shopper's address and language (vi or en), for the gateway's payment page; used to build the
+  // redirect and not stored. Empty is allowed (the sandbox needs neither).
+  string client_ip = 5;
+  string locale = 6;
+}
+
+message GetOrderPaymentRequest {
+  string order_id = 1;
+}
+
+message CreatePaymentResponse {
+  Payment payment = 1;
+}
+
+message GetOrderPaymentResponse {
+  Payment payment = 1;
+}
+
+message Payment {
+  string id = 1;
+  // PENDING, PENDING_COD, SUCCEEDED, SUCCEEDED_ORPHAN, FAILED, EXPIRED, COD_COLLECTED or COD_FAILED.
+  string status = 2;
+  int64 amount_vnd = 3;
+  // Where the shopper pays: only in the answer to CreatePayment, for an online method while PENDING; empty otherwise.
+  string redirect_url = 4;
+}
+
+message RefundRequest {
+  string payment_id = 1;
+  string reason = 2;
+}
+
+message RefundResponse {}

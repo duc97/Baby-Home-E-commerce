@@ -1,0 +1,39 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "service",
+    srcs = [
+        "admin.go",
+        "catalog.go",
+        "categories.go",
+        "flash.go",
+        "inventory.go",
+        "listing.go",
+        "prices.go",
+        "review.go",
+        "token.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/service",
+    visibility = ["//backend/services/catalog:__subpackages__"],
+    deps = [
+        "//backend/services/catalog/internal/model",
+        "@com_github_google_uuid//:uuid",
+        "@org_golang_x_text//unicode/norm",
+    ],
+)
+
+go_test(
+    name = "service_test",
+    srcs = [
+        "admin_test.go",
+        "catalog_test.go",
+        "flash_test.go",
+        "inventory_test.go",
+        "review_test.go",
+    ],
+    deps = [
+        ":service",
+        "//backend/services/catalog/internal/model",
+        "@com_github_google_uuid//:uuid",
+    ],
+)

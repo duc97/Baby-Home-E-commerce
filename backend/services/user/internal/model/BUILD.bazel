@@ -1,0 +1,28 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "model",
+    srcs = [
+        "account.go",
+        "consent.go",
+        "otp.go",
+        "passkey.go",
+        "phone.go",
+        "profile.go",
+        "refresh.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/model",
+    visibility = ["//backend/services/user:__subpackages__"],
+)
+
+go_test(
+    name = "model_test",
+    srcs = [
+        "phone_test.go",
+        "refresh_test.go",
+    ],
+    deps = [
+        ":model",
+        "@com_github_google_uuid//:uuid",
+    ],
+)

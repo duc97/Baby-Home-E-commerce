@@ -1,0 +1,3 @@
+{{- with secret "database/creds/cart-migrator" -}}
+postgres://{{ .Data.username }}:{{ .Data.password }}@postgres:5432/cart?sslmode=disable
+{{- end -}}

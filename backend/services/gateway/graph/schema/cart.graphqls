@@ -1,0 +1,112 @@
+extend type Viewer {
+  "The shopper's cart, each line with the price and stock now. Reading it asks the cart service, which asks catalog; select it only where the cart is shown."
+  cart: Cart!
+  "The products the shopper favourited, newest first, at most 200; one catalog no longer shows is left out. One catalog call whatever the length."
+  wishlist(locale: Locale!): [Product!]!
+}
+
+"At most 50 lines, oldest first."
+type Cart {
+  lines: [CartLine!]!
+}
+
+type CartLine {
+  skuId: ID!
+  "The product the SKU belongs to, for its name, picture and variant label (find the SKU in `skus` by `skuId`); null when the SKU is gone."
+  product(locale: Locale!): Product
+  "1-99."
+  qty: Int!
+  "The price when the line was last written, in VND."
+  unitPriceSeen: Int64!
+  "The price to charge now, in VND; null when the SKU is gone. Show the line as changed when it differs from `unitPriceSeen`."
+  unitPrice: Int64
+  "How many can be bought now, 0-99: advice only, the hold at checkout decides."
+  availableQty: Int!
+  "False when the SKU or its product is no longer for sale: ask the shopper to remove the line."
+  buyable: Boolean!
+}
+
+"Why a cart change was refused. Nothing was changed."
+enum CartUserErrorCode {
+  "The price is not the one the shopper saw: `currentPrice` is. Show it and ask again with `expectedUnitPrice` set to it."
+  PRICE_CHANGED
+  "The wanted quantity is above `availableQty`."
+  OUT_OF_STOCK
+  "The SKU or its product is not for sale."
+  SKU_UNAVAILABLE
+  "The cart already has 50 lines."
+  LIMIT_REACHED
+}
+
+"A refusal the shopper can act on. A machine code to translate, never text to show."
+type CartUserError {
+  code: CartUserErrorCode!
+  "The argument that caused it, when one did."
+  field: [String!]
+  message: String!
+  "With PRICE_CHANGED."
+  currentPrice: Int64
+  "With OUT_OF_STOCK."
+  availableQty: Int
+}
+
+"The cart after the change, or as it stands when `userErrors` is not empty."
+type CartPayload {
+  cart: Cart!
+  userErrors: [CartUserError!]!
+}
+
+"A line of the cart a shopper built while signed out (kept in the browser)."
+input GuestCartLineInput {
+  skuId: ID!
+  "1-99."
+  qty: Int!
+  "The price the browser had shown for this line, in VND; above 0."
+  unitPriceSeen: Int64!
+}
+
+"What became of a guest line that did not merge as it was."
+enum MergeOutcome {
+  "Dropped: unknown or no longer for sale."
+  UNAVAILABLE
+  "Dropped: nothing in stock and the cart had no such line."
+  OUT_OF_STOCK
+  "Dropped: the cart already has 50 lines."
+  LIMIT_REACHED
+  "Merged with fewer than asked: stock allows no more."
+  CAPPED
+  "Merged, but not at the price the browser had seen: the line carries the price now."
+  PRICE_CHANGED
+}
+
+type MergeNote {
+  skuId: ID!
+  outcome: MergeOutcome!
+}
+
+type MergeCartPayload {
+  "The cart after the merge (or as it already was)."
+  cart: Cart!
+  "True when this `guestCartId` was merged before: nothing was added now. Safe to send again."
+  alreadyMerged: Boolean!
+  "One per line (two for a capped line at a new price) that did not merge as it was; empty when everything did."
+  notes: [MergeNote!]!
+}
+
+extend type Mutation {
+  "Adds a guest cart (at most 100 lines; quantities add up, at most 99 per SKU) to the shopper's cart, once per `guestCartId`: a UUID the browser made for that guest cart. Sending it again, or from another account, changes nothing and answers `alreadyMerged`. A line that cannot be merged does not fail the call: it is in `notes`. Clear the browser's guest cart once this returns. A bad id, quantity or price, or more than 100 lines, is BAD_USER_INPUT."
+  mergeCart(guestCartId: ID!, lines: [GuestCartLineInput!]!): MergeCartPayload!
+  "Puts `qty` (1-99) more of the SKU in the cart, on top of what is there. `expectedUnitPrice` is the price the shopper saw (above 0): when it is not the price now the answer is a PRICE_CHANGED user error and nothing is written. Other user errors: OUT_OF_STOCK, SKU_UNAVAILABLE, LIMIT_REACHED. An unknown SKU is NOT_FOUND, a quantity outside 1-99 BAD_USER_INPUT."
+  addToCart(skuId: ID!, qty: Int!, expectedUnitPrice: Int64!): CartPayload!
+  "Sets the SKU's quantity (1-99), adding the line when it is not there. Same user errors as addToCart; lowering a quantity needs no stock."
+  setCartItemQty(skuId: ID!, qty: Int!, expectedUnitPrice: Int64!): CartPayload!
+  "Removes the SKU's line; one that is not there is not an error."
+  removeCartItem(skuId: ID!): CartPayload!
+}
+
+extend type Mutation {
+  "Favourites a product; one already favourited is not an error. NOT_FOUND for a product catalog does not show, LIMIT_REACHED at 200."
+  addToWishlist(productId: ID!): Boolean!
+  "Unfavourites a product; one that is not there is not an error."
+  removeFromWishlist(productId: ID!): Boolean!
+}

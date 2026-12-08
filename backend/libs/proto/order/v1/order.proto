@@ -1,0 +1,222 @@
+syntax = "proto3";
+
+package order.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// OrderService is order's internal API, served with connect-go on its API port. Only the gateway
+// calls it (docs/backend-plan.md §3.1), with its service token (X-Service-Token, go-common/authn),
+// and every call acts for the shopper named by the X-User-Token header: the gateway forwards the
+// access token it verified and order verifies it again with user's keys. No message carries a
+// user id. order forwards the same token to user to read the shipping address.
+//
+// Errors (connect codes): UNAUTHENTICATED no, invalid or expired token; NOT_FOUND (GetMyOrder) no such
+// order of the caller's; INVALID_ARGUMENT a bad
+// Idempotency-Key (16-64 characters), a malformed id, a line count outside 1-100, a quantity outside
+// 1-99, a SKU twice, no expected price, an unknown payment method or locale, a note over 500
+// characters; UNAVAILABLE catalog, user, payment or the database is down or too slow (nothing is lost: send
+// the same request again with the same key). A refusal the shopper can act on is not an error: it
+// comes back in the response's `refusal`.
+service OrderService {
+  // CreateOrder places an order from the lines, once per (shopper, idempotency_key): the same
+  // request sent again returns the same answer and creates nothing; the same key with another
+  // request is IDEMPOTENCY_KEY_REUSED. The order starts as PENDING_PAYMENT and a COD order is
+  // CONFIRMED before this returns; an online order is confirmed when the payment succeeds, or
+  // cancelled after 15 minutes without it. Stock is held for 20 minutes meanwhile.
+  rpc CreateOrder(CreateOrderRequest) returns (CreateOrderResponse);
+  // GetMyOrder returns one of the caller's orders. An order of another shopper, or an unknown id, is NOT_FOUND
+  // alike: nothing says whether the order exists.
+  rpc GetMyOrder(GetMyOrderRequest) returns (GetMyOrderResponse);
+  // ListMyOrders returns the caller's orders, newest first, with their lines.
+  rpc ListMyOrders(ListMyOrdersRequest) returns (ListMyOrdersResponse);
+  // GetMyLoyalty returns the points the caller could spend now.
+  rpc GetMyLoyalty(GetMyLoyaltyRequest) returns (GetMyLoyaltyResponse);
+  // CheckPurchase says whether the caller may review a product: the order is theirs, DELIVERED at most 90 days ago, and
+  // has a line of the product that is not a gift. catalog calls it, forwarding the shopper's token. Anything else is
+  // NOT_FOUND, whatever the reason: nothing says whether the order exists.
+  rpc CheckPurchase(CheckPurchaseRequest) returns (CheckPurchaseResponse);
+}
+
+// OrderNoticeService is what `notification` asks of order. Apart from OrderService because no shopper is involved: it carries
+// no user token, so the service token alone (the allow-list: notification) decides who may call.
+service OrderNoticeService {
+  // GetOrderNotice (B8.2) gives `notification` what it needs to tell the shopper about an order when it sends: nothing is
+  // copied to it earlier, and nothing personal but the account's id. NOT_FOUND: no such order.
+  rpc GetOrderNotice(GetOrderNoticeRequest) returns (GetOrderNoticeResponse);
+}
+
+enum PaymentMethod {
+  PAYMENT_METHOD_UNSPECIFIED = 0;
+  PAYMENT_METHOD_COD = 1;
+  PAYMENT_METHOD_VNPAY = 2;
+  PAYMENT_METHOD_MOMO = 3;
+  PAYMENT_METHOD_ZALOPAY = 4;
+  // Only in a response: the order costs nothing after its voucher, so nothing is paid and it is confirmed at once.
+  PAYMENT_METHOD_ZERO_TOTAL = 5;
+}
+
+message LineInput {
+  string sku_id = 1;
+  // 1-99.
+  int32 qty = 2;
+  // The price the shopper saw, in VND; must be above 0. When it is not the price now, nothing is
+  // placed and the answer is PRICE_CHANGED.
+  int64 expected_unit_price_vnd = 3;
+}
+
+message CreateOrderRequest {
+  // Chosen by the client for this attempt (the Idempotency-Key header); 16-64 characters.
+  string idempotency_key = 1;
+  // 1-100 lines, each SKU once.
+  repeated LineInput lines = 2;
+  // One of the caller's saved addresses.
+  string address_id = 3;
+  PaymentMethod payment_method = 4;
+  // At most 500 characters; may be empty.
+  string customer_note = 5;
+  // "vi" or "en": the language of the notifications about this order, and of the names kept on it.
+  string locale = 6;
+  // Optional: upper case, 4-32 of A-Z, 0-9 and "-". One voucher per order. A voucher takes nothing off
+  // infant formula, and a cart with infant formula gets no gift.
+  string voucher_code = 7;
+  // Loyalty points to spend (0 for none; at most 10,000,000); each takes 10 VND off the lines that may take it.
+  int64 points = 8;
+  // The shopper's address, for the payment page of an online method; not part of the request's identity (the
+  // idempotency hash) and not kept beyond the stored answer of the key.
+  string client_ip = 9;
+}
+
+enum Refusal {
+  REFUSAL_UNSPECIFIED = 0;
+  // The price of `sku_id` is now `current_price_vnd`. Nothing was held.
+  REFUSAL_PRICE_CHANGED = 1;
+  // `sku_id` is unknown or not for sale.
+  REFUSAL_SKU_UNAVAILABLE = 2;
+  // Some line has too little stock. Nothing was held.
+  REFUSAL_OUT_OF_STOCK = 3;
+  // The address is not one of the caller's.
+  REFUSAL_ADDRESS_NOT_FOUND = 4;
+  // The same request is being processed: ask again in a moment and the answer is the order.
+  REFUSAL_IDEMPOTENCY_IN_PROGRESS = 5;
+  // The key was used for another request.
+  REFUSAL_IDEMPOTENCY_KEY_REUSED = 6;
+  // No such voucher, or a private one that was not given to the shopper. Nothing was held.
+  REFUSAL_VOUCHER_NOT_FOUND = 7;
+  REFUSAL_VOUCHER_EXPIRED = 8;
+  // The lines that may be discounted are worth less than the voucher's minimum.
+  REFUSAL_VOUCHER_MIN_ORDER = 9;
+  // It would take nothing off this cart (only infant formula, or a kind that has nothing to act on).
+  REFUSAL_VOUCHER_NOT_APPLICABLE = 10;
+  // Used up in total, or by this shopper.
+  REFUSAL_VOUCHER_LIMIT_REACHED = 11;
+  // The shopper has bought all of a flash sale's per-person limit. `sku_id` and `current_price_vnd` (the regular price) are set.
+  REFUSAL_PURCHASE_LIMIT_EXCEEDED = 12;
+  // The shopper has fewer points that are still good than they asked to spend.
+  REFUSAL_POINTS_INSUFFICIENT = 13;
+  // The lines that may take points are worth less than the points asked (infant formula, gifts and flash-sale lines take none; vouchers and points together take at most half a line).
+  REFUSAL_POINTS_NOT_APPLICABLE = 14;
+}
+
+message OrderLine {
+  string sku_id = 1;
+  string product_name = 2;
+  // Empty when the product has a single SKU.
+  string variant_label = 3;
+  int64 unit_price_vnd = 4;
+  int32 qty = 5;
+  // After the voucher and the points.
+  int64 line_total_vnd = 6;
+  // A gift (unit price 0) added by a gift rule.
+  bool is_gift = 7;
+  int64 voucher_discount_vnd = 8;
+  int64 points_discount_vnd = 9;
+  string product_id = 10;
+}
+
+message Order {
+  string id = 1;
+  // What the customer reads out on the phone: "NB-7K3QX9MD".
+  string order_number = 2;
+  // PENDING_PAYMENT, CONFIRMED, SHIPPED, DELIVERED, DELIVERY_FAILED, RETURNING_TO_SENDER, RETURN_REQUESTED, RETURNED or CANCELLED.
+  string status = 3;
+  PaymentMethod payment_method = 4;
+  int64 subtotal_vnd = 5;
+  int64 total_vnd = 6;
+  repeated OrderLine lines = 7;
+  int64 voucher_discount_vnd = 8;
+  int64 points_discount_vnd = 9;
+  // placed_at is always set. The fields below are set by GetMyOrder and ListMyOrders only, and only where the order has them.
+  google.protobuf.Timestamp placed_at = 10;
+  google.protobuf.Timestamp delivered_at = 11;
+  google.protobuf.Timestamp cancelled_at = 12;
+  // PAYMENT_FAILED, PAYMENT_EXPIRED, OUT_OF_STOCK or STAFF_CANCELLED.
+  string cancel_reason = 13;
+  // The shipping address as it was at the order; empty once the order is anonymised.
+  string recipient_name = 14;
+  string recipient_phone = 15;
+  string address = 16;
+  // The live shipment, if any.
+  string carrier = 17;
+  string tracking_code = 18;
+  string shipment_status = 19;
+}
+
+message GetMyOrderRequest {
+  string id = 1;
+}
+
+message GetMyOrderResponse {
+  Order order = 1;
+}
+
+message ListMyOrdersRequest {
+  // 1-50; 0 means 20.
+  int32 page_size = 1;
+  string page_token = 2;
+}
+
+message ListMyOrdersResponse {
+  repeated Order orders = 1;
+  // Empty at the last page.
+  string next_page_token = 2;
+}
+
+message CheckPurchaseRequest {
+  string order_id = 1;
+  string product_id = 2;
+}
+
+message CheckPurchaseResponse {}
+
+message GetOrderNoticeRequest {
+  string order_id = 1;
+}
+
+message GetOrderNoticeResponse {
+  // Empty when the order no longer belongs to an account (it was deleted): nobody to tell.
+  string user_id = 1;
+  string order_number = 2;
+  // The order's status now (PENDING_PAYMENT, CONFIRMED, CANCELLED, ...).
+  string status = 3;
+  // The language the shopper wants messages about this order in: "vi" or "en".
+  string locale = 4;
+  int64 total_vnd = 5;
+}
+
+message GetMyLoyaltyRequest {}
+
+message GetMyLoyaltyResponse {
+  int64 points = 1;
+}
+
+// Exactly one of `order` and a refusal is set.
+message CreateOrderResponse {
+  Order order = 1;
+  Refusal refusal = 2;
+  // PRICE_CHANGED, PURCHASE_LIMIT_EXCEEDED and SKU_UNAVAILABLE: the line concerned.
+  string sku_id = 3;
+  // PRICE_CHANGED and PURCHASE_LIMIT_EXCEEDED: the price to charge now.
+  int64 current_price_vnd = 4;
+  // An online method while the order waits for payment: where the shopper pays. Empty otherwise.
+  string payment_redirect_url = 5;
+}

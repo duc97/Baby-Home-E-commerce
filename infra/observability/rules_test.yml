@@ -1,0 +1,143 @@
+# Run by infra/scripts/rules-test.sh. Series are cumulative counters: 10 req/s at the edge, errors as a share of that.
+rule_files: [rules.yml]
+evaluation_interval: 1m
+tests:
+  - name: 5% errors (burn 10) page only after ~3.6 h of the 6h window, not after 1 h
+    interval: 1m
+    input_series:
+      - series: 'envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix="edge"}'
+        values: "0+600x1000"
+      - series: 'envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix="edge",envoy_response_code_class="5"}'
+        values: "0+0x600 0+30x400"
+    alert_rule_test:
+      - {eval_time: 660m, groupname: nhabe-slo-alerts, alertname: SLOBurnFast, exp_alerts: []}
+      - eval_time: 900m
+        groupname: nhabe-slo-alerts
+        alertname: SLOBurnFast
+        exp_alerts:
+          - exp_labels: {severity: page, sli: api}
+            exp_annotations: {summary: "API: the 99.5% error budget burns 6-14x too fast"}
+  - name: 0.05% errors fire nothing
+    interval: 1m
+    input_series:
+      - series: 'envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix="edge"}'
+        values: "0+600x1000"
+      - series: 'envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix="edge",envoy_response_code_class="5"}'
+        values: "0+0.3x1000"
+    alert_rule_test:
+      - {eval_time: 400m, groupname: nhabe-slo-alerts, alertname: SLOBurnFast, exp_alerts: []}
+      - {eval_time: 400m, groupname: nhabe-slo-alerts, alertname: SLOBurnSlow, exp_alerts: []}
+  - name: a 30 s deploy of 503s does not page
+    interval: 1m
+    input_series:
+      - series: 'envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix="edge"}'
+        values: "0+600x1000"
+      - series: 'envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix="edge",envoy_response_code_class="5"}'
+        values: "0+0x200 600+0x800"
+    alert_rule_test:
+      - {eval_time: 205m, groupname: nhabe-slo-alerts, alertname: SLOBurnFast, exp_alerts: []}
+  - name: no traffic, no page
+    interval: 1m
+    input_series:
+      - series: 'envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix="edge"}'
+        values: "0+3x1000"
+      - series: 'envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix="edge",envoy_response_code_class="5"}'
+        values: "0+3x1000"
+    alert_rule_test:
+      - {eval_time: 400m, groupname: nhabe-slo-alerts, alertname: SLOBurnFast, exp_alerts: []}
+  - name: a missing postgres is caught although vault-agent-postgres is still there
+    interval: 1m
+    input_series:
+      - {series: 'nhabe_container_running{name="infra-vault-agent-postgres-1"}', values: "1x20"}
+      - {series: 'nhabe_container_running{name="infra-nats-1"}', values: "1x20"}
+      - {series: 'nhabe_container_running{name="infra-vault-1"}', values: "1x20"}
+    alert_rule_test:
+      - eval_time: 15m
+        groupname: nhabe
+        alertname: CriticalContainerMissing
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations: {summary: "postgres, nats or vault is missing from the host"}
+  - name: with all three there is no alert
+    interval: 1m
+    input_series:
+      - {series: 'nhabe_container_running{name="infra-vault-agent-postgres-1"}', values: "1x20"}
+      - {series: 'nhabe_container_running{name="infra-postgres-1"}', values: "1x20"}
+      - {series: 'nhabe_container_running{name="infra-nats-1"}', values: "1x20"}
+      - {series: 'nhabe_container_running{name="infra-vault-1"}', values: "1x20"}
+    alert_rule_test:
+      - {eval_time: 15m, groupname: nhabe, alertname: CriticalContainerMissing, exp_alerts: []}
+  - name: a parked event pages after 5 minutes, and a clean queue does not
+    interval: 1m
+    input_series:
+      - {series: 'nhabe_failed_events_open{db="cart"}', values: "1x20"}
+      - {series: 'nhabe_failed_events_open{db="order"}', values: "0x20"}
+    alert_rule_test:
+      - {eval_time: 3m, groupname: nhabe, alertname: EventsParked, exp_alerts: []}
+      - eval_time: 10m
+        groupname: nhabe
+        alertname: EventsParked
+        exp_alerts:
+          - exp_labels: {severity: page, db: cart}
+            exp_annotations: {summary: "cart has 1 event(s) parked in failed_events: a consumer gave up (see infra/README.md Alerts)"}
+  - name: an outbox row unsent for over 5 minutes pages, a fresh one does not
+    interval: 1m
+    input_series:
+      - {series: 'nhabe_outbox_oldest_unsent_age_seconds{db="order"}', values: "400x20"}
+      - {series: 'nhabe_outbox_oldest_unsent_age_seconds{db="user"}', values: "30x20"}
+    alert_rule_test:
+      - {eval_time: 3m, groupname: nhabe, alertname: OutboxStuck, exp_alerts: []}
+      - eval_time: 10m
+        groupname: nhabe
+        alertname: OutboxStuck
+        exp_alerts:
+          - exp_labels: {severity: page, db: order}
+            exp_annotations: {summary: "the oldest unsent outbox row of order is 400s old: the relay is stuck or has no leader"}
+  - name: a dead notification pages, none does not
+    interval: 1m
+    input_series:
+      - {series: 'nhabe_notifications_dead{db="notification"}', values: "2x20"}
+    alert_rule_test:
+      - eval_time: 10m
+        groupname: nhabe
+        alertname: NotificationsDead
+        exp_alerts:
+          - exp_labels: {severity: page, db: notification}
+            exp_annotations: {summary: "2 notification(s) are DEAD: the provider kept failing for 24 h or 8 attempts"}
+  - name: no dead notification
+    interval: 1m
+    input_series:
+      - {series: 'nhabe_notifications_dead{db="notification"}', values: "0x20"}
+    alert_rule_test:
+      - {eval_time: 10m, groupname: nhabe, alertname: NotificationsDead, exp_alerts: []}
+  - name: security alerts fire on the event and on the clock, and stay quiet otherwise
+    interval: 1m
+    input_series:
+      - series: 'admin_stepup_total{result="bad_signature"}'
+        values: "0+0x30 1+0x30"
+      - series: 'admin_writes_frozen'
+        values: "0+0x30 1+0x30"
+      - series: 'staff_write_total{route="POST /x",status="200"}'
+        values: "0+1x1500"
+    alert_rule_test:
+      - {eval_time: 20m, groupname: nhabe-security, alertname: StepUpBadSignatures, exp_alerts: []}
+      - eval_time: 35m
+        groupname: nhabe-security
+        alertname: StepUpBadSignatures
+        exp_alerts:
+          - exp_labels: {severity: page, category: security}
+            exp_annotations: {summary: "a step-up passkey signature was refused: someone is guessing at a signing prompt, or a key is broken"}
+      - {eval_time: 20m, groupname: nhabe-security, alertname: AdminWriteFrozen, exp_alerts: []}
+      - eval_time: 40m
+        groupname: nhabe-security
+        alertname: AdminWriteFrozen
+        exp_alerts:
+          - exp_labels: {severity: page, category: security}
+            exp_annotations: {summary: "the admin_writes_frozen switch is ON: every staff write is refused (503 ADMIN_FROZEN)"}
+      - {eval_time: 10h, groupname: nhabe-security, alertname: AdminWriteOffHours, exp_alerts: []}
+      - eval_time: 16h
+        groupname: nhabe-security
+        alertname: AdminWriteOffHours
+        exp_alerts:
+          - exp_labels: {severity: warn, category: security}
+            exp_annotations: {summary: "a staff write succeeded between 22:00 and 07:00 Vietnam time"}

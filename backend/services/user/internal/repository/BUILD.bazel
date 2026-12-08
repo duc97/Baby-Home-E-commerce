@@ -1,0 +1,37 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "repository",
+    srcs = [
+        "account.go",
+        "approvals.go",
+        "consent.go",
+        "mypasskeys.go",
+        "otp.go",
+        "passkey.go",
+        "profile.go",
+        "refresh.go",
+        "roles.go",
+        "user.go",
+    ],
+    embedsrcs = [
+        "otp_ip.lua",
+        "otp_store.lua",
+        "otp_verify.lua",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/repository",
+    visibility = ["//backend/services/user:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/audit",
+        "//backend/libs/go-common/cache",
+        "//backend/libs/go-common/outbox",
+        "//backend/libs/proto/gen/go/events/user/v1:user",
+        "//backend/services/user/internal/model",
+        "//backend/services/user/internal/repository/sqlcdb",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_jackc_pgx_v5//pgconn",
+        "@com_github_jackc_pgx_v5//pgxpool",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)

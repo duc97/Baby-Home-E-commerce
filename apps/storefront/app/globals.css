@@ -1,0 +1,136 @@
+@import "tailwindcss";
+/*
+ * Without this, Tailwind v4's automatic content scanner silently mis-scans
+ * `app/[locale]/**` — the literal `[` `]` in the directory name break its
+ * glob walker — and produces a corrupt compiled stylesheet (`next build`
+ * fails with `CssSyntaxError: Missed semicolon` deep inside Tailwind's own
+ * generated output, not in this file). Escaping the brackets here makes the
+ * scanner treat them as literal characters instead of a glob character
+ * class. Confirmed by bisection: renaming `app/[locale]` to a bracket-free
+ * name made the build succeed with no other change.
+ */
+@source "../app/\[locale\]";
+
+/*
+ * Design tokens ported from _prototype/assets/css/styles.css.
+ * These ARE the Tailwind theme — Tailwind v4 generates utilities (bg-coral,
+ * rounded-lg, shadow-md, ...) directly from this @theme block. There is no
+ * separate tailwind.config.ts; this file is the single source of truth.
+ */
+@theme {
+  --color-bg: #fffbf6;
+  /* Sticky header surface — deliberately kept darker than --color-bg (page
+     background got lighter, header stays warmer). Bumped one step further
+     per user request, now matching --color-cream's shade exactly rather
+     than inventing a new one-off value. */
+  --color-header-bg: #fdf3e7;
+  --color-ink: #4a3b36;
+  --color-ink-soft: #5c4b42;
+  --color-muted: #7a675c;
+  --color-muted-2: #8c7a70;
+  --color-muted-3: #a89086;
+  --color-muted-4: #b4a196;
+  /* Nav links, form labels, breadcrumb "current" — used 17x in _prototype
+     but never promoted to a token there (hardcoded #6B5548 inline every
+     time). Fixing it here instead of repeating the same gap in real
+     components. */
+  --color-label: #6b5548;
+
+  --color-coral: #e8836f;
+  --color-coral-dark: #d96c57;
+  --color-coral-text: #b0604f;
+  --color-coral-text-2: #d97b6c;
+
+  --color-cream: #fdf3e7;
+  --color-cream-2: #fdebc8;
+  --color-pink: #fadcd9;
+
+  --color-border: #f2decb;
+  --color-border-2: #f4e3d3;
+  --color-border-3: #f0ddcb;
+  --color-border-4: #f4e7d9;
+  /* Same gap as --color-label: unchecked toggle/checkbox track, search icon
+     stroke, and input background were all hardcoded inline in _prototype. */
+  --color-track: #e7d5c3;
+  --color-icon: #c0a79a;
+  --color-input-bg: #fffdfa;
+
+  --color-green-bg: #ddefe8;
+  --color-green: #5c9e86;
+  --color-green-text: #3f7a63;
+  --color-green-dark: #31614f;
+
+  --color-gold-bg: #fdebc8;
+  --color-gold: #c89a4b;
+  --color-gold-text: #8a6a32;
+  --color-gold-star: #f5b547;
+
+  --color-purple-bg: #ede4f5;
+  --color-purple: #8b72ae;
+
+  /* Same gap again: placeholder-image stripe (2nd color) and the "add new
+     item" dashed-outline button border, both hardcoded inline in
+     _prototype. Named "add-accent", not "dashed" — a --color-dashed token
+     would generate a `border-dashed` utility that collides with Tailwind's
+     own built-in border-style utility of the same name. */
+  --color-ph-stripe: #f5e4d2;
+  --color-add-accent: #e8a392;
+
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 24px;
+  --radius-xl: 28px;
+  --radius-2xl: 32px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 6px 16px rgba(196, 150, 120, 0.1);
+  --shadow-md: 0 8px 22px rgba(196, 150, 120, 0.1);
+  --shadow-lg: 0 16px 38px rgba(196, 150, 120, 0.14);
+  --shadow-hover: 0 18px 36px rgba(196, 150, 120, 0.2);
+  /* Coral-tinted, for primary CTA buttons specifically — the warm-brown
+     shadows above are for cards/panels. */
+  --shadow-coral: 0 10px 24px rgba(232, 131, 111, 0.34);
+}
+
+/*
+ * Fonts come from next/font/google in app/layout.tsx, which sets these same
+ * variable names on <html> with the correct fallback stack. "inline" tells
+ * Tailwind to reference that runtime variable instead of trying to resolve
+ * a value at build time — required for anything not defined in :root.
+ */
+@theme inline {
+  --font-body: var(--font-body);
+  --font-heading: var(--font-heading);
+  --font-script: var(--font-script);
+}
+
+/*
+ * Named "-page" to avoid colliding with Tailwind's own built-in `container`
+ * utility (breakpoint-based max-widths — not what the design uses). This is
+ * a fixed 1240px max-width, used by every page section, not just layout.
+ */
+@utility container-page {
+  margin-inline: auto;
+  max-width: 1240px;
+  padding-inline: 1.5rem;
+}
+
+/*
+ * Vertical rhythm between stacked homepage-style sections (`.section` in
+ * _prototype's CSS, which does not exist here as a Tailwind class). Hand-typing
+ * `pt-[72px] pb-2` caused the same undefined-class bug twice (CategoryGrid,
+ * article page) before this was promoted to a real utility.
+ */
+@utility section-pad {
+  padding-top: 72px;
+  padding-bottom: 0.5rem;
+}
+
+@layer base {
+  a {
+    color: var(--color-coral);
+  }
+  a:hover {
+    color: var(--color-coral-dark);
+  }
+}

@@ -1,0 +1,57 @@
+# backend/scripts/gqlgen.sh generates graph/ from the schema. The GraphQL types are the public
+# contract and are not bound to the internal proto types: they evolve independently and the
+# resolvers map between them.
+schema:
+  - graph/schema/*.graphqls
+
+exec:
+  filename: graph/generated.go
+  package: graph
+
+model:
+  filename: graph/model/models_gen.go
+  package: model
+
+resolver:
+  layout: follow-schema
+  dir: graph
+  package: graph
+  filename_template: "{name}.resolvers.go"
+
+# A field the parent row may lack is a resolver, so one product shape serves the list and the detail.
+# RequestedLocale (not in the schema) is the locale the query asked for, which those resolvers
+# load in: Product.locale is the one the product came back in, possibly the EN fallback.
+# The generated Product.Category field is never set: the category resolver loads it.
+models:
+  Int64:
+    model: github.com/99designs/gqlgen/graphql.Int64
+  Sku:
+    fields:
+      price: {resolver: true}
+      compareAtPrice: {resolver: true}
+  Viewer:
+    fields:
+      cart: {resolver: true}
+      wishlist: {resolver: true}
+      order: {resolver: true}
+      orders: {resolver: true}
+      loyalty: {resolver: true}
+  # ProductID (not in the schema) is what the product resolver loads.
+  CartLine:
+    fields:
+      product: {resolver: true}
+    extraFields:
+      ProductID:
+        type: string
+  Product:
+    fields:
+      slugs: {resolver: true}
+      skus: {resolver: true}
+      category: {resolver: true}
+      rating: {resolver: true}
+      reviews: {resolver: true}
+    extraFields:
+      RequestedLocale:
+        type: github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/graph/model.Locale
+
+skip_mod_tidy: true

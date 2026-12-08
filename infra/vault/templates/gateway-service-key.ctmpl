@@ -1,0 +1,4 @@
+{{- /* The gateway's own Ed25519 seed (B4.2): signs its service tokens to user and catalog. Generated once by vault.sh setup; the callees get only the public half. */ -}}
+{{- with secret "secret/data/gateway" -}}
+{{ .Data.data.service_key }}
+{{- end -}}

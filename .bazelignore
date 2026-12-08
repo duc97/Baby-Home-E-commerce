@@ -1,0 +1,4 @@
+apps/storefront/node_modules
+apps/storefront/.next
+apps/storefront/_prototype
+.build

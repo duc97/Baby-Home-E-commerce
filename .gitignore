@@ -1,0 +1,105 @@
+# Build / test output: everything generated outside the source tree goes under .build/
+# (Bazel symlinks via .bazelrc, tsc build info, archify diagrams).
+.build/
+.archify/
+
+# Node / pnpm
+node_modules/
+.pnpm-store/
+
+# Next.js
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Go
+/bin/
+
+# Bazel
+bazel-*
+/bazel-bin
+/bazel-out
+/bazel-testlogs
+/bazel-*
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+infra/observability/secrets/
+
+# Secrets / credentials (infra/README.md: unseal keys + root token never touch the repo)
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*
+kubeconfig
+*.kubeconfig
+.kube/
+secrets/
+.secrets/
+.vault-token
+vault-init*
+*unseal-keys*
+*root-token*
+.pgpass
+*.tfstate
+*.tfstate.*
+.terraform/
+
+# Crawled third-party content for dev seed data (backend/tools/catalogcrawl): personal,
+# non-commercial study use only — never committed or redistributed.
+/backend/services/catalog/seed/crawled/
+
+# Database dumps / backups / local data (backups go to artifact storage, not git)
+*.dump
+*.sql.gz
+*.bak
+backups/
+pgdata/
+
+# Go build / test output
+/backend/bin/
+*.test
+*.out
+*.exe
+coverage.html
+
+# Frontend test / tooling output
+coverage/
+playwright-report/
+test-results/
+.eslintcache
+.turbo/
+.vercel/
+
+# ML model weights / checkpoints (repos hold configs + download scripts only)
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.safetensors
+*.h5
+*.tflite
+*.engine
+*.weights
+
+# Python (docs/tools scripts)
+__pycache__/
+*.pyc
+.venv/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
+*.swp
+*~
+.idea/
+.vscode/
+
+# Claude Code local state (CLAUDE.md itself stays tracked)
+.claude/settings.local.json
+.claude/worktrees/

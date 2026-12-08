@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "catalog",
+    srcs = ["client.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/catalog",
+    visibility = ["//backend/services/order:__subpackages__"],
+    deps = [
+        "//backend/libs/proto/gen/go/catalog/v1:catalog",
+        "//backend/libs/proto/gen/go/catalog/v1/catalogv1connect",
+        "//backend/services/order/internal/model",
+        "@com_connectrpc_connect//:connect",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)

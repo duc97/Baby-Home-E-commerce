@@ -1,0 +1,36 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "events",
+    srcs = ["events.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/notification/internal/events",
+    visibility = ["//backend/services/notification:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/consume",
+        "//backend/libs/proto/gen/go/events/order/v1:order",
+        "//backend/libs/proto/gen/go/events/payment/v1:payment",
+        "//backend/services/notification/internal/model",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)
+
+go_test(
+    name = "events_test",
+    srcs = ["events_test.go"],
+    deps = [
+        ":events",
+        "//backend/libs/go-common/consume",
+        "//backend/libs/proto/gen/go/events/order/v1:order",
+        "//backend/libs/proto/gen/go/events/payment/v1:payment",
+        "//backend/services/notification/internal/model",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)

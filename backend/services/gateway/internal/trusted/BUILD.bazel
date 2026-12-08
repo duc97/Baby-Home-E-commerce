@@ -1,0 +1,26 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "trusted",
+    srcs = ["trusted.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/trusted",
+    visibility = ["//backend/services/gateway:__subpackages__"],
+    deps = [
+        "@com_github_99designs_gqlgen//graphql",
+        "@com_github_99designs_gqlgen//graphql/errcode",
+        "@com_github_vektah_gqlparser_v2//ast",
+        "@com_github_vektah_gqlparser_v2//gqlerror",
+        "@com_github_vektah_gqlparser_v2//parser",
+        "@com_github_vektah_gqlparser_v2//validator",
+        "@com_github_vektah_gqlparser_v2//validator/rules",
+    ],
+)
+
+go_test(
+    name = "trusted_test",
+    srcs = ["trusted_test.go"],
+    deps = [
+        ":trusted",
+        "//backend/services/gateway/graph",
+    ],
+)

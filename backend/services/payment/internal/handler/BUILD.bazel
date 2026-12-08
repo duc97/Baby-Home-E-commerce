@@ -1,0 +1,28 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "handler",
+    srcs = ["payment.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/payment/internal/handler",
+    visibility = ["//backend/services/payment:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/authn",
+        "//backend/libs/go-common/postgres",
+        "//backend/libs/proto/gen/go/payment/v1:payment",
+        "//backend/libs/proto/gen/go/payment/v1/paymentv1connect",
+        "//backend/services/payment/internal/model",
+        "//backend/services/payment/internal/service",
+        "@com_connectrpc_connect//:connect",
+    ],
+)
+
+go_test(
+    name = "handler_test",
+    srcs = ["payment_test.go"],
+    deps = [
+        ":handler",
+        "//backend/libs/go-common/authn",
+        "//backend/libs/proto/gen/go/payment/v1:payment",
+        "//backend/services/payment/internal/model",
+    ],
+)

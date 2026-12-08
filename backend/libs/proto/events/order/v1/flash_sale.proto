@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package events.order.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// FlashSaleEnded is published (event type "order.flash_sale_ended", aggregate "flash_sale") in the
+// transaction that sells the last unit of a SKU or ends the sale early; catalog ends the schedule.
+message FlashSaleEnded {
+  string event_id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  string flash_sale_id = 3;
+  string sku_id = 4; // empty: the whole sale ended
+}

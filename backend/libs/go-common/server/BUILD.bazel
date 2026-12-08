@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "server",
+    srcs = ["server.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/server",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//backend/libs/go-common/logging",
+        "//backend/libs/go-common/telemetry",
+        "@org_golang_x_sync//errgroup",
+    ],
+)
+
+go_test(
+    name = "server_test",
+    srcs = ["server_test.go"],
+    deps = [
+        ":server",
+        "//backend/libs/go-common/logging",
+    ],
+)

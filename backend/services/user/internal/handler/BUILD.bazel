@@ -1,0 +1,49 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "handler",
+    srcs = [
+        "account.go",
+        "admin.go",
+        "contact.go",
+        "grpc.go",
+        "profile.go",
+        "staff.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/handler",
+    visibility = ["//backend/services/user:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/authn",
+        "//backend/libs/go-common/telemetry",
+        "//backend/libs/proto/gen/go/user/v1:user",
+        "//backend/libs/proto/gen/go/user/v1/userv1connect",
+        "//backend/services/user/internal/model",
+        "//backend/services/user/internal/service",
+        "@com_connectrpc_connect//:connect",
+        "@com_github_google_uuid//:uuid",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)
+
+go_test(
+    name = "handler_test",
+    srcs = [
+        "access_test.go",
+        "account_test.go",
+        "admin_test.go",
+        "contact_test.go",
+        "grpc_test.go",
+        "profile_test.go",
+        "staff_test.go",
+    ],
+    deps = [
+        ":handler",
+        "//backend/libs/go-common/authn",
+        "//backend/libs/proto/gen/go/user/v1:user",
+        "//backend/libs/proto/gen/go/user/v1/userv1connect",
+        "//backend/services/user/internal/model",
+        "//backend/services/user/internal/service",
+        "@com_connectrpc_connect//:connect",
+        "@com_github_google_uuid//:uuid",
+    ],
+)

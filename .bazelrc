@@ -1,0 +1,15 @@
+# Hermetic actions: don't leak the developer's PATH/env into build keys.
+common --incompatible_strict_action_env
+test --test_output=errors
+
+# Keep the bazel-bin/-out/-testlogs convenience symlinks out of the repo root: they go to
+# .build/ (gitignored, also in .bazelignore so //... never scans it).
+build --symlink_prefix=.build/bazel-
+
+# Release builds stamp the git commit into binaries (logging's `version` field):
+#   bazel build --config=release //backend/services/catalog:image
+build:release --stamp
+build:release --workspace_status_command=tools/bazel/workspace_status.sh
+
+# Per-user overrides (cache dirs, remote cache), never committed.
+try-import %workspace%/.bazelrc.user

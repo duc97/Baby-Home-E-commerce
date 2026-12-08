@@ -1,0 +1,11 @@
+# Contracts between services (docs/backend-plan.md §1). `buf lint` keeps them consistent;
+# `buf breaking` turns a silently changed contract into a CI failure (backend-steps.md B0.5).
+version: v2
+modules:
+  - path: .
+lint:
+  use:
+    - STANDARD
+breaking:
+  use:
+    - FILE

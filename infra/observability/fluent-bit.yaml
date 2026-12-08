@@ -1,0 +1,25 @@
+# Every container's stdout (already redacted by the services) arrives from Docker's fluentd log driver and goes to VictoriaLogs.
+# Memory only: if this or VictoriaLogs is down, lines beyond the buffers are dropped (docker logs still has them).
+service:
+  http_server: on
+  http_listen: 0.0.0.0
+  http_port: 2020
+parsers:
+  - {name: json, format: json}
+pipeline:
+  inputs:
+    - {name: forward, listen: 0.0.0.0, port: 24224, mem_buf_limit: 16MB}
+  filters:
+    - {name: modify, match: "*", rename: source stream} # Docker's source (stdout/stderr) would clash with our own "source" (file:line)
+    - {name: parser, match: "*", key_name: log, parser: json, reserve_data: on, preserve_key: off} # non-JSON lines (Postgres, Envoy) keep "log"
+  outputs:
+    - name: http
+      match: "*"
+      host: victorialogs
+      port: 9428
+      uri: /insert/jsonline?_stream_fields=container_name&_msg_field=msg,log&_time_field=date
+      format: json_lines
+      json_date_key: date
+      json_date_format: iso8601
+      compress: gzip
+      retry_limit: 5

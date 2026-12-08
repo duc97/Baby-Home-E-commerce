@@ -1,0 +1,10 @@
+[Unit]
+Description=Nha Be daily incremental backup
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+Unit=nhabe-backup@incr.service
+
+[Install]
+WantedBy=timers.target

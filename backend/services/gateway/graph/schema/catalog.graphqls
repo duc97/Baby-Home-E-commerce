@@ -1,0 +1,156 @@
+# Public catalog API. This file is the contract: gqlgen generates the Go server from it and
+# GraphQL Code Generator the TypeScript types (packages/api-client). Evolve by adding fields;
+# mark an old one @deprecated and remove it only when no released client uses it
+# (docs/backend-plan.md §3.2).
+
+"A 64-bit integer, sent as a JSON number. VND amounts do not fit GraphQL's 32-bit Int."
+scalar Int64
+
+"Content language. A product or category without a translation in the requested locale comes back in EN."
+enum Locale {
+  VI
+  EN
+}
+
+type Query {
+  "A product by the slug in a storefront URL, or null. Compare `slug` with the slug asked for and redirect (301) when they differ: it is the current slug, or the one for the language read."
+  product(slug: String!, locale: Locale!): Product
+
+  "Active products, cheapest first unless `sort` says otherwise, optionally within a category (and its sub-categories) and narrowed by `filter`. `first` is 1-100. An `after` cursor only continues the sort it came from. Select `priceFacets` only when the page needs it: it costs a count over the whole filter."
+  products(locale: Locale!, first: Int! = 24, after: String, categoryId: ID, sort: ProductSort! = PRICE_ASC, filter: ProductFilter): ProductConnection!
+
+  "Active products whose name matches `query`, best match first, ignoring case and diacritics and tolerating typos (\"sua cong thuk\" finds \"Sữa công thức\"). `query` is trimmed and 2-100 characters. At most 24; `pageInfo.hasNextPage` is always false."
+  # shortcut: top 24 only, no `after`; add it when data shows shoppers page past 24 (ProductConnection keeps that non-breaking).
+  search(locale: Locale!, query: String!): ProductConnection!
+
+  "Every active category, roots first; build the tree from `parentId`."
+  categories(locale: Locale!): [Category!]!
+
+  "The average of every rating given to an active product, or null while there is none: show the figure only when it is real."
+  ratingSummary: RatingSummary
+}
+
+enum ProductSort {
+  PRICE_ASC
+  PRICE_DESC
+  "Units sold in the last 30 days, most first. A product new enough to have no sales figure yet (up to a minute) is not listed."
+  BESTSELLER
+}
+
+"Who a product is for."
+enum Audience {
+  BABY
+  MOTHER
+  PREGNANCY
+}
+
+"All fields are optional; the ones given all apply."
+input ProductFilter {
+  "VND, inclusive."
+  minPrice: Int64
+  "VND, inclusive."
+  maxPrice: Int64
+  "Start of the age window in months; give it with `ageToMonths` (0 <= from < to <= 32767). Keeps baby products whose age range overlaps [from, to), those without an upper limit included; mother and pregnancy products never match."
+  ageFromMonths: Int
+  "End (excluded) of the age window in months."
+  ageToMonths: Int
+  audience: Audience
+}
+
+"How many products fall in a price bucket [min, max), under every filter except the price one. Approximate: it may count a product the list cannot show yet (no EN translation, or no sales figure for BESTSELLER)."
+type PriceFacet {
+  min: Int64!
+  "Null for the last, open-ended bucket."
+  max: Int64
+  count: Int!
+}
+
+type RatingSummary {
+  "Stars out of 5, one decimal."
+  average: Float!
+  "How many ratings it is the average of."
+  count: Int!
+}
+
+type Product {
+  id: ID!
+  "The language `name`, `slug` and `description` are in: the requested one, or EN."
+  locale: Locale!
+  name: String!
+  slug: String!
+  "The slug in every locale, for the language switcher."
+  slugs: [LocalizedSlug!]!
+  description: String!
+  brandId: ID!
+  brand: Brand!
+  categoryId: ID!
+  "Null when the category is inactive."
+  category: Category
+  "Lowest current SKU price in VND, for display and sorting. Not the price charged."
+  listingPrice: Int64!
+  "Infant formula for children under 24 months: no vouchers, points or flash sales."
+  promotionRestricted: Boolean!
+  skus: [Sku!]!
+  "The age the product suits, in months: from `ageMinMonths` up to, excluding, `ageMaxMonths`."
+  ageMinMonths: Int!
+  "Null when there is no upper limit."
+  ageMaxMonths: Int
+  isVietnamese: Boolean!
+  isOrganic: Boolean!
+  isBpaFree: Boolean!
+  "The average of the published ratings and how many there are, refreshed every minute; null while the product has none. One catalog call for every product of the operation."
+  rating: RatingSummary
+  "The published reviews, newest first. `first` is 1-50."
+  reviews(first: Int! = 10, after: String): ReviewConnection!
+}
+
+type Brand {
+  id: ID!
+  name: String!
+  slug: String!
+}
+
+type Sku {
+  id: ID!
+  code: String!
+  "Empty when the product has a single SKU."
+  variantLabel: String!
+  "Whether it can be bought now."
+  isActive: Boolean!
+  "The price to charge now, in VND: a schedule in effect, else the regular price. Null when prices cannot be read right now. Indicative: a cached page may show it up to the page cache lifetime late; adding to the cart and checkout re-check it."
+  price: Int64
+  "Struck-through \"was\" price in VND: the regular price while a schedule lowers `price`, else the SKU's compare-at price; null when there is none."
+  compareAtPrice: Int64
+}
+
+type Category {
+  id: ID!
+  "Null for a root category."
+  parentId: ID
+  "Ancestors including itself, root first."
+  path: [ID!]!
+  "As Product.locale."
+  locale: Locale!
+  name: String!
+  slug: String!
+  slugs: [LocalizedSlug!]!
+  sortOrder: Int!
+}
+
+type LocalizedSlug {
+  locale: Locale!
+  slug: String!
+}
+
+"A page of products. Pass `pageInfo.endCursor` as `after` for the next one."
+type ProductConnection {
+  nodes: [Product!]!
+  pageInfo: PageInfo!
+  "Fixed price buckets, cheapest first, for `products` when selected; empty otherwise (and for `search`)."
+  priceFacets: [PriceFacet!]!
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  endCursor: String
+}

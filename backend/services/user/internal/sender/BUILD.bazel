@@ -1,0 +1,14 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "sender",
+    srcs = ["sender.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/sender",
+    visibility = ["//backend/services/user:__subpackages__"],
+)
+
+go_test(
+    name = "sender_test",
+    srcs = ["sender_test.go"],
+    deps = [":sender"],
+)

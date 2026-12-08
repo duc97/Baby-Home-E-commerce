@@ -1,0 +1,32 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "ratelimit",
+    srcs = [
+        "clientip.go",
+        "ratelimit.go",
+    ],
+    embedsrcs = ["gcra.lua"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/ratelimit",
+    visibility = ["//backend/services/gateway:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/cache",
+        "//backend/services/gateway/internal/trusted",
+        "@com_github_99designs_gqlgen//graphql",
+    ],
+)
+
+go_test(
+    name = "ratelimit_test",
+    srcs = [
+        "fields_test.go",
+        "ratelimit_test.go",
+    ],
+    embed = [":ratelimit"],
+    deps = [
+        "//backend/libs/go-common/cache",
+        "//backend/libs/go-common/cache/cachetest",
+        "//backend/libs/go-common/config",
+        "//backend/services/gateway/graph",
+    ],
+)

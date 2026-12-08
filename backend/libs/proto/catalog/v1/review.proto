@@ -1,0 +1,129 @@
+syntax = "proto3";
+
+package catalog.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ReviewService is catalog's API for a shopper's reviews, served with connect-go next to CatalogService. Only the gateway
+// calls it, with its service token (X-Service-Token), for the shopper named by the X-User-Token header: the gateway
+// forwards the access token it verified and catalog verifies it again with user's keys. No message carries a user id.
+// catalog forwards the same token to order to check that the shopper bought the product.
+//
+// Errors (connect codes): UNAUTHENTICATED no, invalid or expired token; INVALID_ARGUMENT a malformed id, a rating
+// outside 1-5, a body over 4000 characters, a display name outside 1-60 characters, text with control characters;
+// UNAVAILABLE order, user's keys or the database is down or too slow (nothing was written: send the request again).
+service ReviewService {
+  // CreateReview writes a review of the product from the order, in status PENDING until a moderator publishes it. At
+  // most one review per (order, product). A refusal the shopper can act on is not an error: it comes back in `refusal`.
+  rpc CreateReview(CreateReviewRequest) returns (CreateReviewResponse);
+}
+
+message CreateReviewRequest {
+  string order_id = 1;
+  string product_id = 2;
+  // 1-5.
+  int32 rating = 3;
+  // At most 4000 characters; may be empty.
+  string body = 4;
+  // 1-60 characters, shown next to the review; "Khách hàng" replaces it when the account is deleted.
+  string display_name = 5;
+}
+
+enum ReviewRefusal {
+  REVIEW_REFUSAL_UNSPECIFIED = 0;
+  // The order is not the shopper's, is not DELIVERED (or was more than 90 days ago), or has no such product bought.
+  REVIEW_REFUSAL_NOT_PURCHASED = 1;
+  // The shopper already reviewed this product from this order.
+  REVIEW_REFUSAL_ALREADY_REVIEWED = 2;
+}
+
+// Exactly one of `review_id` and a refusal is set.
+message CreateReviewResponse {
+  string review_id = 1;
+  ReviewRefusal refusal = 2;
+}
+
+// ReviewReadService is the storefront's read of reviews: the gateway calls it for any visitor, with its service token only
+// (no shopper token). Only PUBLISHED reviews are visible. INVALID_ARGUMENT: a malformed id or page token, a page size outside 1-50.
+service ReviewReadService {
+  // GetProductRatings returns the rating totals of the products that have a stats row (at most 100 ids); the others are
+  // left out. The average is sum / count; the totals are refreshed by a job every minute.
+  rpc GetProductRatings(GetProductRatingsRequest) returns (GetProductRatingsResponse);
+  // ListProductReviews pages through a product's published reviews, newest first. It never carries the order or the author.
+  rpc ListProductReviews(ListProductReviewsRequest) returns (ListProductReviewsResponse);
+}
+
+message GetProductRatingsRequest {
+  repeated string product_ids = 1;
+}
+
+message ProductRating {
+  string product_id = 1;
+  int64 rating_sum = 2;
+  int64 rating_count = 3;
+}
+
+message GetProductRatingsResponse {
+  repeated ProductRating ratings = 1;
+}
+
+message ListProductReviewsRequest {
+  string product_id = 1;
+  // 1-50; 0 means 10.
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message Review {
+  string id = 1;
+  string display_name = 2;
+  int32 rating = 3;
+  string body = 4;
+  google.protobuf.Timestamp published_at = 5;
+}
+
+message ListProductReviewsResponse {
+  repeated Review reviews = 1;
+  // Empty at the last page.
+  string next_page_token = 2;
+}
+
+// ReviewAdminService is the moderators' side. Only the gateway calls it, with its service token and the admin's
+// X-Staff-Token; catalog checks the token and the ADMIN role itself. Every change is audited.
+service ReviewAdminService {
+  // ListPendingReviews pages through the reviews waiting for a decision, oldest first, 50 a page.
+  rpc ListPendingReviews(ListPendingReviewsRequest) returns (ListPendingReviewsResponse);
+  // SetReviewStatus publishes or rejects a review (NOT_FOUND for an unknown id; INVALID_ARGUMENT for another status).
+  // The same status again changes and audits nothing. A review keeps the time of its first publication.
+  rpc SetReviewStatus(SetReviewStatusRequest) returns (SetReviewStatusResponse);
+}
+
+message ListPendingReviewsRequest {
+  string page_token = 1;
+}
+
+message PendingReview {
+  string id = 1;
+  string product_id = 2;
+  string order_id = 3;
+  int32 rating = 4;
+  string body = 5;
+  string display_name = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+message ListPendingReviewsResponse {
+  repeated PendingReview reviews = 1;
+  string next_page_token = 2;
+}
+
+message SetReviewStatusRequest {
+  string id = 1;
+  // PUBLISHED or REJECTED.
+  string status = 2;
+}
+
+message SetReviewStatusResponse {
+  // False when the review already had the status.
+  bool changed = 1;
+}

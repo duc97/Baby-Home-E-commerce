@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "kafkatest",
+    srcs = ["kafkatest.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/kafka/kafkatest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@com_github_testcontainers_testcontainers_go//:testcontainers-go",
+        "@com_github_testcontainers_testcontainers_go_modules_kafka//:kafka",
+    ],
+)

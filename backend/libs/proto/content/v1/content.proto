@@ -1,0 +1,103 @@
+syntax = "proto3";
+
+package content.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ContentService is content's API for the storefront's articles (cẩm nang), served with connect-go. Only the
+// gateway calls it, with its service token (X-Service-Token). Only published articles are ever returned.
+//
+// Errors (connect codes): INVALID_ARGUMENT an empty or oversized slug, an unknown locale, a page token that
+// is not one this service returned; NOT_FOUND no published article; UNAVAILABLE the database is down.
+service ContentService {
+  // GetArticleBySlug returns a published article, or NOT_FOUND. A slug the article had before a rename, or its slug in
+  // another language, still finds it: compare Article.slug with the slug asked for, and redirect (301) when they differ.
+  // The article is in the locale asked for, or in VI when it has no translation there (Article.locale says which).
+  rpc GetArticleBySlug(GetArticleBySlugRequest) returns (GetArticleBySlugResponse);
+  // ListArticles returns the newest published articles first, without their blocks.
+  rpc ListArticles(ListArticlesRequest) returns (ListArticlesResponse);
+}
+
+enum Locale {
+  LOCALE_UNSPECIFIED = 0;
+  LOCALE_VI = 1;
+  LOCALE_EN = 2;
+}
+
+message GetArticleBySlugRequest {
+  string slug = 1;
+  Locale locale = 2;
+}
+
+message GetArticleBySlugResponse {
+  Article article = 1;
+}
+
+message ListArticlesRequest {
+  Locale locale = 1;
+  // 1-50; 0 means 12.
+  int32 page_size = 2;
+  // The next_page_token of the page before; empty for the first page.
+  string page_token = 3;
+}
+
+message ListArticlesResponse {
+  repeated Article articles = 1;
+  // Empty at the end.
+  string next_page_token = 2;
+}
+
+message Article {
+  string id = 1;
+  // The slug in `locale`.
+  string slug = 2;
+  // The language the text is in: the one asked for, or VI.
+  Locale locale = 3;
+  // The slug in every locale the article has, for the language switcher.
+  repeated LocalizedSlug slugs = 4;
+  string title = 5;
+  string excerpt = 6;
+  // Empty in a list.
+  repeated Block blocks = 7;
+  Author author = 8;
+  // The first of the article's tags by slug; unset when it has none.
+  Tag tag = 9;
+  google.protobuf.Timestamp published_at = 10;
+  int32 read_minutes = 11;
+}
+
+message LocalizedSlug {
+  Locale locale = 1;
+  string slug = 2;
+}
+
+message Author {
+  string name = 1;
+  // In the locale of the article's text, else VI; may be empty.
+  string role = 2;
+}
+
+message Tag {
+  string slug = 1;
+  string name = 2;
+}
+
+enum BlockType {
+  BLOCK_TYPE_UNSPECIFIED = 0;
+  BLOCK_TYPE_HEADING = 1;
+  BLOCK_TYPE_TEXT = 2;
+  BLOCK_TYPE_QUOTE = 3;
+  BLOCK_TYPE_LIST = 4;
+}
+
+// One block of an article's body: plain text, never markup. `text` is set for every type but LIST, `items` only for LIST.
+message Block {
+  BlockType type = 1;
+  string text = 2;
+  repeated ListItem items = 3;
+}
+
+message ListItem {
+  string title = 1;
+  string text = 2;
+}

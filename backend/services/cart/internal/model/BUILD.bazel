@@ -1,0 +1,8 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "model",
+    srcs = ["cart.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/cart/internal/model",
+    visibility = ["//backend/services/cart:__subpackages__"],
+)

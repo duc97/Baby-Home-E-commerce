@@ -1,0 +1,10 @@
+{{- /* The services that may call catalog, as name:hex-public-key (B4.2); the allow-list of who may call what is in code. */ -}}
+{{- with secret "secret/data/catalog" -}}
+gateway:{{ .Data.data.gateway_public_key }}
+{{- with .Data.data.cart_public_key }}
+cart:{{ . }}
+{{- end }}
+{{- with .Data.data.order_public_key }}
+order:{{ . }}
+{{- end }}
+{{- end -}}

@@ -1,0 +1,42 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "catalogseed_lib",
+    srcs = [
+        "data.go",
+        "main.go",
+        "seed.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/tools/catalogseed",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//backend/tools/internal/devdb",
+        "//backend/tools/internal/slug",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+    ],
+)
+
+go_binary(
+    name = "catalogseed",
+    embed = [":catalogseed_lib"],
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "catalogseed_test",
+    srcs = [
+        "data_test.go",
+        "seed_test.go",
+    ],
+    data = [
+        "//backend/services/catalog:schema",
+        "//backend/services/catalog/seed:sources.json",
+    ],
+    embed = [":catalogseed_lib"],
+    deps = [
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_testcontainers_testcontainers_go//:testcontainers-go",
+        "@com_github_testcontainers_testcontainers_go_modules_postgres//:postgres",
+    ],
+)

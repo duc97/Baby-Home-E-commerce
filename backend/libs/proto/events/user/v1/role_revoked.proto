@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package events.user.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// RoleRevoked is published (outbox event type "user.role_revoked", aggregate "user") in the transaction that takes a
+// role from an account (docs/admin-security-plan.md P3b). catalog and order void the waiting requests of an account
+// that is no longer an ADMIN. It holds ids only.
+message RoleRevoked {
+  // UUIDv7, the id of the outbox row and the Nats-Msg-Id.
+  string event_id = 1;
+  // When the revoke committed.
+  google.protobuf.Timestamp occurred_at = 2;
+  string user_id = 3;
+  string role = 4;
+}

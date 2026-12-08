@@ -1,0 +1,16 @@
+# backend/scripts/buf.sh generate — writes gen/go (committed; once CI exists, B9.4, it
+# regenerates and fails on a diff — until then, run generate before committing a .proto). Plugins run through `go run` at pinned versions, which must match the protobuf and
+# connect runtime versions in backend/go.mod.
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go
+plugins:
+  - local: ["go", "run", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12"]
+    out: gen/go
+    opt: paths=source_relative
+  - local: ["go", "run", "connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.21.0"]
+    out: gen/go
+    opt: paths=source_relative

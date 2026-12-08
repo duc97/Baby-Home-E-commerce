@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "model",
+    srcs = [
+        "errors.go",
+        "models_gen.go",
+        "price.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/graph/model",
+    visibility = ["//visibility:public"],
+)

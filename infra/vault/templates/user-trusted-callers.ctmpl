@@ -1,0 +1,10 @@
+{{- /* The services that may call user, as name:hex-public-key (B4.2). A public key: vault.sh setup derives it from the caller's seed. `order` is trusted once vault.sh setup has stored its key. */ -}}
+{{- with secret "secret/data/user" -}}
+gateway:{{ .Data.data.gateway_public_key }}
+{{- with .Data.data.order_public_key }}
+order:{{ . }}
+{{- end }}
+{{- with .Data.data.notification_public_key }}
+notification:{{ . }}
+{{- end }}
+{{- end -}}

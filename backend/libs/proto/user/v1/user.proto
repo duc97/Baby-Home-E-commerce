@@ -1,0 +1,713 @@
+syntax = "proto3";
+
+package user.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// UserService is user's internal API, served with connect-go on its API port. Only the gateway
+// calls it (docs/backend-plan.md §3.1), and every call must carry the gateway's service token
+// (X-Service-Token, go-common/authn): UNAUTHENTICATED without a valid one, PERMISSION_DENIED
+// from a caller that may not call the procedure. That is what stops a container on the network
+// from forging client_ip.
+//
+// Errors (connect codes): INVALID_ARGUMENT bad phone, request id, code or captcha token;
+// FAILED_PRECONDITION captcha refused; RESOURCE_EXHAUSTED any limit or the hourly budget (the
+// retry-after header says when); NOT_FOUND the request expired or is used up; UNAUTHENTICATED
+// wrong code; PERMISSION_DENIED the account is locked; UNAVAILABLE the OTP store or
+// database is down (nothing is sent: the limits fail closed); ABORTED the captcha verifier or the
+// sender failed (try later; not a sign that user itself is unhealthy). RefreshSession answers
+// UNAUTHENTICATED for every refresh token it will not honour (unknown, malformed, expired, used,
+// revoked, or of a locked account): the same code and text, so a caller cannot tell reuse from
+// a wrong token. That is the one definitive "sign in again"; any other failure keeps the session.
+//
+// Profile RPCs (B4.5a) act for the shopper named by the X-User-Token header: the gateway forwards
+// the access token it verified and user verifies it again with its own keys. They take no user id
+// field, so a caller cannot name another user. UNAUTHENTICATED: no, invalid or expired token, or
+// an account that is not ACTIVE (one answer for all, so it is no oracle); NOT_FOUND: no such
+// child or address of this user (the same for another user's and a missing one);
+// INVALID_ARGUMENT: bad input, or a ward that is not a current ward of the province;
+// RESOURCE_EXHAUSTED: 10 children or 20 addresses already. AddChild and UpdateChild need CHILD_DATA
+// granted: FAILED_PRECONDITION with the error-reason header CONSENT_REQUIRED. ListProvinces and ListWards are public
+// reference data and need no token.
+service UserService {
+  // RequestOtp sends a sign-in code to a Vietnamese mobile number. It answers the same for a
+  // number that has an account and one that has not. The code expires in 5 minutes.
+  rpc RequestOtp(RequestOtpRequest) returns (RequestOtpResponse);
+  // VerifyOtp checks the code and returns the account of the phone, creating it on first
+  // sign-in, with the access token that signs it in. The phone is sent again because the OTP
+  // store keeps only its keyed hash.
+  rpc VerifyOtp(VerifyOtpRequest) returns (VerifyOtpResponse);
+  // RefreshSession trades a refresh token for a new access token and a new refresh token. Each
+  // refresh token works once: presenting a used or revoked one, whenever, revokes its whole family.
+  // Sets a new password with a code requested in AUTH_MODE_RESET_PASSWORD, and ends every session of the
+  // account. It signs nobody in.
+  rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse);
+  rpc RefreshSession(RefreshSessionRequest) returns (RefreshSessionResponse);
+  // RevokeSession is logout: it revokes the family of the refresh token. A token that is unknown
+  // or expired is a success too (idempotent, and no way to probe which tokens exist).
+  rpc RevokeSession(RevokeSessionRequest) returns (RevokeSessionResponse);
+
+  // GetProfile returns the shopper's masked phone, children, addresses and notification preferences.
+  rpc GetProfile(GetProfileRequest) returns (GetProfileResponse);
+  // SetConsent records the shopper's answer for one purpose. Answering what is already in force
+  // writes nothing. Withdrawing CHILD_DATA deletes the shopper's children in the same transaction.
+  // FAILED_PRECONDITION with the error-reason header POLICY_OUTDATED: not the current policy version.
+  rpc SetConsent(SetConsentRequest) returns (SetConsentResponse);
+  rpc AddChild(AddChildRequest) returns (AddChildResponse);
+  // UpdateChild replaces every field of the child.
+  rpc UpdateChild(UpdateChildRequest) returns (UpdateChildResponse);
+  rpc RemoveChild(RemoveChildRequest) returns (RemoveChildResponse);
+  // AddAddress stores an address; the first one becomes the default.
+  rpc AddAddress(AddAddressRequest) returns (AddAddressResponse);
+  // UpdateAddress replaces every field of the address except is_default.
+  rpc UpdateAddress(UpdateAddressRequest) returns (UpdateAddressResponse);
+  // RemoveAddress deletes an address; when it was the default the oldest remaining one becomes it.
+  rpc RemoveAddress(RemoveAddressRequest) returns (RemoveAddressResponse);
+  // SetDefaultAddress makes the address the one default.
+  rpc SetDefaultAddress(SetDefaultAddressRequest) returns (SetDefaultAddressResponse);
+  // UpdateNotificationPreferences upserts the given topics and returns all three.
+  rpc UpdateNotificationPreferences(UpdateNotificationPreferencesRequest) returns (UpdateNotificationPreferencesResponse);
+  // ListProvinces returns the provinces in force, by name.
+  rpc ListProvinces(ListProvincesRequest) returns (ListProvincesResponse);
+  // ListWards returns the wards in force of a province, by name; an unknown province has none.
+  rpc ListWards(ListWardsRequest) returns (ListWardsResponse);
+  // GetCheckoutAddress returns one address of the caller with the names of its province and ward,
+  // for `order`, the only service that may call it (it would otherwise need the whole profile,
+  // children and consents included). NOT_FOUND: no such address of this user; an account that is
+  // not ACTIVE is UNAUTHENTICATED, as everywhere above.
+  rpc GetCheckoutAddress(GetCheckoutAddressRequest) returns (GetCheckoutAddressResponse);
+
+  // Account RPCs (B4.5c) act for the shopper named by X-User-Token like the profile ones, and need
+  // more: the token must carry a sid whose session (refresh-token family) has not been revoked, or
+  // the answer is UNAUTHENTICATED. A shopper who holds a role gets FAILED_PRECONDITION with the
+  // error-reason header ROLE_HELD (roles are revoked before the account can go).
+
+  // RequestAccountDeletionOtp sends a code to the shopper's own phone (the request names none). It
+  // shares the sign-in code's per-phone and hourly limits; no captcha, the caller is signed in.
+  rpc RequestAccountDeletionOtp(RequestAccountDeletionOtpRequest) returns (RequestAccountDeletionOtpResponse);
+  // DeleteAccount deletes the account when the code of that request is right. The code is bound to
+  // its purpose: a sign-in code does not work here, nor this one at sign-in. Wrong code:
+  // UNAUTHENTICATED with the error-reason header INVALID_OTP; expired or used up: NOT_FOUND.
+  rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
+  // ExportMyData returns everything the service holds about the shopper, in one consistent snapshot.
+  rpc ExportMyData(ExportMyDataRequest) returns (ExportMyDataResponse);
+
+  // Staff sign-in (B4.6b): passkey only, user verification required. The WebAuthn payloads
+  // (options and credentials) are the browser's JSON, passed through as bytes. Every refusal is
+  // UNAUTHENTICATED with the same text, whatever was wrong; UNAVAILABLE when the cache is down;
+  // RESOURCE_EXHAUSTED when the enrollment OTP's limits are reached; UNIMPLEMENTED when user runs
+  // without the admin configuration. An enrollment code comes from the operator's command line
+  // (-enroll-passkey), never from this API.
+
+  // BeginAdminRegistration starts enrolling a passkey for the owner of the enrollment code: it
+  // sends an OTP to that account's own phone and returns the creation options. The code is not
+  // consumed yet.
+  rpc BeginAdminRegistration(BeginAdminRegistrationRequest) returns (BeginAdminRegistrationResponse);
+  // FinishAdminRegistration stores the passkey when the OTP and the credential are right, and
+  // consumes the enrollment code. Both ceremony and code are single use.
+  rpc FinishAdminRegistration(FinishAdminRegistrationRequest) returns (FinishAdminRegistrationResponse);
+  // BeginAdminLogin returns request options for a discoverable passkey: no account is named.
+  rpc BeginAdminLogin(BeginAdminLoginRequest) returns (BeginAdminLoginResponse);
+  // FinishAdminLogin verifies the assertion and returns a 5-minute access token (audience admin,
+  // roles inside) and the session token that refreshes it.
+  rpc FinishAdminLogin(FinishAdminLoginRequest) returns (FinishAdminLoginResponse);
+  // RefreshAdminSession re-checks in Postgres that the account is active and holds a role, and
+  // returns a new access token. session_token is empty in the answer: it does not change.
+  rpc RefreshAdminSession(RefreshAdminSessionRequest) returns (RefreshAdminSessionResponse);
+  // RevokeAdminSession ends the session; an unknown token succeeds too.
+  rpc RevokeAdminSession(RevokeAdminSessionRequest) returns (RevokeAdminSessionResponse);
+
+  // Step-up (docs/admin-security-plan.md P2): one fresh passkey signature for one dangerous write, bound to the
+  // method, path and sha256 of the body the app will send. The caller is the X-Staff-Token's admin.
+  rpc BeginStepUp(BeginStepUpRequest) returns (BeginStepUpResponse);
+  // FinishStepUp verifies the signature (user verification required) and marks the step-up usable for 2 minutes.
+  rpc FinishStepUp(FinishStepUpRequest) returns (FinishStepUpResponse);
+  // ConsumeStepUp spends a verified step-up for exactly the request it was bound to; it is spent whether or not it matches.
+  rpc ConsumeStepUp(ConsumeStepUpRequest) returns (ConsumeStepUpResponse);
+
+  // Staff management (B4.6c). The caller is the admin whose X-Staff-Token the gateway forwards,
+  // never a field of a message: it must hold ADMIN in Postgres now and have a live session.
+  // UNAUTHENTICATED: no valid staff token or no live session. PERMISSION_DENIED: not an ADMIN.
+  // INVALID_ARGUMENT: bad role, id or phone. NOT_FOUND: no such (ACTIVE, or staff) account or role.
+  // ALREADY_EXISTS: the role is held. FAILED_PRECONDITION with reason LAST_ADMIN (the revoke
+  // would leave no ADMIN) or STALE_SESSION (granting ADMIN needs a sign-in in the last 15 minutes).
+
+  // ListStaff lists every account that holds a role.
+  rpc ListStaff(ListStaffRequest) returns (ListStaffResponse);
+  // RevealStaffContact returns one staff member's phone and name, as a pii.reveal audit row (docs/admin-security-plan.md P2b).
+  rpc RevealStaffContact(RevealStaffContactRequest) returns (RevealStaffContactResponse);
+  // GrantRole gives the ACTIVE account of the phone the role.
+  rpc GrantRole(GrantRoleRequest) returns (GrantRoleResponse);
+  // RevokeRole takes the role from the account; its last role also deletes its passkeys.
+  rpc RevokeRole(RevokeRoleRequest) returns (RevokeRoleResponse);
+  // IssueEnrollCode stores a 15-minute passkey enrollment code for a staff account and returns it once.
+  rpc IssueEnrollCode(IssueEnrollCodeRequest) returns (IssueEnrollCodeResponse);
+  // ListApprovals lists the ADMIN changes that wait for a second ADMIN (docs/admin-security-plan.md P3a).
+  rpc ListApprovals(ListApprovalsRequest) returns (ListApprovalsResponse);
+  // ApproveAction runs a waiting change as an ADMIN other than the one who asked; a passkey enrollment code is returned to the approver.
+  rpc ApproveAction(ApproveActionRequest) returns (ApproveActionResponse);
+  // RejectAction closes a waiting change without running it, for an ADMIN other than the requester.
+  rpc RejectAction(RejectActionRequest) returns (RejectActionResponse);
+  // ListMyPasskeys lists the caller's own passkeys (docs/admin-security-plan.md P4); any staff role.
+  rpc ListMyPasskeys(ListMyPasskeysRequest) returns (ListMyPasskeysResponse);
+  // RevokeMyPasskey deletes one of the caller's own passkeys. FAILED_PRECONDITION with reason LAST_PASSKEY: it is the only one.
+  rpc RevokeMyPasskey(RevokeMyPasskeyRequest) returns (RevokeMyPasskeyResponse);
+  // LogoutAllSessions ends every admin session of the caller, this one included (docs/admin-security-plan.md P5).
+  rpc LogoutAllSessions(LogoutAllSessionsRequest) returns (LogoutAllSessionsResponse);
+  // AuthorizeStaff (B4.7a) is for the gateway to ask before it forwards an admin call to another
+  // service: OK when the X-Staff-Token's session is live and its account is ACTIVE and still holds every
+  // role the token carries. No freshness rule. UNAUTHENTICATED: no valid staff token, no live session,
+  // or a token without roles. PERMISSION_DENIED: a role was revoked or the account is no longer active.
+  rpc AuthorizeStaff(AuthorizeStaffRequest) returns (AuthorizeStaffResponse);
+  // ResolveCustomers (B6.6b) turns phone numbers into the ids of the ACTIVE accounts that have them, so an ADMIN can
+  // give a private voucher without anyone handling ids; the phones go no further than this call. Like the staff
+  // calls it needs a live session and ADMIN in Postgres now. A phone that is no number, or has no ACTIVE account,
+  // comes back in `unmatched`, as it was sent. INVALID_ARGUMENT: none, or more than 500.
+  rpc ResolveCustomers(ResolveCustomersRequest) returns (ResolveCustomersResponse);
+  // GetNotificationContact (B8.2) gives `notification` the phone to send an order message to and whether the account wants
+  // ORDER messages (on unless they turned it off), asked at the moment of sending: nothing is copied to notification. The
+  // one RPC that takes a user id instead of a forwarded token: only notification may call it, and only for an ACTIVE
+  // account. NOT_FOUND for any other (locked, deleted, unknown): nobody to write to. The phone is never in an error.
+  rpc GetNotificationContact(GetNotificationContactRequest) returns (GetNotificationContactResponse);
+}
+
+message BeginAdminRegistrationRequest {
+  // The 26 characters the operator read out (case does not matter).
+  string enroll_code = 1;
+}
+
+message BeginAdminRegistrationResponse {
+  string ceremony_id = 1;
+  // PublicKeyCredentialCreationOptions as JSON.
+  bytes options = 2;
+}
+
+message FinishAdminRegistrationRequest {
+  string ceremony_id = 1;
+  // The 6 digits sent to the account's phone.
+  string otp = 2;
+  // The browser's credential (RegistrationResponseJSON).
+  bytes credential = 3;
+}
+
+message FinishAdminRegistrationResponse {}
+
+message BeginAdminLoginRequest {}
+
+message BeginAdminLoginResponse {
+  string ceremony_id = 1;
+  // PublicKeyCredentialRequestOptions as JSON.
+  bytes options = 2;
+}
+
+message FinishAdminLoginRequest {
+  string ceremony_id = 1;
+  // The browser's assertion (AuthenticationResponseJSON).
+  bytes credential = 2;
+}
+
+message RefreshAdminSessionRequest {
+  string session_token = 1;
+}
+
+message FinishAdminLoginResponse {
+  AdminSession session = 1;
+}
+
+message RefreshAdminSessionResponse {
+  AdminSession session = 1;
+}
+
+message AdminSession {
+  string access_token = 1;
+  google.protobuf.Timestamp access_expires_at = 2;
+  string session_token = 3;
+  google.protobuf.Timestamp session_expires_at = 4;
+  repeated string roles = 5;
+}
+
+message RevokeAdminSessionRequest {
+  string session_token = 1;
+}
+
+message RevokeAdminSessionResponse {}
+
+message BeginStepUpRequest {
+  string method = 1;
+  string path = 2;
+  // base64url(sha256(raw body bytes)), no padding.
+  string body_hash = 3;
+}
+
+message BeginStepUpResponse {
+  string id = 1;
+  // PublicKeyCredentialRequestOptions as JSON.
+  bytes options = 2;
+}
+
+message FinishStepUpRequest {
+  string id = 1;
+  // The browser's assertion (AuthenticationResponseJSON).
+  bytes credential = 2;
+}
+
+message FinishStepUpResponse {}
+
+message ConsumeStepUpRequest {
+  string id = 1;
+  string method = 2;
+  string path = 3;
+  string body_hash = 4;
+}
+
+message ConsumeStepUpResponse {}
+
+message AuthorizeStaffRequest {}
+
+message AuthorizeStaffResponse {}
+
+message ResolveCustomersRequest {
+  repeated string phones = 1;
+}
+
+message ResolveCustomersResponse {
+  repeated string user_ids = 1;
+  repeated string unmatched = 2;
+}
+
+message GetNotificationContactRequest {
+  string user_id = 1;
+}
+
+message GetNotificationContactResponse {
+  // E.164, as the account has it.
+  string phone = 1;
+  bool order_enabled = 2;
+}
+
+message ListStaffRequest {}
+
+message ListStaffResponse {
+  repeated StaffMember staff = 1;
+}
+
+message RevealStaffContactRequest {
+  string user_id = 1;
+}
+
+message RevealStaffContactResponse {
+  string phone = 1;
+  string full_name = 2;
+}
+
+message StaffMember {
+  string user_id = 1;
+  string masked_phone = 2;
+  repeated StaffRole roles = 3;
+  int32 passkeys = 4;
+  // Empty in ListStaff (the list shows masked_phone only); RevealStaffContact fills them: the number as stored (E.164) and the name ("" if none).
+  string phone = 5;
+  string full_name = 6;
+}
+
+message StaffRole {
+  string role = 1;
+  google.protobuf.Timestamp granted_at = 2;
+}
+
+message GrantRoleRequest {
+  // E.164 or national format, as the sign-in takes it.
+  string phone = 1;
+  // ADMIN, CONTENT_EDITOR or SUPPORT.
+  string role = 2;
+}
+
+message GrantRoleResponse {
+  // Set when the change waits for a second ADMIN (granting ADMIN); user_id is then empty.
+  string pending_id = 2;
+  string user_id = 1;
+}
+
+message RevokeRoleRequest {
+  string user_id = 1;
+  string role = 2;
+}
+
+message RevokeRoleResponse {
+  // Set when the change waits for a second ADMIN (revoking ADMIN).
+  string pending_id = 1;
+}
+
+message IssueEnrollCodeRequest {
+  string user_id = 1;
+}
+
+message IssueEnrollCodeResponse {
+  // Never set since P3a (kept so the contract does not break): the code comes from ApproveAction.
+  string enroll_code = 1 [deprecated = true];
+  google.protobuf.Timestamp expires_at = 2 [deprecated = true];
+  // The request that waits for a second ADMIN.
+  string pending_id = 3;
+}
+
+message Approval {
+  string id = 1;
+  // role.grant, role.revoke or passkey.enroll_code.
+  string action = 2;
+  string target_user_id = 3;
+  string role = 4;
+  string requested_by = 5;
+  google.protobuf.Timestamp requested_at = 6;
+  google.protobuf.Timestamp expires_at = 7;
+}
+
+message ListApprovalsRequest {}
+
+message ListApprovalsResponse {
+  repeated Approval approvals = 1;
+}
+
+message ApproveActionRequest {
+  string id = 1;
+}
+
+message ApproveActionResponse {
+  // Only for passkey.enroll_code: the one-time code, shown once to the approver.
+  string enroll_code = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message RejectActionRequest {
+  string id = 1;
+}
+
+message RejectActionResponse {}
+
+message ListMyPasskeysRequest {}
+
+message ListMyPasskeysResponse {
+  repeated Passkey passkeys = 1;
+}
+
+// Passkey is what the owner sees of a registered passkey; backup_state is true while it syncs through iCloud/Google.
+message Passkey {
+  string id = 1;
+  string label = 2;
+  google.protobuf.Timestamp created_at = 3;
+  google.protobuf.Timestamp last_used_at = 4; // unset: never used since enrollment
+  bool backup_eligible = 5;
+  bool backup_state = 6;
+}
+
+message RevokeMyPasskeyRequest {
+  string id = 1;
+}
+
+message RevokeMyPasskeyResponse {}
+
+message LogoutAllSessionsRequest {}
+
+message LogoutAllSessionsResponse {}
+
+message RequestAccountDeletionOtpRequest {}
+
+message RequestAccountDeletionOtpResponse {
+  // Opaque id of this request: 32 hex characters.
+  string request_id = 1;
+}
+
+message DeleteAccountRequest {
+  string request_id = 1;
+  // The 6 digits.
+  string otp = 2;
+}
+
+message DeleteAccountResponse {}
+
+message ExportMyDataRequest {}
+
+// ExportMyDataResponse is serialised as JSON by the gateway (protojson, camelCase): its field
+// names are the file format of GET /api/v1/me/export. Change them only with a new schema_version.
+message ExportMyDataResponse {
+  int32 schema_version = 1;
+  google.protobuf.Timestamp exported_at = 2;
+  // The full phone, +84 and nine digits.
+  string phone = 3;
+  google.protobuf.Timestamp created_at = 4;
+  repeated Child children = 5;
+  repeated Address addresses = 6;
+  repeated NotificationPreference notification_preferences = 7;
+  // Every consent row ever written, oldest first, TERMS included.
+  repeated ConsentRecord consents = 8;
+  repeated RoleGrant roles = 9;
+}
+
+message ConsentRecord {
+  string purpose = 1;
+  bool granted = 2;
+  string policy_version = 3;
+  string source = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message RoleGrant {
+  string role = 1;
+  google.protobuf.Timestamp granted_at = 2;
+}
+
+// What the shopper is doing with the code. UNSPECIFIED is refused: a caller must say.
+enum AuthMode {
+  AUTH_MODE_UNSPECIFIED = 0;
+  // Only a phone that has an account gets a code (ACCOUNT_NOT_FOUND otherwise); verify never creates one.
+  AUTH_MODE_LOGIN = 1;
+  // Only a phone that has no account gets a code (ACCOUNT_EXISTS otherwise); verify creates it.
+  AUTH_MODE_SIGN_UP = 2;
+  // Only for RequestOtp: a code to set a new password (ResetPassword). Unknown phones get an id and no code.
+  AUTH_MODE_RESET_PASSWORD = 3;
+}
+
+message RequestOtpRequest {
+  // Accepted as 0xxxxxxxxx, +84xxxxxxxxx or 84xxxxxxxxx; only Vietnamese mobile prefixes.
+  string phone = 1;
+  // The shopper's address as the gateway trusts it (ratelimit's rules), not the gateway's own.
+  string client_ip = 2;
+  // Cloudflare Turnstile response token (widget action "otp").
+  string captcha_token = 3;
+  AuthMode mode = 4;
+  // LOGIN only: checked before any code is sent; a wrong phone or password is the one answer INVALID_CREDENTIALS.
+  string password = 5;
+}
+
+message RequestOtpResponse {
+  // Opaque id of this request: 32 hex characters.
+  string request_id = 1;
+}
+
+message VerifyOtpRequest {
+  string request_id = 1;
+  string phone = 2;
+  // The 6 digits.
+  string otp = 3;
+  // The terms version the shopper accepted by signing in (docs/backend-steps.md B4.5b). Required at
+  // every verify, checked before the code is consumed: a version that is not the current one is
+  // FAILED_PRECONDITION with the error-reason header POLICY_OUTDATED and the code stays usable.
+  string terms_version = 4;
+  // Must be the mode the code was requested in.
+  AuthMode mode = 5;
+  // SIGN_UP only: the name (1-100 characters after trimming) and the password (10-128 characters), checked
+  // before the code is consumed (WEAK_PASSWORD, INVALID_ARGUMENT), stored as argon2id.
+  string full_name = 6;
+  string password = 7;
+}
+
+message VerifyOtpResponse {
+  string user_id = 1;
+  // True only for the call that created the account.
+  bool is_new = 2;
+  // A JWT (EdDSA, 15 minutes) for the account. The name ends in "token" so the log redaction masks
+  // it; the gateway puts it in a cookie and never in a body.
+  string access_token = 3;
+  // The first refresh token of a new session (43 base64url characters); "token" in the name so the
+  // log redaction masks it. The gateway puts it in a cookie and never in a body.
+  string refresh_token = 4;
+  google.protobuf.Timestamp refresh_expires_at = 5;
+}
+
+message ResetPasswordRequest {
+  string request_id = 1;
+  string phone = 2;
+  string otp = 3;
+  string new_password = 4;
+}
+
+message ResetPasswordResponse {}
+
+message RefreshSessionRequest {
+  string refresh_token = 1;
+}
+
+message RefreshSessionResponse {
+  string access_token = 1;
+  string refresh_token = 2;
+  google.protobuf.Timestamp refresh_expires_at = 3;
+}
+
+message RevokeSessionRequest {
+  string refresh_token = 1;
+}
+
+message RevokeSessionResponse {}
+
+message Child {
+  string id = 1;
+  string nickname = 2;
+  // "YYYY-MM": the month of birth, never the day.
+  string birth_month = 3;
+  // "FEMALE", "MALE" or empty.
+  string gender = 4;
+}
+
+message Address {
+  string id = 1;
+  string label = 2;
+  string recipient_name = 3;
+  // +84 and nine digits.
+  string phone = 4;
+  string province_code = 5;
+  string ward_code = 6;
+  string street_line = 7;
+  bool is_default = 8;
+}
+
+message NotificationPreference {
+  // "ORDER", "TIP" or "PROMO".
+  string topic = 1;
+  bool enabled = 2;
+}
+
+message Division {
+  string code = 1;
+  string name = 2;
+}
+
+message GetProfileRequest {}
+
+message GetProfileResponse {
+  // Like "+84 9** *** 678": enough to recognise the number, never to use it.
+  string masked_phone = 1;
+  repeated Child children = 2;
+  repeated Address addresses = 3;
+  // Always the three topics: one with no stored choice has its default (ORDER and TIP on, PROMO off).
+  repeated NotificationPreference notification_preferences = 4;
+  // The shopper's current answer for PERSONALIZATION, MARKETING and CHILD_DATA, always in that
+  // order. A purpose never answered is granted = false with no policy_version and no updated_at.
+  repeated Consent consents = 5;
+  // True while the account holds any staff role. A hint so the storefront can show its "Admin" link:
+  // the staff API decides by the admin token and re-checks the role itself.
+  bool is_staff = 6;
+}
+
+message Consent {
+  // "PERSONALIZATION", "MARKETING" or "CHILD_DATA".
+  string purpose = 1;
+  bool granted = 2;
+  string policy_version = 3;
+  google.protobuf.Timestamp updated_at = 4;
+}
+
+message SetConsentRequest {
+  // "PERSONALIZATION", "MARKETING" or "CHILD_DATA"; TERMS is not settable here.
+  string purpose = 1;
+  bool granted = 2;
+  // The policy version the shopper was shown; must be the current one.
+  string policy_version = 3;
+}
+
+message SetConsentResponse {
+  // The answer now in force (the same one when the call changed nothing).
+  Consent consent = 1;
+  // Children deleted because CHILD_DATA was withdrawn; 0 otherwise.
+  int32 children_deleted = 2;
+}
+
+message AddChildRequest {
+  string nickname = 1;
+  string birth_month = 2;
+  string gender = 3;
+}
+
+message UpdateChildRequest {
+  string id = 1;
+  string nickname = 2;
+  string birth_month = 3;
+  string gender = 4;
+}
+
+message RemoveChildRequest {
+  string id = 1;
+}
+
+message RemoveChildResponse {}
+
+message AddAddressRequest {
+  string label = 1;
+  string recipient_name = 2;
+  // Accepted like the sign-in phone (0xxxxxxxxx, 84xxxxxxxxx, +84xxxxxxxxx).
+  string phone = 3;
+  string province_code = 4;
+  string ward_code = 5;
+  string street_line = 6;
+}
+
+message UpdateAddressRequest {
+  string id = 1;
+  string label = 2;
+  string recipient_name = 3;
+  string phone = 4;
+  string province_code = 5;
+  string ward_code = 6;
+  string street_line = 7;
+}
+
+message RemoveAddressRequest {
+  string id = 1;
+}
+
+message RemoveAddressResponse {}
+
+message SetDefaultAddressRequest {
+  string id = 1;
+}
+
+message UpdateNotificationPreferencesRequest {
+  // One to three entries, a topic at most once.
+  repeated NotificationPreference preferences = 1;
+}
+
+message UpdateNotificationPreferencesResponse {
+  repeated NotificationPreference preferences = 1;
+}
+
+message ListProvincesRequest {}
+
+message ListProvincesResponse {
+  repeated Division provinces = 1;
+}
+
+message ListWardsRequest {
+  string province_code = 1;
+}
+
+message ListWardsResponse {
+  repeated Division wards = 1;
+}
+
+message GetCheckoutAddressRequest {
+  string address_id = 1;
+}
+
+message GetCheckoutAddressResponse {
+  Address address = 1;
+  string province_name = 2;
+  string ward_name = 3;
+}
+
+message AddChildResponse {
+  Child child = 1;
+}
+
+message UpdateChildResponse {
+  Child child = 1;
+}
+
+message AddAddressResponse {
+  Address address = 1;
+}
+
+message UpdateAddressResponse {
+  Address address = 1;
+}
+
+message SetDefaultAddressResponse {
+  Address address = 1;
+}

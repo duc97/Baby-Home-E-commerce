@@ -1,0 +1,18 @@
+# Runs the production-shaped stack (docker-compose.yml alone: no dev network, no host ports) with the dev-only providers, to
+# check B9.1 before real SMS/ZNS/VNPay exist:
+#   NHABE_ENV=dev docker compose -f docker-compose.yml -f compose/verify-insecure.yml --profile ... up -d
+# INSECURE: ENV=dev prints OTP codes to the log, accepts the payment sandbox and refuses nothing a production run would. Only
+# for a machine nobody can reach; never in a deploy (the B9.4 agent names its -f files and ignores COMPOSE_FILE), and it must
+# turn envoy and cloudflared off (profiles: [never]) the day B9.3 adds them.
+services:
+  user:
+    environment:
+      USER_OTP_SENDER: log
+      USER_WEBAUTHN_RP_ID: localhost
+      USER_WEBAUTHN_ORIGINS: http://localhost:8088
+  payment:
+    environment:
+      PAYMENT_SANDBOX: "true"
+  gateway:
+    environment:
+      GATEWAY_CATALOG_TIMEOUT: 15s # long enough to pause catalog, stop the gateway, and still get the answer

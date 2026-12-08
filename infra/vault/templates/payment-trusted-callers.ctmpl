@@ -1,0 +1,4 @@
+{{- /* The services that may call payment, as name:hex-public-key (B4.2); the allow-list of who may call what is in code. */ -}}
+{{- with secret "secret/data/payment" -}}
+order:{{ .Data.data.order_public_key }}
+{{- end -}}

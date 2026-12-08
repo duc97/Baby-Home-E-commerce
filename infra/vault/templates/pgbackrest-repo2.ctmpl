@@ -1,0 +1,8 @@
+{{- /* pgBackRest repo2 (B9.2): an encrypted second repository. Posix for now (a second volume); B2/R2 over S3 replaces repo2-path. The passphrase is generated once by vault.sh setup; keep an offline copy: without it repo2 cannot be read. */ -}}
+{{- with secret "secret/data/pgbackrest" -}}
+[global]
+repo2-path=/var/lib/pgbackrest-repo2
+repo2-cipher-type=aes-256-cbc
+repo2-cipher-pass={{ .Data.data.cipher_pass }}
+repo2-retention-full=2
+{{- end -}}

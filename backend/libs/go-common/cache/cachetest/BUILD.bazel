@@ -1,0 +1,13 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "cachetest",
+    srcs = ["cachetest.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/cache/cachetest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//backend/libs/go-common/config",
+        "@com_github_testcontainers_testcontainers_go//:testcontainers-go",
+        "@com_github_testcontainers_testcontainers_go//wait",
+    ],
+)

@@ -1,0 +1,10 @@
+[Unit]
+Description=Nha Be weekly full backup
+
+[Timer]
+OnCalendar=Sun *-*-* 01:00:00
+Persistent=true
+Unit=nhabe-backup@full.service
+
+[Install]
+WantedBy=timers.target

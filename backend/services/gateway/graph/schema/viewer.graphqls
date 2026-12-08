@@ -1,0 +1,147 @@
+"The signed-in shopper. `id` comes from the access token; the other fields are read from the user service, in one call that is made only when one of them is selected."
+type Viewer {
+  id: ID!
+  "The account's phone, masked like \"+84 9** *** 678\": enough to recognise it, never to use it."
+  phone: String!
+  children: [Child!]!
+  "The address book, oldest first; at most one is the default."
+  addresses: [Address!]!
+  "Always the three topics; one nobody has chosen on has its default (ORDER and TIP on, PROMO off)."
+  notificationPreferences: [NotificationPreference!]!
+  "The shopper's answer for each of the three purposes, always in the order PERSONALIZATION, MARKETING, CHILD_DATA. A purpose never answered is not granted: nothing is ticked by default."
+  consents: [Consent!]!
+}
+
+"What a consent is for. The terms of use are accepted when signing in (the `termsVersion` of the verify call) and cannot be set here."
+enum ConsentPurpose {
+  "Using what the shopper looks at and buys to suggest products."
+  PERSONALIZATION
+  "Sending promotions."
+  MARKETING
+  "Keeping the child profiles. Withdrawing it deletes them."
+  CHILD_DATA
+}
+
+"The answer in force for one purpose."
+type Consent {
+  purpose: ConsentPurpose!
+  granted: Boolean!
+  "The policy text the shopper answered for, like \"2026-09-01\"; null while never answered."
+  policyVersion: String
+  "When it was answered, an RFC 3339 time; null while never answered."
+  updatedAt: String
+}
+
+type SetConsentPayload {
+  "The answer now in force; the same one when the call changed nothing."
+  consent: Consent!
+  "Children deleted because CHILD_DATA was withdrawn; 0 otherwise."
+  childrenDeleted: Int!
+}
+
+enum Gender {
+  FEMALE
+  MALE
+}
+
+enum NotificationTopic {
+  ORDER
+  TIP
+  PROMO
+}
+
+"A child's profile: a nickname and the month of birth, nothing that identifies them."
+type Child {
+  id: ID!
+  nickname: String!
+  "YYYY-MM"
+  birthMonth: String!
+  gender: Gender
+}
+
+type Address {
+  id: ID!
+  label: String!
+  recipientName: String!
+  "+84 and nine digits."
+  phone: String!
+  provinceCode: String!
+  wardCode: String!
+  streetLine: String!
+  isDefault: Boolean!
+}
+
+type NotificationPreference {
+  topic: NotificationTopic!
+  enabled: Boolean!
+}
+
+"A province or a ward from the official list in force."
+type Division {
+  code: String!
+  name: String!
+}
+
+"Every field is replaced. `birthMonth` is YYYY-MM, not in the future and at most 18 years back; `nickname` 1-40 characters."
+input ChildInput {
+  nickname: String!
+  birthMonth: String!
+  gender: Gender
+}
+
+"Every field is replaced. `label` 1-40, `recipientName` 1-100, `streetLine` 1-200 characters; `phone` a Vietnamese mobile number (0xxxxxxxxx, 84xxxxxxxxx or +84xxxxxxxxx); `wardCode` must be a ward in force of `provinceCode`."
+input AddressInput {
+  label: String!
+  recipientName: String!
+  phone: String!
+  provinceCode: String!
+  wardCode: String!
+  streetLine: String!
+}
+
+input NotificationPreferenceInput {
+  topic: NotificationTopic!
+  enabled: Boolean!
+}
+
+extend type Query {
+  "The signed-in shopper, or null for an anonymous one. An expired access token is an UNAUTHENTICATED error with extensions.reason TOKEN_EXPIRED, so the client refreshes and asks again; any other bad token is refused with HTTP 401 before this runs. Selecting only `id` makes no service call."
+  viewer: Viewer
+
+  "The provinces in force, by name. Public reference data."
+  provinces: [Division!]!
+
+  "The wards in force of a province, by name; an unknown province has none. Public reference data."
+  wards(provinceCode: String!): [Division!]!
+}
+
+"Every mutation acts for the signed-in shopper and takes no user id. Without a signed-in shopper: UNAUTHENTICATED. From a browser (cookie) each needs the X-CSRF-Token header, or the answer is 403 FORBIDDEN with extensions.reason CSRF. A child or address that is not the shopper's is NOT_FOUND, like one that does not exist. Over the limit (10 children, 20 addresses): LIMIT_REACHED. Bad input: BAD_USER_INPUT. A consent call or a sign-in that names a policy version that is not the current one: POLICY_OUTDATED. addChild and updateChild without the CHILD_DATA consent granted: CONSENT_REQUIRED."
+type Mutation {
+  addChild(input: ChildInput!): Child!
+  updateChild(id: ID!, input: ChildInput!): Child!
+  removeChild(id: ID!): Boolean!
+  "The first address becomes the default."
+  addAddress(input: AddressInput!): Address!
+  "Keeps the default flag."
+  updateAddress(id: ID!, input: AddressInput!): Address!
+  "When it was the default, the oldest remaining address becomes it."
+  removeAddress(id: ID!): Boolean!
+  setDefaultAddress(id: ID!): Address!
+  "Sets the given topics (each at most once) and returns all three."
+  updateNotificationPreferences(preferences: [NotificationPreferenceInput!]!): [NotificationPreference!]!
+  "Records the answer for one purpose against the policy version the shopper was shown (POLICY_OUTDATED when it is not the current one). Answering what is already in force changes nothing. Withdrawing CHILD_DATA deletes the child profiles, and `childrenDeleted` says how many: ask the shopper to confirm first."
+  setConsent(purpose: ConsentPurpose!, granted: Boolean!, policyVersion: String!): SetConsentPayload!
+  "Step 1 of deleting the account: sends a code to the shopper's own phone (the call names none). ROLE_HELD when the account holds a role; RATE_LIMITED after too many codes; UNAUTHENTICATED (reason TOKEN_EXPIRED) when the session was ended, which is also what an access token without a session gets."
+  requestAccountDeletionOtp: RequestAccountDeletionOtpPayload!
+  "Step 2: deletes the account for good when the code of that request is right (INVALID_OTP, OTP_EXPIRED, ROLE_HELD). Deletes the child profiles, addresses, passkeys and sessions and clears the personal data of the account; the consent history is kept as evidence. The access token still works for up to 15 minutes but the account answers UNAUTHENTICATED: the client then calls POST /api/v1/auth/logout to clear the cookies. Ask the shopper to confirm first: there is no undo."
+  deleteAccount(requestId: String!, otp: String!): DeleteAccountPayload!
+}
+
+type RequestAccountDeletionOtpPayload {
+  "Opaque id of the request: send it back with the code."
+  requestId: String!
+}
+
+type DeleteAccountPayload {
+  ok: Boolean!
+}

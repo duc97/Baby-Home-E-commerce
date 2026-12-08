@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "paymentv1connect",
+    srcs = ["payment.connect.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/payment/v1/paymentv1connect",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//backend/libs/proto/gen/go/payment/v1:payment",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

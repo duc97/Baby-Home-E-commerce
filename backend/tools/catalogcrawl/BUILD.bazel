@@ -1,0 +1,30 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "catalogcrawl_lib",
+    srcs = [
+        "discover.go",
+        "ldjson.go",
+        "main.go",
+        "robots.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/tools/catalogcrawl",
+    visibility = ["//visibility:private"],
+)
+
+go_binary(
+    name = "catalogcrawl",
+    embed = [":catalogcrawl_lib"],
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "catalogcrawl_test",
+    srcs = [
+        "discover_test.go",
+        "ldjson_test.go",
+        "redirect_test.go",
+        "robots_test.go",
+    ],
+    embed = [":catalogcrawl_lib"],
+)

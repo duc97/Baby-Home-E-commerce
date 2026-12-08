@@ -1,0 +1,108 @@
+version: "2"
+
+linters:
+  # standard = errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    - gosec
+    - revive
+    - depguard
+
+  exclusions:
+    rules:
+      # gqlgen fixes the resolver signatures and regenerates the parameter names
+      - path: \.resolvers\.go$
+        linters: [revive]
+        text: unused-parameter
+      # the one package that may import go-redis (depguard rule `redis`: its `files` globs
+      # cannot say "everywhere except")
+      - path: ^libs/go-common/cache/[^/]+\.go$ # the package itself, not cachetest or a look-alike path
+        linters: [depguard]
+      # likewise the one package that may import the Unleash SDK (depguard rule `unleash`)
+      - path: ^libs/go-common/flags/[^/]+\.go$
+        linters: [depguard]
+      # and the one package that may import golang-jwt (depguard rule `jwt`)
+      - path: ^libs/go-common/authn/[^/]+\.go$
+        linters: [depguard]
+
+  settings:
+    # Clean Architecture, enforced (docs/backend-plan.md §10.1, backend-steps.md B1.6):
+    # dependencies point inward — handler → service → repository-interface ← repository;
+    # model depends on nothing. depguard matches packages by prefix only (no wildcards),
+    # so the "own repository/handler" rules are per service.
+    # ADDING A SERVICE: copy the two `catalog-*` rules below with the service's name.
+    depguard:
+      rules:
+        model:
+          list-mode: strict
+          files: ["**/internal/model/**", "!$test"]
+          allow:
+            - $gostd
+        service:
+          files: ["**/internal/service/**", "!$test"]
+          deny:
+            - pkg: net/http
+              desc: service is transport-agnostic — HTTP belongs in handler
+            - pkg: connectrpc.com/connect
+              desc: service is transport-agnostic — gRPC belongs in handler
+            - pkg: github.com/jackc/pgx
+              desc: service must not know the database — declare an interface, implement it in repository
+            - pkg: database/sql
+              desc: service must not know the database — declare an interface, implement it in repository
+            - pkg: github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/postgres
+              desc: service must not know the database — declare an interface, implement it in repository
+        catalog-service:
+          files: ["**/services/catalog/internal/service/**", "!$test"]
+          deny:
+            - pkg: github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/repository
+              desc: service depends on the interface it declares, never on the repository (or the sqlc code under it)
+            - pkg: github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/handler
+              desc: the dependency must point inward
+        catalog-repository:
+          files: ["**/services/catalog/internal/repository/**", "!$test"]
+          deny:
+            - pkg: github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/handler
+              desc: the dependency must point inward
+        user-service:
+          files: ["**/services/user/internal/service/**", "!$test"]
+          deny:
+            - pkg: github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/repository
+              desc: service depends on the interface it declares, never on the repository (or the sqlc code under it)
+            - pkg: github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/handler
+              desc: the dependency must point inward
+        user-repository:
+          files: ["**/services/user/internal/repository/**", "!$test"]
+          deny:
+            - pkg: github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/handler
+              desc: the dependency must point inward
+        # gateway's resolvers are transport-agnostic like a service: they call catalog through an
+        # interface they declare, implemented in internal/catalog (B3.2).
+        gateway-graph:
+          files: ["**/services/gateway/graph/**", "!$test"]
+          deny:
+            - pkg: connectrpc.com/connect
+              desc: resolvers depend on an interface they declare — gRPC belongs in internal/catalog
+            - pkg: github.com/duc97/Baby-Home-E-commerce/backend/libs/proto
+              desc: the GraphQL types are the public contract, not the internal proto types — map in internal/catalog
+        # backend-plan.md §4.4 rule 1: one package knows the cache server, so switching Redis <-> Dragonfly stays a config change.
+        redis:
+          files: ["$all", "!$test"]
+          deny:
+            - pkg: github.com/redis/go-redis
+              desc: use go-common/cache — it is the only place that knows the cache server (§4.4 rule 1)
+        # backend-plan.md §9.6: one package knows the flag server, so the SDK (or Unleash itself) can change in one place.
+        unleash:
+          files: ["$all", "!$test"]
+          deny:
+            - pkg: github.com/Unleash
+              desc: use go-common/flags — it is the only place that knows the flag server (§9.6)
+        # backend-plan.md §6.1: one package signs and verifies tokens, so the algorithm pin and the claim checks cannot be skipped by a second, hand-rolled verifier.
+        jwt:
+          files: ["$all", "!$test"]
+          deny:
+            - pkg: github.com/golang-jwt
+              desc: use go-common/authn — it is the only place that signs or verifies a token (§6.1)
+
+formatters:
+  enable:
+    - gofmt

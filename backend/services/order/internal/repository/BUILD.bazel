@@ -1,0 +1,52 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "repository",
+    srcs = [
+        "flash_admin.go",
+        "flash_checkout.go",
+        "loyalty.go",
+        "my_order.go",
+        "order.go",
+        "promotion_admin.go",
+        "promotion_approvals.go",
+        "shipment.go",
+        "staff_order.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/repository",
+    visibility = ["//backend/services/order:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/audit",
+        "//backend/libs/go-common/outbox",
+        "//backend/libs/proto/gen/go/events/order/v1:order",
+        "//backend/services/order/internal/loyalty",
+        "//backend/services/order/internal/model",
+        "//backend/services/order/internal/repository/sqlcdb",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_jackc_pgx_v5//pgconn",
+        "@com_github_jackc_pgx_v5//pgxpool",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)
+
+go_test(
+    name = "repository_test",
+    srcs = [
+        "flash_checkout_test.go",
+        "loyalty_test.go",
+        "notice_test.go",
+        "restricted_test.go",
+        "voucher_test.go",
+    ],
+    data = ["//infra/postgres/init:02-service-databases.sh"],
+    embed = [":repository"],
+    deps = [
+        "//backend/libs/go-common/postgres",
+        "//backend/libs/go-common/postgres/pgtest",
+        "//backend/services/order/internal/model",
+        "//backend/services/order/migrations",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+    ],
+)

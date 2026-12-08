@@ -1,0 +1,27 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "payment",
+    srcs = ["client.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/payment",
+    visibility = ["//backend/services/order:__subpackages__"],
+    deps = [
+        "//backend/libs/proto/gen/go/payment/v1:payment",
+        "//backend/libs/proto/gen/go/payment/v1/paymentv1connect",
+        "//backend/services/order/internal/model",
+        "@com_connectrpc_connect//:connect",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)
+
+go_test(
+    name = "payment_test",
+    srcs = ["client_test.go"],
+    deps = [
+        ":payment",
+        "//backend/libs/proto/gen/go/payment/v1:payment",
+        "//backend/libs/proto/gen/go/payment/v1/paymentv1connect",
+        "//backend/services/order/internal/model",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

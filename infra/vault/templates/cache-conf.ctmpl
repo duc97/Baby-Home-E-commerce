@@ -1,0 +1,4 @@
+{{- /* The cache's password as a redis.conf line: read by the cache itself, and (in the URLs of gateway, catalog, user) by its clients. */ -}}
+{{- with secret "secret/data/cache" -}}
+requirepass {{ .Data.data.password }}
+{{ end -}}

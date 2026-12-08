@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "cartv1connect",
+    srcs = ["cart.connect.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/cart/v1/cartv1connect",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//backend/libs/proto/gen/go/cart/v1:cart",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

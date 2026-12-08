@@ -1,0 +1,30 @@
+# backend/scripts/sqlc.sh order — generates internal/repository/sqlcdb from the desired
+# schema (schema/) and the hand-written queries (queries/). Only package repository may
+# import the generated package (depguard, .golangci.yml).
+version: "2"
+sql:
+  - engine: postgresql
+    schema: schema
+    queries: queries
+    gen:
+      go:
+        package: sqlcdb
+        out: internal/repository/sqlcdb
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: uuid
+            go_type: string
+          - db_type: uuid
+            nullable: true
+            go_type:
+              type: string
+              pointer: true
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type:
+              import: time
+              type: Time
+              pointer: true

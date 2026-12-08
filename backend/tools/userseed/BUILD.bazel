@@ -1,0 +1,40 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "userseed_lib",
+    srcs = [
+        "gen.go",
+        "main.go",
+        "names.go",
+        "seed.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/tools/userseed",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//backend/tools/internal/devdb",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@org_golang_x_text//unicode/norm",
+    ],
+)
+
+go_binary(
+    name = "userseed",
+    embed = [":userseed_lib"],
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "userseed_test",
+    srcs = [
+        "gen_test.go",
+        "seed_test.go",
+    ],
+    data = ["//backend/services/user:schema"],
+    embed = [":userseed_lib"],
+    deps = [
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_testcontainers_testcontainers_go//:testcontainers-go",
+        "@com_github_testcontainers_testcontainers_go_modules_postgres//:postgres",
+    ],
+)

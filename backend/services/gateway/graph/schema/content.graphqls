@@ -1,0 +1,63 @@
+extend type Query {
+  "A published article by the slug in a storefront URL, or null. Compare `slug` with the slug asked for and redirect (301) when they differ: it is the current slug, or the one for the language read. The text is in `locale`, or in VI when the article has no translation there (`Article.locale` says which)."
+  article(slug: String!, locale: Locale!): Article
+  "Published articles, newest first, without their `blocks`. `first` is 1-50."
+  articles(locale: Locale!, first: Int! = 12, after: String): ArticleConnection!
+}
+
+type Article {
+  id: ID!
+  "The slug in `locale`."
+  slug: String!
+  "The language the text is in: the one asked for, or VI."
+  locale: Locale!
+  "The slug in every language the article has, for the language switcher."
+  slugs: [LocalizedSlug!]!
+  title: String!
+  excerpt: String!
+  "The body. Empty in a list."
+  blocks: [ArticleBlock!]!
+  author: ArticleAuthor!
+  "The article's first tag by slug."
+  tag: ArticleTag
+  "An RFC 3339 time."
+  publishedAt: String!
+  readMinutes: Int!
+}
+
+enum ArticleBlockType {
+  HEADING
+  TEXT
+  QUOTE
+  LIST
+}
+
+"One block of an article's body: plain text, never HTML or markdown."
+type ArticleBlock {
+  type: ArticleBlockType!
+  "Set for every type but LIST."
+  text: String
+  "Set only for LIST."
+  items: [ArticleListItem!]
+}
+
+type ArticleListItem {
+  title: String!
+  text: String!
+}
+
+type ArticleAuthor {
+  name: String!
+  "May be empty."
+  role: String!
+}
+
+type ArticleTag {
+  slug: String!
+  name: String!
+}
+
+type ArticleConnection {
+  nodes: [Article!]!
+  pageInfo: PageInfo!
+}

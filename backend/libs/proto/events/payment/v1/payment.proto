@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package events.payment.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// The payment events (outbox event types "payment.succeeded", "payment.failed", "payment.refunded";
+// aggregate "payment"; docs/database-design.md §8). Ids and amounts only. event_id is the UUIDv7 of
+// the outbox row and the Nats-Msg-Id: a consumer drops a repeat by it.
+
+// PaymentSucceeded: the money of an order arrived.
+message PaymentSucceeded {
+  string event_id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  string payment_id = 3;
+  string order_id = 4;
+  int64 amount_vnd = 5;
+}
+
+// PaymentFailed: the shopper's payment did not go through.
+message PaymentFailed {
+  string event_id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  string payment_id = 3;
+  string order_id = 4;
+  int64 amount_vnd = 5;
+}
+
+// PaymentRefunded: the whole payment was given back.
+message PaymentRefunded {
+  string event_id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  string payment_id = 3;
+  string order_id = 4;
+  int64 amount_vnd = 5;
+  string reason = 6;
+}

@@ -1,0 +1,9 @@
+[Unit]
+Description=Nha Be host metrics for node-exporter
+
+[Service]
+Type=oneshot
+# Edit User= and the paths for the machine. The user must be in the docker group.
+User=nhabe
+Environment=NHABE_TEXTFILE_DIR=/var/lib/nhabe/textfile
+ExecStart=/opt/nhabe/infra/scripts/host-metrics.sh

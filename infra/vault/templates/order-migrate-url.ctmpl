@@ -1,0 +1,3 @@
+{{- with secret "database/creds/order-migrator" -}}
+postgres://{{ .Data.username }}:{{ .Data.password }}@postgres:5432/order?sslmode=disable
+{{- end -}}

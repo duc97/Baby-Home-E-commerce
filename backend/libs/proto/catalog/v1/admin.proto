@@ -1,0 +1,434 @@
+syntax = "proto3";
+
+package catalog.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// CatalogAdminService is the staff side of catalog (B4.7a): products, their translations and slugs,
+// variant axes and SKUs. Only the gateway calls it, with its service token (X-Service-Token) and the
+// admin's access token in X-Staff-Token. Catalog verifies that token itself (admin audience) and
+// requires the ADMIN role in its roles claim; the gateway has already asked user whether the
+// session is live and the roles still held. The actor in the audit log is that token's account:
+// no message carries a user id.
+//
+// Every write names the product's `version` it read: a different one is FAILED_PRECONDITION with the
+// error-reason header VERSION_CONFLICT (re-read, redo the change). Every write returns the product
+// as the admin sees it, with the new version. Errors (connect codes): UNAUTHENTICATED no valid
+// staff token; PERMISSION_DENIED not an ADMIN; UNAVAILABLE the admin keys are not loaded yet;
+// INVALID_ARGUMENT bad input (reasons INVALID_TRANSITION, SLUG_REQUIRED); NOT_FOUND no such
+// product, option or SKU; ALREADY_EXISTS with the reason SLUG_TAKEN, SKU_CODE_TAKEN, BARCODE_TAKEN or
+// DUPLICATE_COMBINATION; FAILED_PRECONDITION with the reason VERSION_CONFLICT, LAST_ACTIVE_SKU or
+// ACTIVATION_REQUIREMENTS, LARGE_PRICE_CHANGE, PROMOTION_RESTRICTED, ACTIVE_SCHEDULES, BUNDLE_RESTRICTED or
+// IN_ACTIVE_BUNDLE, SCHEDULE_ABOVE_PRICE, STOCK_REF_REUSED, LOT_EXPIRY_MISMATCH, STOCK_CHANGED or
+// BELOW_RESERVED; ALREADY_EXISTS also SCHEDULE_OVERLAP.
+service CatalogAdminService {
+  // GetAdminProduct returns the product in any status, with every translation, axis, SKU and old slug.
+  rpc GetAdminProduct(GetAdminProductRequest) returns (GetAdminProductResponse);
+  // CreateProduct creates a DRAFT product and one SKU per combination of its axes' values (one
+  // SKU with no axes), all with sku_defaults' price and weight. At most 3 axes, 20 values each, 100 SKUs.
+  rpc CreateProduct(CreateProductRequest) returns (CreateProductResponse);
+  // UpdateProduct changes the fields and translations that are present. A new slug sends the old
+  // one to the slug history, so old links keep resolving.
+  rpc UpdateProduct(UpdateProductRequest) returns (UpdateProductResponse);
+  // SetProductStatus: DRAFT to ACTIVE (needs an en translation and an active SKU), ACTIVE to ARCHIVED or DRAFT,
+  // ARCHIVED to DRAFT; anything else is INVALID_TRANSITION.
+  rpc SetProductStatus(SetProductStatusRequest) returns (SetProductStatusResponse);
+  // AddOptionValue appends a value to an axis. No SKU is created for it: add them with AddSku.
+  rpc AddOptionValue(AddOptionValueRequest) returns (AddOptionValueResponse);
+  // AddSku adds a SKU for one value of every axis; a combination that already has a SKU (inactive
+  // ones included: reactivate it instead) is DUPLICATE_COMBINATION.
+  rpc AddSku(AddSkuRequest) returns (AddSkuResponse);
+  // UpdateSku changes a SKU's code, barcode, compare-at price, weight, activity and order.
+  rpc UpdateSku(UpdateSkuRequest) returns (UpdateSkuResponse);
+  // SetSkuPrice changes a SKU's regular price (and compare-at price): history row, price_changed event, listing price.
+  rpc SetSkuPrice(SetSkuPriceRequest) returns (SetSkuPriceResponse);
+  // ListPriceApprovals lists the price drops that wait for a second ADMIN.
+  rpc ListPriceApprovals(ListPriceApprovalsRequest) returns (ListPriceApprovalsResponse);
+  // ApprovePriceChange applies a waiting drop as an ADMIN other than the requester. OWN_REQUEST: the caller asked for it. NOT_FOUND: decided, expired or unknown.
+  // VERSION_CONFLICT: the product changed since the request; the request stays open.
+  rpc ApprovePriceChange(ApprovePriceChangeRequest) returns (ApprovePriceChangeResponse);
+  // RejectPriceChange closes a waiting drop without applying it, for an ADMIN other than the requester.
+  rpc RejectPriceChange(RejectPriceChangeRequest) returns (RejectPriceChangeResponse);
+  // CreatePriceSchedule adds a CAMPAIGN price for a period; a period overlapping another is SCHEDULE_OVERLAP.
+  rpc CreatePriceSchedule(CreatePriceScheduleRequest) returns (CreatePriceScheduleResponse);
+  // EndPriceSchedule deletes a schedule that has not started, or ends one that is running now.
+  rpc EndPriceSchedule(EndPriceScheduleRequest) returns (EndPriceScheduleResponse);
+  // CreateBundle adds a combo SKU of 2 to 10 other SKUs; its components cannot be changed afterwards.
+  rpc CreateBundle(CreateBundleRequest) returns (CreateBundleResponse);
+  // GetProductStock returns the stock of the product's SKUs in the default warehouse, lot by lot.
+  rpc GetProductStock(GetProductStockRequest) returns (GetProductStockResponse);
+  // ReceiveStock books a goods receipt into lots (PURCHASE_RECEIPT). Repeating a receipt_id with the same lines is a no-op.
+  rpc ReceiveStock(ReceiveStockRequest) returns (ReceiveStockResponse);
+  // AdjustStock sets lots to counted quantities (ADJUSTMENT). Repeating an adjustment_id with the same lines is a no-op.
+  rpc AdjustStock(AdjustStockRequest) returns (AdjustStockResponse);
+}
+
+message GetAdminProductRequest {
+  string id = 1;
+}
+
+message GetAdminProductResponse {
+  AdminProduct product = 1;
+}
+
+// ProductFields are the columns of a product. Optional: an update changes only those present;
+// a create needs brand_id and category_id and defaults the rest (BABY, 0 to 32767 months, no flags, {}).
+message ProductFields {
+  optional string brand_id = 1;
+  optional string category_id = 2;
+  // BABY, MOTHER or PREGNANCY.
+  optional string audience = 3;
+  optional int32 age_min_months = 4;
+  // 32767 = no upper limit.
+  optional int32 age_max_months = 5;
+  optional bool is_vietnamese = 6;
+  optional bool is_organic = 7;
+  optional bool is_bpa_free = 8;
+  optional bool promotion_restricted = 9;
+  // A JSON object of at most 16 KB.
+  optional google.protobuf.Struct attributes = 10;
+}
+
+// TranslationInput is one locale's text. A translation that is created needs a name; a slug left
+// out is made from the name on creation and kept on update.
+message TranslationInput {
+  optional string name = 1;
+  optional string slug = 2;
+  optional string description = 3;
+}
+
+message ValueInput {
+  // Locale (vi, en) to label; en is required.
+  map<string, string> labels = 1;
+}
+
+message OptionInput {
+  // Locale (vi, en) to name; en is required.
+  map<string, string> names = 1;
+  repeated ValueInput values = 2;
+}
+
+message SkuDefaults {
+  int64 price_vnd = 1;
+  int32 weight_grams = 2;
+  // Letters, digits and hyphens, at most 24: a SKU's code is the prefix and its values' 1-based positions.
+  string sku_code_prefix = 3;
+}
+
+message CreateProductRequest {
+  ProductFields product = 1;
+  // Locale to text; en is required.
+  map<string, TranslationInput> translations = 2;
+  repeated OptionInput options = 3;
+  SkuDefaults sku_defaults = 4;
+}
+
+message CreateProductResponse {
+  AdminProduct product = 1;
+}
+
+message UpdateProductRequest {
+  string id = 1;
+  int32 version = 2;
+  ProductFields product = 3;
+  map<string, TranslationInput> translations = 4;
+}
+
+message UpdateProductResponse {
+  AdminProduct product = 1;
+}
+
+message SetProductStatusRequest {
+  string id = 1;
+  int32 version = 2;
+  // DRAFT, ACTIVE or ARCHIVED.
+  string status = 3;
+}
+
+message SetProductStatusResponse {
+  AdminProduct product = 1;
+}
+
+message AddOptionValueRequest {
+  string product_id = 1;
+  string option_id = 2;
+  int32 version = 3;
+  map<string, string> labels = 4;
+}
+
+message AddOptionValueResponse {
+  AdminProduct product = 1;
+}
+
+message AddSkuRequest {
+  string product_id = 1;
+  int32 version = 2;
+  // One value of every axis.
+  repeated string value_ids = 3;
+  string sku_code = 4;
+  // Empty for none; 8 to 14 digits.
+  string barcode = 5;
+  int64 price_vnd = 6;
+  // Above price_vnd; 0 for none.
+  int64 compare_at_price_vnd = 7;
+  int32 weight_grams = 8;
+}
+
+message AddSkuResponse {
+  AdminProduct product = 1;
+}
+
+message UpdateSkuRequest {
+  string product_id = 1;
+  string sku_id = 2;
+  int32 version = 3;
+  optional string sku_code = 4;
+  // Empty clears it.
+  optional string barcode = 5;
+  // 0 clears it.
+  optional int64 compare_at_price_vnd = 6;
+  optional int32 weight_grams = 7;
+  // Deactivating the last active SKU of an ACTIVE product is LAST_ACTIVE_SKU.
+  optional bool is_active = 8;
+  optional int32 sort_order = 9;
+}
+
+message UpdateSkuResponse {
+  AdminProduct product = 1;
+}
+
+message AdminProduct {
+  string id = 1;
+  int32 version = 2;
+  string status = 3;
+  string brand_id = 4;
+  string category_id = 5;
+  string audience = 6;
+  int32 age_min_months = 7;
+  int32 age_max_months = 8;
+  bool is_vietnamese = 9;
+  bool is_organic = 10;
+  bool is_bpa_free = 11;
+  bool promotion_restricted = 12;
+  google.protobuf.Struct attributes = 13;
+  // 0 until the product has an active SKU.
+  int64 listing_price_vnd = 14;
+  map<string, AdminTranslation> translations = 15;
+  repeated AdminOption options = 16;
+  repeated AdminSku skus = 17;
+  // Slugs the product had before; they still redirect to it.
+  repeated AdminSlug slug_history = 18;
+  // Price schedules that have not ended, soonest first.
+  repeated AdminSchedule schedules = 19;
+  // Only in the answer to SetSkuPrice, when the price drops by more than half: nothing changed, the request waits for another ADMIN
+  // (docs/admin-security-plan.md P3b).
+  string pending_id = 20;
+}
+
+message AdminSchedule {
+  string id = 1;
+  string sku_id = 2;
+  int64 price_vnd = 3;
+  google.protobuf.Timestamp starts_at = 4;
+  google.protobuf.Timestamp ends_at = 5;
+  // FLASH_SALE (made by order) or CAMPAIGN.
+  string source = 6;
+}
+
+message BundleComponent {
+  string sku_id = 1;
+  int32 qty = 2;
+}
+
+message SetSkuPriceRequest {
+  string product_id = 1;
+  string sku_id = 2;
+  int32 version = 3;
+  int64 price_vnd = 4;
+  // The whole state, not a patch: above price_vnd, and 0 (or omitted) clears it.
+  int64 compare_at_price_vnd = 5;
+  // A price at or below a running or future campaign's is SCHEDULE_ABOVE_PRICE. A new price more than 50% above the old one is LARGE_PRICE_CHANGE unless this is true; a drop of more than 50% is filed for approval (pending_id), whatever this says.
+  bool confirm_large_change = 6;
+}
+
+message SetSkuPriceResponse {
+  AdminProduct product = 1;
+}
+
+message ListPriceApprovalsRequest {}
+
+message ListPriceApprovalsResponse {
+  repeated PriceApproval approvals = 1;
+}
+
+message PriceApproval {
+  string id = 1;
+  string product_id = 2;
+  string sku_id = 3;
+  int64 price_vnd = 4;
+  int64 compare_at_price_vnd = 5;
+  string requested_by = 6;
+  google.protobuf.Timestamp requested_at = 7;
+  google.protobuf.Timestamp expires_at = 8;
+}
+
+message ApprovePriceChangeRequest {
+  string id = 1;
+}
+
+message ApprovePriceChangeResponse {
+  AdminProduct product = 1;
+}
+
+message RejectPriceChangeRequest {
+  string id = 1;
+}
+
+message RejectPriceChangeResponse {}
+
+message CreatePriceScheduleRequest {
+  string product_id = 1;
+  string sku_id = 2;
+  int32 version = 3;
+  // Below the regular price.
+  int64 price_vnd = 4;
+  // Not in the past, at most 90 days long.
+  google.protobuf.Timestamp starts_at = 5;
+  google.protobuf.Timestamp ends_at = 6;
+}
+
+message CreatePriceScheduleResponse {
+  AdminProduct product = 1;
+}
+
+message EndPriceScheduleRequest {
+  string product_id = 1;
+  string sku_id = 2;
+  string schedule_id = 3;
+  int32 version = 4;
+}
+
+message EndPriceScheduleResponse {
+  AdminProduct product = 1;
+}
+
+message CreateBundleRequest {
+  string product_id = 1;
+  int32 version = 2;
+  string sku_code = 3;
+  int64 price_vnd = 4;
+  // Above price_vnd; 0 for none.
+  int64 compare_at_price_vnd = 5;
+  int32 weight_grams = 6;
+  repeated BundleComponent components = 7;
+}
+
+message CreateBundleResponse {
+  AdminProduct product = 1;
+}
+
+message AdminTranslation {
+  string name = 1;
+  string slug = 2;
+  string description = 3;
+}
+
+message AdminSlug {
+  string locale = 1;
+  string slug = 2;
+}
+
+message AdminOption {
+  string id = 1;
+  int32 position = 2;
+  map<string, string> names = 3;
+  repeated AdminValue values = 4;
+}
+
+message AdminValue {
+  string id = 1;
+  int32 position = 2;
+  map<string, string> labels = 3;
+}
+
+message AdminSku {
+  string id = 1;
+  string sku_code = 2;
+  string barcode = 3;
+  int64 price_vnd = 4;
+  int64 compare_at_price_vnd = 5;
+  int32 weight_grams = 6;
+  bool is_bundle = 7;
+  bool is_active = 8;
+  int32 sort_order = 9;
+  // The value of each axis, in axis order.
+  repeated string value_ids = 10;
+  // Locale to the label shown for the variant.
+  map<string, string> variant_labels = 11;
+  // Of a combo: its component SKUs.
+  repeated BundleComponent components = 12;
+}
+
+message GetProductStockRequest {
+  string product_id = 1;
+}
+
+message ReceiptLine {
+  string sku_id = 1;
+  // The lot number printed on the packaging; a lot already received under it must have the same expiry.
+  string lot_code = 2;
+  // YYYY-MM-DD in Vietnam time, after today; empty for goods that do not expire.
+  string expires_on = 3;
+  // 1 to 100000.
+  int32 qty = 4;
+}
+
+message ReceiveStockRequest {
+  // A UUID the client makes once per receipt.
+  string receipt_id = 1;
+  string note = 2;
+  // 1 to 100 lines, one per (SKU, lot).
+  repeated ReceiptLine lines = 3;
+}
+
+message StockCount {
+  string lot_id = 1;
+  int32 counted_qty = 2;
+  // The lot's on_hand the counter started from; another one is STOCK_CHANGED.
+  int32 expected_on_hand = 3;
+}
+
+message AdjustStockRequest {
+  string adjustment_id = 1;
+  string note = 2;
+  repeated StockCount lines = 3;
+}
+
+message StockLot {
+  string id = 1;
+  string lot_code = 2;
+  string expires_on = 3;
+  int32 on_hand = 4;
+  google.protobuf.Timestamp received_at = 5;
+}
+
+message SkuStock {
+  string sku_id = 1;
+  int32 on_hand = 2;
+  int32 reserved = 3;
+  repeated StockLot lots = 4;
+}
+
+// The three answers carry the stock of the SKUs the call concerns.
+message GetProductStockResponse {
+  repeated SkuStock skus = 1;
+}
+
+message ReceiveStockResponse {
+  repeated SkuStock skus = 1;
+}
+
+message AdjustStockResponse {
+  repeated SkuStock skus = 1;
+}

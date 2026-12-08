@@ -1,0 +1,3 @@
+{{- with secret "database/creds/order-app" -}}
+postgres://{{ .Data.username }}:{{ .Data.password }}@postgres:5432/order?sslmode=disable
+{{- end -}}

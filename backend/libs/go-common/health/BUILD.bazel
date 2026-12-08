@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "health",
+    srcs = ["health.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/health",
+    visibility = ["//visibility:public"],
+    deps = ["//backend/libs/go-common/logging"],
+)
+
+go_test(
+    name = "health_test",
+    srcs = ["health_test.go"],
+    deps = [
+        ":health",
+        "//backend/libs/go-common/logging",
+    ],
+)

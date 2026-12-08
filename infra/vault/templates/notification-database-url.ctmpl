@@ -1,0 +1,3 @@
+{{- with secret "database/creds/notification-app" -}}
+postgres://{{ .Data.username }}:{{ .Data.password }}@postgres:5432/notification?sslmode=disable
+{{- end -}}

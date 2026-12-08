@@ -1,0 +1,3 @@
+{{- with secret "secret/data/gateway" -}}
+{{ .Data.data.cache_url }}
+{{- end -}}

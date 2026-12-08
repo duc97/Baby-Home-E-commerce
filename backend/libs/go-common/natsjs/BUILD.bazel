@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "natsjs",
+    srcs = ["natsjs.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/natsjs",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@com_github_nats_io_nats_go//:nats_go",
+        "@com_github_nats_io_nats_go//jetstream",
+    ],
+)
+
+go_test(
+    name = "natsjs_test",
+    srcs = ["natsjs_test.go"],
+    deps = [
+        ":natsjs",
+        "//backend/libs/go-common/natsjs/natstest",
+        "@com_github_nats_io_nats_go//:nats_go",
+        "@com_github_nats_io_nats_go//jetstream",
+    ],
+)

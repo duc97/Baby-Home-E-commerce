@@ -1,0 +1,52 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "outbox",
+    srcs = [
+        "outbox.go",
+        "relay.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/outbox",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//backend/libs/go-common/logging",
+        "//backend/libs/go-common/natsjs",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_jackc_pgx_v5//pgconn",
+        "@com_github_jackc_pgx_v5//pgxpool",
+        "@com_github_nats_io_nats_go//:nats_go",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@io_opentelemetry_go_otel//:otel",
+        "@io_opentelemetry_go_otel//propagation",
+        "@io_opentelemetry_go_otel_trace//:trace",
+        "@org_golang_google_protobuf//proto",
+    ],
+)
+
+go_test(
+    name = "outbox_test",
+    srcs = [
+        "export_test.go",
+        "outbox_test.go",
+        "relay_test.go",
+    ],
+    embed = [":outbox"],
+    deps = [
+        "//backend/libs/go-common/logging",
+        "//backend/libs/go-common/natsjs",
+        "//backend/libs/go-common/natsjs/natstest",
+        "//backend/libs/proto/gen/go/events/user/v1:user",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_jackc_pgx_v5//pgxpool",
+        "@com_github_nats_io_nats_go//:nats_go",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@com_github_testcontainers_testcontainers_go//:testcontainers-go",
+        "@com_github_testcontainers_testcontainers_go_modules_postgres//:postgres",
+        "@io_opentelemetry_go_otel//:otel",
+        "@io_opentelemetry_go_otel//propagation",
+        "@io_opentelemetry_go_otel_trace//:trace",
+        "@org_golang_google_protobuf//proto",
+    ],
+)

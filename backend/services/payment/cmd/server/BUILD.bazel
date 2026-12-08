@@ -1,0 +1,76 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("@rules_oci//oci:defs.bzl", "oci_image", "oci_load")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+
+go_binary(
+    name = "server",
+    embed = [":server_lib"],
+    # No cgo: distroless static has no libc. Statically linked, runs on any Linux base.
+    pure = "on",
+    visibility = ["//visibility:public"],
+    # Filled in by --config=release (tools/bazel/workspace_status.sh); empty otherwise.
+    x_defs = {"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging.stampedVersion": "{STABLE_GIT_COMMIT}"},
+)
+
+pkg_tar(
+    name = "layer",
+    srcs = [
+        ":server",
+        "//backend/services/payment/cmd/migrate",
+    ],  # migrate: the run-to-completion job, same image
+    package_dir = "/app",
+)
+
+# Hand-written next to Gazelle's rules (Gazelle leaves them alone). Healthcheck is set
+# where the container runs (compose: ["/app/server", "-healthcheck"]).
+oci_image(
+    name = "image",
+    base = "@distroless_static_linux_amd64",
+    entrypoint = ["/app/server"],
+    exposed_ports = [
+        "8080/tcp",
+        "9090/tcp",
+    ],
+    tars = [":layer"],
+    user = "65532:65532",
+)
+
+# bazel run //backend/services/payment/cmd/server:load   → docker image nhabe/payment:dev
+oci_load(
+    name = "load",
+    image = ":image",
+    repo_tags = ["nhabe/payment:dev"],
+)
+
+go_library(
+    name = "server_lib",
+    srcs = [
+        "config.go",
+        "main.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/payment/cmd/server",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//backend/libs/go-common/admin",
+        "//backend/libs/go-common/authn",
+        "//backend/libs/go-common/config",
+        "//backend/libs/go-common/consume",
+        "//backend/libs/go-common/health",
+        "//backend/libs/go-common/logging",
+        "//backend/libs/go-common/natsjs",
+        "//backend/libs/go-common/outbox",
+        "//backend/libs/go-common/postgres",
+        "//backend/libs/go-common/server",
+        "//backend/libs/go-common/telemetry",
+        "//backend/libs/proto/gen/go/events/order/v1:order",
+        "//backend/libs/proto/gen/go/payment/v1/paymentv1connect",
+        "//backend/services/payment/internal/handler",
+        "//backend/services/payment/internal/repository",
+        "//backend/services/payment/internal/service",
+        "//backend/services/payment/internal/vnpay",
+        "@com_connectrpc_connect//:connect",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@org_golang_google_protobuf//proto",
+    ],
+)

@@ -1,0 +1,16 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "testdb",
+    srcs = [
+        "scan.go",
+        "testdb.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/testdb",
+    visibility = ["//backend/services/user:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/config",
+        "//backend/libs/go-common/postgres/pgtest",
+        "//backend/services/user/migrations",
+    ],
+)

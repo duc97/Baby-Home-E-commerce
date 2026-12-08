@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "password",
+    srcs = ["password.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/password",
+    visibility = ["//backend/services/user:__subpackages__"],
+    deps = ["@org_golang_x_crypto//argon2"],
+)
+
+go_test(
+    name = "password_test",
+    srcs = ["password_test.go"],
+    deps = [":password"],
+)

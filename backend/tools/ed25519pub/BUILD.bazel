@@ -1,0 +1,21 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "ed25519pub_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/tools/ed25519pub",
+    visibility = ["//visibility:private"],
+    deps = ["//backend/libs/go-common/authn"],
+)
+
+go_binary(
+    name = "ed25519pub",
+    embed = [":ed25519pub_lib"],
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "ed25519pub_test",
+    srcs = ["main_test.go"],
+    embed = [":ed25519pub_lib"],
+)

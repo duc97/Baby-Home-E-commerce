@@ -1,0 +1,38 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "handler",
+    srcs = [
+        "admin.go",
+        "article.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/content/internal/handler",
+    visibility = ["//backend/services/content:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/authn",
+        "//backend/libs/go-common/postgres",
+        "//backend/libs/proto/gen/go/content/v1:content",
+        "//backend/libs/proto/gen/go/content/v1/contentv1connect",
+        "//backend/services/content/internal/model",
+        "@com_connectrpc_connect//:connect",
+        "@com_github_google_uuid//:uuid",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)
+
+go_test(
+    name = "handler_test",
+    srcs = [
+        "admin_test.go",
+        "article_test.go",
+    ],
+    deps = [
+        ":handler",
+        "//backend/libs/go-common/authn",
+        "//backend/libs/proto/gen/go/content/v1:content",
+        "//backend/libs/proto/gen/go/content/v1/contentv1connect",
+        "//backend/services/content/internal/model",
+        "@com_connectrpc_connect//:connect",
+        "@com_github_google_uuid//:uuid",
+    ],
+)

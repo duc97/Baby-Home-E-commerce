@@ -1,0 +1,4 @@
+{{- /* catalog's own Ed25519 seed (B7.5): signs its service tokens to order. Generated once by vault.sh setup; order gets only the public half. */ -}}
+{{- with secret "secret/data/catalog" -}}
+{{ .Data.data.service_key }}
+{{- end -}}

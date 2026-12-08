@@ -1,0 +1,4 @@
+{{- /* The services that may call cart, as name:hex-public-key (B4.2); the allow-list of who may call what is in code. */ -}}
+{{- with secret "secret/data/cart" -}}
+gateway:{{ .Data.data.gateway_public_key }}
+{{- end -}}

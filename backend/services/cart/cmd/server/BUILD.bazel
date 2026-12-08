@@ -1,0 +1,90 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+load("@rules_oci//oci:defs.bzl", "oci_image", "oci_load")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+
+go_library(
+    name = "server_lib",
+    srcs = [
+        "config.go",
+        "main.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/cart/cmd/server",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//backend/libs/go-common/admin",
+        "//backend/libs/go-common/authn",
+        "//backend/libs/go-common/config",
+        "//backend/libs/go-common/consume",
+        "//backend/libs/go-common/health",
+        "//backend/libs/go-common/logging",
+        "//backend/libs/go-common/natsjs",
+        "//backend/libs/go-common/postgres",
+        "//backend/libs/go-common/server",
+        "//backend/libs/go-common/telemetry",
+        "//backend/libs/proto/gen/go/cart/v1/cartv1connect",
+        "//backend/services/cart/internal/catalog",
+        "//backend/services/cart/internal/handler",
+        "//backend/services/cart/internal/repository",
+        "//backend/services/cart/internal/service",
+        "@com_connectrpc_connect//:connect",
+    ],
+)
+
+go_binary(
+    name = "server",
+    embed = [":server_lib"],
+    # No cgo: distroless static has no libc. Statically linked, runs on any Linux base.
+    pure = "on",
+    visibility = ["//visibility:public"],
+    # Filled in by --config=release (tools/bazel/workspace_status.sh); empty otherwise.
+    x_defs = {"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging.stampedVersion": "{STABLE_GIT_COMMIT}"},
+)
+
+pkg_tar(
+    name = "layer",
+    srcs = [
+        ":server",
+        "//backend/services/cart/cmd/migrate",
+    ],  # migrate: the run-to-completion job, same image
+    package_dir = "/app",
+)
+
+# Hand-written next to Gazelle's rules (Gazelle leaves them alone). Healthcheck is set
+# where the container runs (compose: ["/app/server", "-healthcheck"]).
+oci_image(
+    name = "image",
+    base = "@distroless_static_linux_amd64",
+    entrypoint = ["/app/server"],
+    exposed_ports = [
+        "8080/tcp",
+        "9090/tcp",
+    ],
+    tars = [":layer"],
+    user = "65532:65532",
+)
+
+# bazel run //backend/services/cart/cmd/server:load   → docker image nhabe/cart:dev
+oci_load(
+    name = "load",
+    image = ":image",
+    repo_tags = ["nhabe/cart:dev"],
+)
+
+go_test(
+    name = "server_test",
+    srcs = ["main_test.go"],
+    data = ["//infra/postgres/init:02-service-databases.sh"],
+    embed = [":server_lib"],
+    deps = [
+        "//backend/libs/go-common/authn",
+        "//backend/libs/go-common/config",
+        "//backend/libs/go-common/logging",
+        "//backend/libs/go-common/postgres/pgtest",
+        "//backend/libs/proto/gen/go/cart/v1:cart",
+        "//backend/libs/proto/gen/go/cart/v1/cartv1connect",
+        "//backend/libs/proto/gen/go/catalog/v1:catalog",
+        "//backend/libs/proto/gen/go/catalog/v1/catalogv1connect",
+        "//backend/services/cart/migrations",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

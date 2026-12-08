@@ -1,0 +1,24 @@
+{
+  "name": "@nhabe/api-client",
+  "private": true,
+  "description": "Types generated from the gateway's GraphQL schema. Standalone pnpm package (no workspace); see README.md.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "graphql-codegen --config codegen.ts && cp src/generated/persisted-documents.json ../../backend/services/gateway/cmd/server/documents.json",
+    "check:generated": "pnpm generate && git diff --exit-code -- src/generated ../../backend/services/gateway/cmd/server/documents.json && test -z \"$(git ls-files --others --exclude-standard src/generated)\"",
+    "test": "node --test 'src/*.test.ts'",
+    "check:schema": "node scripts/check-schema.mjs"
+  },
+  "packageManager": "pnpm@9.15.9",
+  "devDependencies": {
+    "@graphql-codegen/cli": "7.4.3",
+    "@graphql-codegen/client-preset": "6.2.3",
+    "@graphql-codegen/typescript": "6.1.0",
+    "@graphql-typed-document-node/core": "3.2.0",
+    "@graphql-inspector/cli": "7.0.0",
+    "graphql": "16.14.2"
+  }
+}

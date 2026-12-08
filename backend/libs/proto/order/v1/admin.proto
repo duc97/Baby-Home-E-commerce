@@ -1,0 +1,482 @@
+syntax = "proto3";
+
+package order.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// PromotionAdminService is the staff API for vouchers and gift rules (B6.6b). Only the gateway calls it, with its
+// service token, for an admin: the gateway has asked user whether the session is live and the role still held, and
+// order checks the X-Staff-Token itself (aud=admin, role ADMIN). Every write is idempotent: a create by its client-made
+// id, an end and a limit by their target state. Terms of a voucher or a rule never change after the create.
+//
+// Errors (connect codes): UNAUTHENTICATED / PERMISSION_DENIED the token; NOT_FOUND no such voucher or rule;
+// INVALID_ARGUMENT a bad value; ALREADY_EXISTS with the Error-Reason header CODE_TAKEN or VOUCHER_ID_REUSED;
+// FAILED_PRECONDITION with the reason USAGE_LIMIT_DECREASE, VOUCHER_PUBLIC, VOUCHER_ENDED, SELF_ASSIGNMENT,
+// KIND_NOT_SUPPORTED, TOO_MANY_GIFT_RULES, PROMOTION_RESTRICTED, SKU_NOT_FOUND or SALE_PRICE_NOT_LOWER; the flash sale
+// calls add the ALREADY_EXISTS reasons FLASH_SALE_ID_REUSED and SCHEDULE_OVERLAP, and UNAVAILABLE when catalog cannot be asked
+// (send the same create again).
+service PromotionAdminService {
+  rpc CreateVoucher(CreateVoucherRequest) returns (CreateVoucherResponse);
+  // ListVoucherApprovals lists the voucher changes that wait for a second ADMIN.
+  rpc ListVoucherApprovals(ListVoucherApprovalsRequest) returns (ListVoucherApprovalsResponse);
+  // ApproveVoucherAction applies a waiting change as an ADMIN other than the requester. OWN_REQUEST: the caller asked for it. NOT_FOUND: decided,
+  // expired or unknown; CODE_TAKEN or NOT_FOUND (the voucher is gone) leave the request open.
+  rpc ApproveVoucherAction(ApproveVoucherActionRequest) returns (ApproveVoucherActionResponse);
+  // RejectVoucherAction closes a waiting change without applying it, for an ADMIN other than the requester.
+  rpc RejectVoucherAction(RejectVoucherActionRequest) returns (RejectVoucherActionResponse);
+  // Ends a voucher now (a voucher that has not started never will). Ending an ended one changes nothing.
+  rpc EndVoucher(EndVoucherRequest) returns (EndVoucherResponse);
+  // Sets the total number of uses to a higher number; the same number again changes nothing. A create or a limit over the approval
+  // thresholds (ORDER_APPROVAL_*) is filed instead: the answer carries only pending_id.
+  rpc SetVoucherUsageLimit(SetVoucherUsageLimitRequest) returns (SetVoucherUsageLimitResponse);
+  // By id, or by code when the id is empty.
+  rpc GetVoucher(GetVoucherRequest) returns (GetVoucherResponse);
+  // Newest first, 50 per page.
+  rpc ListVouchers(ListVouchersRequest) returns (ListVouchersResponse);
+  // Gives a private voucher to accounts. Returns how many were new.
+  rpc AssignVoucher(AssignVoucherRequest) returns (AssignVoucherResponse);
+  rpc UnassignVoucher(UnassignVoucherRequest) returns (UnassignVoucherResponse);
+  rpc CreateGiftRule(CreateGiftRuleRequest) returns (CreateGiftRuleResponse);
+  rpc EndGiftRule(EndGiftRuleRequest) returns (EndGiftRuleResponse);
+  // Creates a flash sale and has catalog show its prices. Sending the same terms again (name and items) finishes
+  // what an earlier try left undone; the period may differ (an end moves it).
+  rpc CreateFlashSale(CreateFlashSaleRequest) returns (CreateFlashSaleResponse);
+  // Ends a flash sale now (one that has not started never will); catalog follows within seconds. Again changes nothing.
+  rpc EndFlashSale(EndFlashSaleRequest) returns (EndFlashSaleResponse);
+  rpc GetFlashSale(GetFlashSaleRequest) returns (GetFlashSaleResponse);
+  // Newest start first, at most 100.
+  rpc ListFlashSales(ListFlashSalesRequest) returns (ListFlashSalesResponse);
+  // Newest first, at most 100.
+  rpc ListGiftRules(ListGiftRulesRequest) returns (ListGiftRulesResponse);
+}
+
+message Voucher {
+  string id = 1;
+  string code = 2;
+  // FIXED, PERCENT or FREE_SHIPPING.
+  string kind = 3;
+  // VND; for PERCENT the percent times 100.
+  int64 value = 4;
+  int64 max_discount_vnd = 5;
+  int64 min_order_total_vnd = 6;
+  google.protobuf.Timestamp starts_at = 7;
+  google.protobuf.Timestamp ends_at = 8;
+  // 0: no limit.
+  int32 usage_limit = 9;
+  int32 per_user_limit = 10;
+  int32 used_count = 11;
+  bool is_public = 12;
+  int32 assigned_count = 13;
+  // Only in the answer to CreateVoucher and SetVoucherUsageLimit, when the change is over the approval thresholds: nothing changed, the
+  // request waits for another ADMIN (docs/admin-security-plan.md P3b). Only this field is set then.
+  string pending_id = 14;
+}
+
+message ListVoucherApprovalsRequest {}
+
+message ListVoucherApprovalsResponse {
+  repeated VoucherApproval approvals = 1;
+}
+
+message VoucherApproval {
+  string id = 1;
+  // voucher.create or voucher.usage_limit.
+  string action = 2;
+  string voucher_id = 3;
+  // The voucher to create, or only id and usage_limit for voucher.usage_limit.
+  Voucher voucher = 4;
+  string requested_by = 5;
+  google.protobuf.Timestamp requested_at = 6;
+  google.protobuf.Timestamp expires_at = 7;
+}
+
+message ApproveVoucherActionRequest {
+  string id = 1;
+}
+
+message ApproveVoucherActionResponse {
+  Voucher voucher = 1;
+}
+
+message RejectVoucherActionRequest {
+  string id = 1;
+}
+
+message RejectVoucherActionResponse {}
+
+message CreateVoucherRequest {
+  // Made by the client; sending the same voucher again with it changes nothing.
+  string id = 1;
+  // Any case; kept upper case, 4-32 of A-Z, 0-9 and "-". Never reused, not even after the voucher ended.
+  string code = 2;
+  // FIXED (1,000-10,000,000) or PERCENT (100-5,000, with max_discount_vnd).
+  string kind = 3;
+  int64 value = 4;
+  int64 max_discount_vnd = 5;
+  int64 min_order_total_vnd = 6;
+  // Not more than 5 minutes ago; at most 365 days long.
+  google.protobuf.Timestamp starts_at = 7;
+  google.protobuf.Timestamp ends_at = 8;
+  // 0: no limit; else up to 1,000,000.
+  int32 usage_limit = 9;
+  // 1-100.
+  int32 per_user_limit = 10;
+  bool is_public = 11;
+}
+
+message CreateVoucherResponse {
+  Voucher voucher = 1;
+}
+
+message EndVoucherRequest {
+  string id = 1;
+}
+
+message EndVoucherResponse {
+  Voucher voucher = 1;
+}
+
+message SetVoucherUsageLimitRequest {
+  string id = 1;
+  // At least the current limit, which must not be "no limit".
+  int32 usage_limit = 2;
+}
+
+message SetVoucherUsageLimitResponse {
+  Voucher voucher = 1;
+}
+
+message GetVoucherRequest {
+  string id = 1;
+  string code = 2;
+}
+
+message GetVoucherResponse {
+  Voucher voucher = 1;
+}
+
+message ListVouchersRequest {
+  // "scheduled", "active", "ended" or empty for all.
+  string status = 1;
+  string page_token = 2;
+}
+
+message ListVouchersResponse {
+  repeated Voucher vouchers = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message AssignVoucherRequest {
+  string voucher_id = 1;
+  // 1-500 accounts, none the caller's own.
+  repeated string user_ids = 2;
+}
+
+message AssignVoucherResponse {
+  int32 changed = 1;
+}
+
+message UnassignVoucherRequest {
+  string voucher_id = 1;
+  repeated string user_ids = 2;
+}
+
+message UnassignVoucherResponse {
+  int32 changed = 1;
+}
+
+message GiftRule {
+  string id = 1;
+  string name = 2;
+  string trigger_sku_id = 3;
+  int64 min_order_total_vnd = 4;
+  string gift_sku_id = 5;
+  int32 gift_qty = 6;
+  google.protobuf.Timestamp starts_at = 7;
+  google.protobuf.Timestamp ends_at = 8;
+}
+
+message CreateGiftRuleRequest {
+  string id = 1;
+  // At most 100 characters.
+  string name = 2;
+  // Exactly one of the two.
+  string trigger_sku_id = 3;
+  int64 min_order_total_vnd = 4;
+  string gift_sku_id = 5;
+  // 1-10.
+  int32 gift_qty = 6;
+  google.protobuf.Timestamp starts_at = 7;
+  google.protobuf.Timestamp ends_at = 8;
+}
+
+message CreateGiftRuleResponse {
+  GiftRule rule = 1;
+}
+
+message EndGiftRuleRequest {
+  string id = 1;
+}
+
+message EndGiftRuleResponse {
+  GiftRule rule = 1;
+}
+
+message ListGiftRulesRequest {
+  // "scheduled", "active", "ended" or empty for all.
+  string status = 1;
+}
+
+message ListGiftRulesResponse {
+  repeated GiftRule rules = 1;
+}
+
+message FlashSaleItem {
+  string sku_id = 1;
+  // Below the SKU's regular price (catalog checks), at least 1,000.
+  int64 sale_price_vnd = 2;
+  // 1-100,000 units at the sale price.
+  int32 quota = 3;
+  // Read-only: units sold so far.
+  int32 sold = 4;
+  // 1-10 units per shopper.
+  int32 per_user_limit = 5;
+}
+
+message FlashSale {
+  string id = 1;
+  string name = 2;
+  google.protobuf.Timestamp starts_at = 3;
+  google.protobuf.Timestamp ends_at = 4;
+  bool ended = 5;
+  repeated FlashSaleItem items = 6;
+}
+
+message CreateFlashSaleRequest {
+  string id = 1;
+  // 1-200 characters.
+  string name = 2;
+  // 1-50 items, one per SKU. Up to 7 days, starting at most 5 minutes in the past.
+  repeated FlashSaleItem items = 3;
+  google.protobuf.Timestamp starts_at = 4;
+  google.protobuf.Timestamp ends_at = 5;
+}
+
+message CreateFlashSaleResponse {
+  FlashSale sale = 1;
+}
+
+message EndFlashSaleRequest {
+  string id = 1;
+}
+
+message EndFlashSaleResponse {
+  FlashSale sale = 1;
+}
+
+message GetFlashSaleRequest {
+  string id = 1;
+}
+
+message GetFlashSaleResponse {
+  FlashSale sale = 1;
+}
+
+message ListFlashSalesRequest {}
+
+message ListFlashSalesResponse {
+  repeated FlashSale sales = 1;
+}
+
+// OrderAdminService is the staff API of one order (B7.4), guarded like PromotionAdminService (the gateway's service
+// token, then the admin's token with the ADMIN role).
+//
+// Errors (connect codes): UNAUTHENTICATED / PERMISSION_DENIED the token; INVALID_ARGUMENT a bad id; NOT_FOUND no such
+// order; FAILED_PRECONDITION / ALREADY_EXISTS with the Error-Reason header ORDER_NOT_CANCELLABLE, ORDER_HAS_SHIPMENT,
+// ORDER_NOT_SHIPPABLE, SHIPMENT_EXISTS, TRACKING_TAKEN, NO_LIVE_SHIPMENT or SHIPMENT_IN_PROGRESS.
+service OrderAdminService {
+  // Cancels a CONFIRMED order: its stock goes back and a paid online payment is refunded (both follow the order.cancelled
+  // event, so they may take a few seconds). Cancelling a cancelled order changes nothing.
+  rpc CancelOrder(CancelOrderRequest) returns (CancelOrderResponse);
+  // Records a waybill the staff booked on the carrier's own portal, for a CONFIRMED order; asked again with the same
+  // carrier and tracking code it returns the same shipment.
+  rpc CreateShipment(CreateShipmentRequest) returns (CreateShipmentResponse);
+  // Applies a carrier's status to the live shipment with that tracking code, and the order follows when it may. Statuses:
+  // PICKED_UP, IN_TRANSIT, DELIVERED, DELIVERY_FAILED, RETURNING_TO_SENDER, RETURNED, CANCELLED (only while CREATED).
+  rpc RecordShipmentEvent(RecordShipmentEventRequest) returns (RecordShipmentEventResponse);
+  // One page of the orders in a status, newest first. No phone or address: GetOrder has them.
+  rpc ListOrders(ListOrdersRequest) returns (ListOrdersResponse);
+  // One order with what packing and support need: lines, recipient name, status history, the live shipment. The phone
+  // and the address come masked (phone: first 4 and last 3 characters; address: the last part only).
+  rpc GetOrder(GetOrderRequest) returns (GetOrderResponse);
+  // The recipient's name, phone and address in full, as a pii.reveal audit row (docs/admin-security-plan.md P2b).
+  rpc GetOrderContact(GetOrderContactRequest) returns (GetOrderContactResponse);
+  // Records a carrier's statement of the COD cash it collected (the staff typed it in from the carrier's file): each
+  // line is a waybill and the cash collected for it. A line that is not a delivered COD order's live waybill rejects the
+  // whole statement, as data in rejected_lines, and nothing is recorded. Otherwise payment adds the lines up per order
+  // (see PaymentService.RecordCODStatement). The same carrier and statement_ref again with the same content returns the
+  // stored statement with already_imported and no outcomes; with other content FAILED_PRECONDITION with the
+  // Error-Reason STATEMENT_CONFLICT. INVALID_ARGUMENT a malformed field; UNAVAILABLE payment did not answer (send it
+  // again: it records once).
+  rpc ImportCODStatement(ImportCODStatementRequest) returns (ImportCODStatementResponse);
+}
+
+message CancelOrderRequest {
+  string id = 1;
+}
+
+message CancelOrderResponse {
+  // CANCELLED.
+  string status = 1;
+}
+
+message CreateShipmentRequest {
+  string order_id = 1;
+  // GHN, GHTK or VIETTEL_POST.
+  string carrier = 2;
+  // 1-40 of A-Z, 0-9, '.' and '-'; lower case is accepted and upper-cased.
+  string tracking_code = 3;
+  // 1-50000.
+  int32 weight_grams = 4;
+  // What the carrier charges, VND, 0-10,000,000.
+  int64 fee = 5;
+}
+
+message CreateShipmentResponse {
+  string shipment_id = 1;
+  // What the carrier collects from the receiver: the order total for COD, else 0.
+  int64 cod_amount = 2;
+}
+
+message RecordShipmentEventRequest {
+  string carrier = 1;
+  string tracking_code = 2;
+  string status = 3;
+  // Not before the order was confirmed, not more than 5 minutes ahead.
+  google.protobuf.Timestamp occurred_at = 4;
+}
+
+message RecordShipmentEventResponse {
+  string order_status = 1;
+  string shipment_status = 2;
+  // false when the event was already recorded or the shipment is closed: nothing changed.
+  bool applied = 3;
+}
+
+message ListOrdersRequest {
+  // Required: any order status.
+  string status = 1;
+  string page_token = 2;
+}
+
+message ListOrdersResponse {
+  repeated OrderSummary orders = 1;
+  // Empty at the last page.
+  string next_page_token = 2;
+}
+
+message OrderSummary {
+  string id = 1;
+  string order_number = 2;
+  string status = 3;
+  string payment_method = 4;
+  int64 total = 5;
+  google.protobuf.Timestamp placed_at = 6;
+  // Unset until DELIVERED.
+  google.protobuf.Timestamp delivered_at = 7;
+  // The live shipment, if any.
+  string carrier = 8;
+  string shipment_status = 9;
+}
+
+message GetOrderRequest {
+  string id = 1;
+}
+
+message GetOrderContactRequest {
+  string id = 1;
+}
+
+message GetOrderContactResponse {
+  string recipient_name = 1;
+  string phone = 2;
+  string address = 3;
+}
+
+message GetOrderResponse {
+  OrderSummary order = 1;
+  // Empty once the order is anonymized.
+  string recipient_name = 2;
+  string phone = 3;
+  string address = 4;
+  repeated StaffOrderLine lines = 5;
+  repeated OrderTransition history = 6;
+  string tracking_code = 7;
+  // What the carrier collects: the order total for COD, else 0; 0 without a shipment.
+  int64 cod_amount = 8;
+}
+
+message StaffOrderLine {
+  string sku_code = 1;
+  string product_name = 2;
+  string variant_label = 3;
+  int64 unit_price = 4;
+  int32 qty = 5;
+  bool is_gift = 6;
+}
+
+message OrderTransition {
+  // Empty for the first status.
+  string from_status = 1;
+  string to_status = 2;
+  // system:saga, admin:<id> ...
+  string actor = 3;
+  string reason = 4;
+  google.protobuf.Timestamp at = 5;
+}
+
+message ImportCODStatementRequest {
+  // GHN, GHTK or VIETTEL_POST.
+  string carrier = 1;
+  // The carrier's own reference of the statement: 1-64 of A-Z, a-z, 0-9, '.', '_', '/' and '-'.
+  string statement_ref = 2;
+  // YYYY-MM-DD, at most 92 days apart, the end not later than today in Vietnam.
+  string period_start = 3;
+  string period_end = 4;
+  // What the lines add up to, VND.
+  int64 total_amount = 5;
+  // 1-1000.
+  repeated CODStatementLine lines = 6;
+}
+
+message CODStatementLine {
+  // As on the waybill; lower case is accepted and upper-cased.
+  string tracking_code = 1;
+  // The cash collected for it, VND, 1-100,000,000: the order's amount, not what the carrier paid out after its fees.
+  int64 amount = 2;
+}
+
+message ImportCODStatementResponse {
+  string statement_id = 1;
+  bool already_imported = 2;
+  // Orders whose statements add up to their amount: now COD_COLLECTED.
+  repeated string collected = 3;
+  // Orders with less so far; a later statement can make them up.
+  repeated CODShortfall short = 4;
+  // Orders with more, or whose payment was not waiting for cash: kept as evidence, to refund by hand.
+  repeated CODShortfall overpaid = 5;
+  repeated RejectedCODLine rejected_lines = 6;
+}
+
+message CODShortfall {
+  string order_number = 1;
+  int64 expected = 2;
+  int64 settled = 3;
+}
+
+message RejectedCODLine {
+  string tracking_code = 1;
+  // UNKNOWN_TRACKING, NOT_COD, NOT_DELIVERED or DUPLICATE_LINE.
+  string problem = 2;
+}

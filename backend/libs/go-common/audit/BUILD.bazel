@@ -1,0 +1,26 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "audit",
+    srcs = ["audit.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/audit",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//backend/libs/go-common/logging",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//pgconn",
+    ],
+)
+
+go_test(
+    name = "audit_test",
+    srcs = ["audit_test.go"],
+    deps = [
+        ":audit",
+        "//backend/libs/go-common/logging",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_testcontainers_testcontainers_go//:testcontainers-go",
+        "@com_github_testcontainers_testcontainers_go_modules_postgres//:postgres",
+    ],
+)

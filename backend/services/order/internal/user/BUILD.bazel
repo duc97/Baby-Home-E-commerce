@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "user",
+    srcs = ["client.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/user",
+    visibility = ["//backend/services/order:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/authn",
+        "//backend/libs/proto/gen/go/user/v1:user",
+        "//backend/libs/proto/gen/go/user/v1/userv1connect",
+        "//backend/services/order/internal/model",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

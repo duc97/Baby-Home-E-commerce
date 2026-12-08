@@ -1,0 +1,129 @@
+@import "tailwindcss";
+/* Tailwind v4's scanner misreads the literal brackets of app/[locale] as a glob class (see the root CLAUDE.md). */
+@source "../app/\[locale\]";
+
+/* Design tokens copied from apps/storefront/app/globals.css (keep in step by hand). */
+@theme {
+  --color-bg: #fffbf6;
+  /* Sticky header surface — deliberately kept darker than --color-bg (page
+     background got lighter, header stays warmer). Bumped one step further
+     per user request, now matching --color-cream's shade exactly rather
+     than inventing a new one-off value. */
+  --color-header-bg: #fdf3e7;
+  --color-ink: #4a3b36;
+  --color-ink-soft: #5c4b42;
+  --color-muted: #7a675c;
+  --color-muted-2: #8c7a70;
+  --color-muted-3: #a89086;
+  --color-muted-4: #b4a196;
+  /* Nav links, form labels, breadcrumb "current" — used 17x in _prototype
+     but never promoted to a token there (hardcoded #6B5548 inline every
+     time). Fixing it here instead of repeating the same gap in real
+     components. */
+  --color-label: #6b5548;
+
+  --color-coral: #e8836f;
+  --color-coral-dark: #d96c57;
+  --color-coral-text: #b0604f;
+  --color-coral-text-2: #d97b6c;
+
+  --color-cream: #fdf3e7;
+  --color-cream-2: #fdebc8;
+  --color-pink: #fadcd9;
+
+  --color-border: #f2decb;
+  --color-border-2: #f4e3d3;
+  --color-border-3: #f0ddcb;
+  --color-border-4: #f4e7d9;
+  /* Same gap as --color-label: unchecked toggle/checkbox track, search icon
+     stroke, and input background were all hardcoded inline in _prototype. */
+  --color-track: #e7d5c3;
+  --color-icon: #c0a79a;
+  --color-input-bg: #fffdfa;
+
+  --color-green-bg: #ddefe8;
+  --color-green: #5c9e86;
+  --color-green-text: #3f7a63;
+  --color-green-dark: #31614f;
+
+  --color-gold-bg: #fdebc8;
+  --color-gold: #c89a4b;
+  --color-gold-text: #8a6a32;
+  --color-gold-star: #f5b547;
+
+  --color-purple-bg: #ede4f5;
+  --color-purple: #8b72ae;
+
+  /* Same gap again: placeholder-image stripe (2nd color) and the "add new
+     item" dashed-outline button border, both hardcoded inline in
+     _prototype. Named "add-accent", not "dashed" — a --color-dashed token
+     would generate a `border-dashed` utility that collides with Tailwind's
+     own built-in border-style utility of the same name. */
+  --color-ph-stripe: #f5e4d2;
+  --color-add-accent: #e8a392;
+
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 24px;
+  --radius-xl: 28px;
+  --radius-2xl: 32px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 6px 16px rgba(196, 150, 120, 0.1);
+  --shadow-md: 0 8px 22px rgba(196, 150, 120, 0.1);
+  --shadow-lg: 0 16px 38px rgba(196, 150, 120, 0.14);
+  --shadow-hover: 0 18px 36px rgba(196, 150, 120, 0.2);
+  /* Coral-tinted, for primary CTA buttons specifically — the warm-brown
+     shadows above are for cards/panels. */
+  --shadow-coral: 0 10px 24px rgba(232, 131, 111, 0.34);
+}
+
+/* System fonts: an internal tool needs no web-font download at build time. */
+@theme {
+  --font-body: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-heading: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  a {
+    color: var(--color-coral-text);
+  }
+  a:hover {
+    color: var(--color-coral-dark);
+  }
+  input,
+  select,
+  textarea {
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-input-bg);
+    padding: 0.3rem 0.5rem;
+  }
+  input[type="checkbox"] {
+    padding: 0;
+  }
+  button:disabled {
+    opacity: 0.5;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+  th,
+  td {
+    border-bottom: 1px solid var(--color-border-2);
+    padding: 0.35rem 0.5rem;
+    text-align: left;
+    vertical-align: top;
+  }
+  h1 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-bottom: 1rem;
+  }
+  h2 {
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin: 1.25rem 0 0.5rem;
+  }
+}

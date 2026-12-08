@@ -1,0 +1,21 @@
+# Runs Dragonfly instead of Redis as the cache (docs/backend-plan.md §4.4). Enabled via
+# COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml:docker-compose.dragonfly.yml (last: its `ports: !reset []` must win) (see infra/README.md).
+services:
+  cache:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly:v1.40.0 # keep in step with backend/libs/go-common/cache/cachetest/cachetest.go
+    # --proactor_threads: Dragonfly needs 256 MiB of --maxmemory per thread.
+    # --cache_mode: evict when full (default is to refuse writes). Not LRU, and eviction can lag a write burst.
+    # --dbfilename= : empty means no snapshot on shutdown or reload on start (database-design.md §7.1).
+    # --version_check=false: no daily phone-home.
+    # --primary_port_http_enabled=false: no HTTP console on 6379.
+    # The password is the one in redis.conf (see the cache in docker-compose.yml): Dragonfly takes it as a flag, so the entrypoint reads it.
+    init: true # the image's own entrypoint (tini) is replaced below
+    entrypoint: ["sh", "-c", "exec dragonfly --requirepass \"$$(sed -n 's/^requirepass //p' /run/secrets/cache/redis.conf)\" \"$$@\"", "dragonfly"]
+    command: ["--proactor_threads=2", "--maxmemory=512mb", "--cache_mode=true", "--dbfilename=", "--version_check=false",
+              "--primary_port_http_enabled=false"]
+    # Not published on the host: Dragonfly runs RESP commands found in an HTTP request's body (checked:
+    # a POST with body FLUSHALL emptied it; Redis drops such input), so with no password any web page
+    # could reach it through the developer's browser. Services use the compose network; for redis-cli
+    # use `docker compose exec cache redis-cli` with the password (README, "The cache has a password").
+    ports: !reset []
+    mem_limit: 640m # --maxmemory above 384m (the base limit) would be OOM-killed first

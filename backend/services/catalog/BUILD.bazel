@@ -1,0 +1,11 @@
+# catalog's desired schema, for tests that start a real Postgres from it. Declared as data
+# so Bazel re-runs those tests when the schema changes (an undeclared file would be invisible
+# in the sandbox and would not invalidate cached results).
+filegroup(
+    name = "schema",
+    srcs = glob(["schema/*.sql"]),
+    visibility = [
+        "//backend/services/catalog:__subpackages__",
+        "//backend/tools/catalogseed:__pkg__",
+    ],
+)

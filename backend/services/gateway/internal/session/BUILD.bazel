@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "session",
+    srcs = ["session.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/session",
+    visibility = ["//backend/services/gateway:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/authn",
+        "//backend/services/gateway/internal/csrf",
+    ],
+)

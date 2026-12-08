@@ -1,0 +1,155 @@
+syntax = "proto3";
+
+package content.v1;
+
+import "content/v1/content.proto";
+import "google/protobuf/timestamp.proto";
+
+// ContentAdminService is the staff side of content (B8.1 PR2): authors, tags and articles. Only the gateway calls it,
+// with its service token (X-Service-Token) and the editor's access token in X-Staff-Token. Content verifies that token
+// itself (admin audience) and requires the CONTENT_EDITOR role in its roles claim; the gateway has already asked user
+// whether the session is live and the role still held. The actor in the audit log is that token's account: no message
+// carries a user id.
+//
+// Every article write names the `version` it read: a different one is FAILED_PRECONDITION with the error-reason header
+// VERSION_CONFLICT. Errors (connect codes): UNAUTHENTICATED no valid staff token; PERMISSION_DENIED not a CONTENT_EDITOR;
+// UNAVAILABLE the admin keys are not loaded yet; INVALID_ARGUMENT bad input, an unknown author or tag, reason
+// INVALID_TRANSITION; NOT_FOUND no such article; ALREADY_EXISTS reason SLUG_TAKEN (an article slug, in any locale or
+// history, or a tag slug); FAILED_PRECONDITION reason VERSION_CONFLICT.
+//
+// Every article has a VI translation: CreateArticle requires it and a translation is never deleted.
+service ContentAdminService {
+  rpc CreateAuthor(CreateAuthorRequest) returns (CreateAuthorResponse);
+  rpc ListAuthors(ListAuthorsRequest) returns (ListAuthorsResponse);
+  rpc CreateTag(CreateTagRequest) returns (CreateTagResponse);
+  rpc ListTags(ListTagsRequest) returns (ListTagsResponse);
+  // CreateArticle creates a DRAFT (version 0).
+  rpc CreateArticle(CreateArticleRequest) returns (CreateArticleResponse);
+  // UpdateArticle changes what is given: a translation is replaced whole (its slug, if changed, goes to the history, so
+  // the old link still finds the article); tag_ids, when set, replaces the tags. A published article changes at once.
+  rpc UpdateArticle(UpdateArticleRequest) returns (UpdateArticleResponse);
+  // SetArticleStatus: DRAFT to PUBLISHED, PUBLISHED to DRAFT or ARCHIVED, ARCHIVED to DRAFT; any other move is
+  // INVALID_ARGUMENT INVALID_TRANSITION. published_at is set by the first publication and kept.
+  rpc SetArticleStatus(SetArticleStatusRequest) returns (SetArticleStatusResponse);
+  rpc GetAdminArticle(GetAdminArticleRequest) returns (GetAdminArticleResponse);
+  // ListAdminArticles returns the most recently changed first, in any status; each has only the VI title and slug.
+  rpc ListAdminArticles(ListAdminArticlesRequest) returns (ListAdminArticlesResponse);
+}
+
+// Translation is one language of an article; the key of the map it travels in is "vi" or "en".
+message Translation {
+  string title = 1;
+  string slug = 2;
+  string excerpt = 3;
+  repeated Block blocks = 4;
+}
+
+message AdminAuthor {
+  string id = 1;
+  string name = 2;
+  // Job title by locale ("vi", "en").
+  map<string, string> role = 3;
+}
+
+message AdminTag {
+  string id = 1;
+  string slug = 2;
+  // Name by locale; "vi" is required.
+  map<string, string> names = 3;
+}
+
+message AdminArticle {
+  string id = 1;
+  // DRAFT, PUBLISHED or ARCHIVED.
+  string status = 2;
+  int32 version = 3;
+  string author_id = 4;
+  int32 read_minutes = 5;
+  repeated string tag_ids = 6;
+  map<string, Translation> translations = 7;
+  // Slugs the article had before a rename, for the locale they were in.
+  repeated LocalizedSlug old_slugs = 8;
+  google.protobuf.Timestamp published_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+}
+
+message CreateAuthorRequest {
+  string name = 1;
+  map<string, string> role = 2;
+}
+message CreateAuthorResponse {
+  AdminAuthor author = 1;
+}
+
+message ListAuthorsRequest {}
+message ListAuthorsResponse {
+  repeated AdminAuthor authors = 1;
+}
+
+message CreateTagRequest {
+  string slug = 1;
+  map<string, string> names = 2;
+}
+message CreateTagResponse {
+  AdminTag tag = 1;
+}
+
+message ListTagsRequest {}
+message ListTagsResponse {
+  repeated AdminTag tags = 1;
+}
+
+message CreateArticleRequest {
+  string author_id = 1;
+  int32 read_minutes = 2;
+  repeated string tag_ids = 3;
+  // Must have "vi".
+  map<string, Translation> translations = 4;
+}
+message CreateArticleResponse {
+  AdminArticle article = 1;
+}
+
+message TagIds {
+  repeated string ids = 1;
+}
+
+message UpdateArticleRequest {
+  string id = 1;
+  int32 version = 2;
+  optional string author_id = 3;
+  optional int32 read_minutes = 4;
+  // Unset leaves the tags as they are; set with no ids removes them all.
+  TagIds tag_ids = 5;
+  map<string, Translation> translations = 6;
+}
+message UpdateArticleResponse {
+  AdminArticle article = 1;
+}
+
+message SetArticleStatusRequest {
+  string id = 1;
+  int32 version = 2;
+  string status = 3;
+}
+message SetArticleStatusResponse {
+  AdminArticle article = 1;
+}
+
+message GetAdminArticleRequest {
+  string id = 1;
+}
+message GetAdminArticleResponse {
+  AdminArticle article = 1;
+}
+
+message ListAdminArticlesRequest {
+  // Empty for every status.
+  string status = 1;
+  string page_token = 2;
+}
+message ListAdminArticlesResponse {
+  repeated AdminArticle articles = 1;
+  // Empty at the end.
+  string next_page_token = 2;
+}

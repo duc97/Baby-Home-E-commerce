@@ -1,0 +1,8 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "sender",
+    srcs = ["sender.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/notification/internal/sender",
+    visibility = ["//backend/services/notification:__subpackages__"],
+)

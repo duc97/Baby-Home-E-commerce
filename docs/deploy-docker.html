@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nhà Bé: deploy bằng Docker</title>
+<style>
+  :root {
+    --bg: #fbf8f4; --panel: #ffffff; --ink: #2b2622; --muted: #6f665e; --line: #e6ddd3;
+    --accent: #b3452f; --accent-soft: #fbe9e4; --code-bg: #f3ede6; --ok: #2f7d4f; --warn: #a8620b; --warn-bg: #fdf3e0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1b1917; --panel: #24211e; --ink: #ece6df; --muted: #a59c93; --line: #3a3530;
+      --accent: #ef8d76; --accent-soft: #3a2621; --code-bg: #2d2925; --ok: #7fcf9c; --warn: #f0b458; --warn-bg: #3a2e19;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 8px; text-wrap: balance; }
+  .lede { color: var(--muted); margin: 0 0 24px; }
+  h2 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin: 48px 0 12px; }
+  nav { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; }
+  nav ol { margin: 0; padding-left: 20px; columns: 2; column-gap: 32px; }
+  nav a { color: var(--ink); text-decoration: none; }
+  nav a:hover { color: var(--accent); text-decoration: underline; }
+  .step { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 16px 0; }
+  .step h3 { margin: 0 0 8px; font-size: 1.15rem; display: flex; gap: 12px; align-items: baseline; }
+  .num { flex: none; background: var(--accent); color: var(--panel); border-radius: 999px; min-width: 28px; height: 28px; display: inline-grid; place-items: center; font-size: .9rem; font-weight: 700; }
+  p { margin: 8px 0; }
+  ul { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { background: var(--code-bg); border-radius: 4px; padding: 1px 5px; font: .9em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .cmd { position: relative; margin: 10px 0; }
+  pre { margin: 0; background: var(--code-bg); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font: .88rem/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  pre code { background: none; padding: 0; font: inherit; }
+  .copy { position: absolute; top: 6px; right: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); border-radius: 6px; font: .75rem system-ui, sans-serif; padding: 2px 8px; cursor: pointer; }
+  .copy:hover { color: var(--accent); border-color: var(--accent); }
+  .check { border-left: 3px solid var(--ok); padding: 2px 0 2px 12px; margin: 12px 0 0; }
+  .check b { color: var(--ok); }
+  .warn { background: var(--warn-bg); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+  .warn b { color: var(--warn); }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .93rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  @media (max-width: 600px) { nav ol { columns: 1; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Deploy Nhà Bé bằng Docker trên một máy</h1>
+  <p class="lede">Từ máy trống đến lúc mở được storefront trên trình duyệt và thử từng chức năng. Mọi lệnh chạy trên máy dev, mọi cổng chỉ mở ở <code>127.0.0.1</code>.</p>
+
+  <div class="warn"><b>Phạm vi:</b> đây là stack dev (hai file compose gộp lại, <code>ENV=dev</code>). Bản kiểu production (chỉ <code>docker-compose.yml</code>) chưa chạy được trọn vẹn: <code>user</code>, <code>payment</code> và <code>notification</code> từ chối khởi động khi chưa có nhà cung cấp thật (SMS, VNPay, Zalo), và nó không mở cổng nào ra máy.</div>
+
+  <nav aria-label="Mục lục">
+    <ol>
+      <li><a href="#s1">Chuẩn bị máy</a></li>
+      <li><a href="#s2">Tạo file cấu hình Compose</a></li>
+      <li><a href="#s3">Khởi động Postgres và Vault</a></li>
+      <li><a href="#s4">Khởi tạo và mở khóa Vault</a></li>
+      <li><a href="#s5">Nạp secret vào Vault</a></li>
+      <li><a href="#s6">Build image các service</a></li>
+      <li><a href="#s7">Khởi động toàn bộ stack</a></li>
+      <li><a href="#s8">Nạp dữ liệu mẫu</a></li>
+      <li><a href="#s9">Chạy storefront</a></li>
+      <li><a href="#s10">Test trên giao diện</a></li>
+      <li><a href="#s11">Test phần chưa có giao diện</a></li>
+      <li><a href="#s12">Vận hành hằng ngày và xử lý lỗi</a></li>
+    </ol>
+  </nav>
+
+  <h2>Phần A: dựng hệ thống</h2>
+
+  <section class="step" id="s1">
+    <h3><span class="num">1</span>Chuẩn bị máy</h3>
+    <div class="tablewrap"><table>
+      <tr><th>Cần có</th><th>Phiên bản</th><th>Dùng để</th></tr>
+      <tr><td>Docker và Docker Compose v2</td><td>bản mới</td><td>chạy mọi container</td></tr>
+      <tr><td>Go</td><td>1.26.8 (theo <code>backend/go.mod</code>)</td><td><code>vault.sh setup</code> và các tool seed</td></tr>
+      <tr><td>Bazelisk (gọi bằng lệnh <code>bazel</code>)</td><td>tự tải Bazel 9.2.0</td><td>build image các service</td></tr>
+      <tr><td>Node.js và pnpm</td><td>pnpm 9.15.9 qua corepack</td><td>chạy storefront</td></tr>
+      <tr><td>RAM trống</td><td>khoảng 4 GB cho stack; 16 GB nếu vừa build vừa chạy</td><td></td></tr>
+    </table></div>
+    <div class="cmd"><pre><code>docker compose version
+go version
+bazel --version
+corepack enable && pnpm --version</code></pre></div>
+    <p class="check"><b>Đạt khi:</b> cả bốn lệnh in ra phiên bản, không báo lỗi.</p>
+  </section>
+
+  <section class="step" id="s2">
+    <h3><span class="num">2</span>Tạo file cấu hình Compose</h3>
+    <p>Tạo file <code>infra/.env</code> (file này không nằm trong git) với đúng một dòng:</p>
+    <div class="cmd"><pre><code>COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml</code></pre></div>
+    <p>Thiếu file dev thì Compose chạy bản kiểu production, không mở cổng nào, và mọi địa chỉ <code>127.0.0.1</code> bên dưới sẽ không trả lời.</p>
+    <p>Từ đây, mọi lệnh <code>docker compose</code> đều chạy trong thư mục <code>infra/</code>.</p>
+    <div class="cmd"><pre><code>cd infra
+docker compose config --services | sort</code></pre></div>
+    <p class="check"><b>Đạt khi:</b> danh sách có <code>postgres</code>, <code>vault</code>, <code>cache</code>, <code>nats</code>, <code>unleash</code>. Các service Go (<code>gateway</code>, <code>catalog</code>...) chỉ hiện khi thêm <code>--profile apps</code>.</p>
+  </section>
+
+  <section class="step" id="s3">
+    <h3><span class="num">3</span>Khởi động Postgres và Vault</h3>
+    <p>Chỉ bật hai container này trước. Các container còn lại chờ secret từ Vault, bật sớm thì chúng treo ở trạng thái chờ.</p>
+    <div class="cmd"><pre><code>docker compose build postgres
+docker compose up -d postgres vault
+docker compose ps</code></pre></div>
+    <p>Lần đầu, Postgres tự tạo 7 database (mỗi service một cái) cùng các role. Bước này chỉ chạy khi thư mục dữ liệu còn trống.</p>
+    <p class="check"><b>Đạt khi:</b> <code>postgres</code> ở trạng thái <code>healthy</code>, <code>vault</code> đang chạy (nó còn khóa, đó là bình thường).</p>
+  </section>
+
+  <section class="step" id="s4">
+    <h3><span class="num">4</span>Khởi tạo và mở khóa Vault</h3>
+    <p>Chạy trong terminal của riêng bạn, không chạy qua phiên AI.</p>
+    <div class="cmd"><pre><code>scripts/vault.sh init      # chỉ MỘT lần cho mỗi máy
+scripts/vault.sh unseal    # dán 3 trong 5 khóa, mỗi lần hỏi một khóa
+scripts/vault.sh status</code></pre></div>
+    <div class="warn"><b>Giữ kỹ:</b> <code>init</code> in ra 5 unseal key và 1 root token, chỉ một lần duy nhất. Lưu vào trình quản lý mật khẩu. Mất chúng là mất toàn bộ secret, phải dựng lại từ đầu. Không dán chúng vào chat hay file trong repo.</div>
+    <p class="check"><b>Đạt khi:</b> <code>status</code> báo <code>Sealed false</code>.</p>
+  </section>
+
+  <section class="step" id="s5">
+    <h3><span class="num">5</span>Nạp secret vào Vault</h3>
+    <div class="cmd"><pre><code>scripts/vault.sh setup     # hỏi root token (nhập ẩn)</code></pre></div>
+    <p>Lệnh này chạy lại bao nhiêu lần cũng an toàn. Nó làm các việc sau:</p>
+    <ul>
+      <li>Nối Vault với Postgres để cấp tài khoản database ngắn hạn (1 giờ) cho từng service.</li>
+      <li>Sinh các khóa một lần: khóa ký token, khóa OTP, khóa CSRF, mật khẩu cache, edge secret.</li>
+      <li>Ghi thông tin đăng nhập cho Vault Agent của từng service.</li>
+      <li>Tạo database và khởi động Unleash.</li>
+    </ul>
+    <p class="check"><b>Đạt khi:</b> lệnh kết thúc không báo lỗi. Kiểm tra sâu hơn bằng <code>scripts/vault.sh verify</code> sau bước 7.</p>
+  </section>
+
+  <section class="step" id="s6">
+    <h3><span class="num">6</span>Build image các service</h3>
+    <p>Chạy từ thư mục gốc của repo. Mỗi service không có Dockerfile, Bazel build image và nạp thẳng vào Docker.</p>
+    <div class="cmd"><pre><code>cd ..
+for s in catalog user cart order payment content notification gateway; do
+  bazel run //backend/services/$s/cmd/server:load || break
+done
+docker images 'nhabe/*'</code></pre></div>
+    <p>Lần đầu mất khá lâu vì Bazel tải toolchain và dependency. Các lần sau chỉ build lại phần thay đổi.</p>
+    <p class="check"><b>Đạt khi:</b> có đủ 8 image <code>nhabe/&lt;service&gt;:dev</code>.</p>
+  </section>
+
+  <section class="step" id="s7">
+    <h3><span class="num">7</span>Khởi động toàn bộ stack</h3>
+    <div class="cmd"><pre><code>cd infra
+docker compose --profile apps up -d
+docker compose --profile apps ps
+scripts/vault.sh verify</code></pre></div>
+    <p>Compose tự lo thứ tự: Vault Agent lấy secret, job <code>&lt;service&gt;-migrate</code> tạo bảng, rồi service mới khởi động. Các job migrate chạy xong sẽ ở trạng thái <code>Exited (0)</code>, đó là đúng.</p>
+    <p class="check"><b>Đạt khi:</b> mọi service ở trạng thái <code>healthy</code> và <code>verify</code> không báo lỗi. Thử gọi API:</p>
+    <div class="cmd"><pre><code>curl -s http://127.0.0.1:8081/api/graphql \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"{ products(locale: VI, first: 3) { nodes { name slug } } }"}'</code></pre></div>
+    <p>Lúc này kết quả là danh sách rỗng (<code>"nodes":[]</code>) vì chưa có dữ liệu. Có JSON trả về là gateway và catalog đã thông nhau.</p>
+  </section>
+
+  <section class="step" id="s8">
+    <h3><span class="num">8</span>Nạp dữ liệu mẫu</h3>
+    <p>Chạy từ thư mục <code>backend/</code>. Mọi tool chỉ nhận database trên máy này và chạy lại không sinh trùng dữ liệu. Mật khẩu <code>dev_only</code> là mật khẩu dev công khai, chỉ tồn tại trong stack dev.</p>
+    <div class="cmd"><pre><code>cd ../backend
+db() { echo "postgres://$1_app:dev_only@127.0.0.1:5432/$1?sslmode=disable"; }
+
+CATALOG_SEED_DATABASE_URL=$(db catalog) go run ./tools/catalogseed
+USER_SEED_DATABASE_URL=$(db user)       go run ./tools/userseed -count 100
+CONTENT_SEED_DATABASE_URL=$(db content) go run ./tools/contentseed
+ORDER_SEED_DATABASE_URL=$(db order)     go run ./tools/promoseed</code></pre></div>
+    <div class="tablewrap"><table>
+      <tr><th>Tool</th><th>Nạp gì</th></tr>
+      <tr><td><code>catalogseed</code></td><td>40 sản phẩm, có tồn kho</td></tr>
+      <tr><td><code>userseed</code></td><td>tài khoản giả lập và danh sách tỉnh, phường (cần cho địa chỉ giao hàng)</td></tr>
+      <tr><td><code>contentseed</code></td><td>3 bài viết mẫu</td></tr>
+      <tr><td><code>promoseed</code></td><td>vài mã giảm giá</td></tr>
+    </table></div>
+    <p class="check"><b>Đạt khi:</b> chạy lại lệnh <code>curl</code> ở bước 7 thấy 3 sản phẩm có tên tiếng Việt.</p>
+  </section>
+
+  <h2>Phần B: chạy và test trên giao diện</h2>
+
+  <section class="step" id="s9">
+    <h3><span class="num">9</span>Chạy storefront</h3>
+    <p>Storefront chưa có image Docker. Nó chạy trực tiếp bằng Node và gọi gateway ở <code>127.0.0.1:8081</code> (mặc định, không cần cấu hình).</p>
+    <div class="cmd"><pre><code>cd ../apps/storefront
+pnpm install
+pnpm dev</code></pre></div>
+    <p class="check"><b>Đạt khi:</b> mở <a href="http://localhost:3000">http://localhost:3000</a> thấy trang chủ, tự chuyển sang <code>/vi</code>.</p>
+  </section>
+
+  <section class="step" id="s10">
+    <h3><span class="num">10</span>Test trên giao diện</h3>
+    <p>Các trang dưới đây đọc dữ liệu thật từ backend.</p>
+    <div class="tablewrap"><table>
+      <tr><th>Thử gì</th><th>Làm thế nào</th><th>Kết quả đúng</th></tr>
+      <tr><td>Trang chủ</td><td>Mở <code>/vi</code></td><td>Sản phẩm nổi bật là sản phẩm đã seed, giá định dạng VND</td></tr>
+      <tr><td>Danh mục</td><td>Mở <code>/vi/catalog</code>, chọn một danh mục</td><td>Danh sách sản phẩm đổi theo danh mục</td></tr>
+      <tr><td>Chi tiết sản phẩm</td><td>Bấm vào một sản phẩm</td><td>URL có slug, hiện tên, giá, mô tả</td></tr>
+      <tr><td>Tìm kiếm không dấu</td><td>Mở <code>/vi/search</code>, gõ <code>sua cong thuc</code></td><td>Ra "Sữa công thức" dù gõ không dấu</td></tr>
+      <tr><td>Chịu lỗi gõ sai</td><td>Gõ <code>sua cong thuk</code></td><td>Vẫn ra kết quả</td></tr>
+      <tr><td>Đổi ngôn ngữ</td><td>Bấm nút đổi ngôn ngữ ở trang sản phẩm</td><td>Chuyển sang <code>/en/...</code>, vẫn đúng sản phẩm đó</td></tr>
+      <tr><td>Giỏ hàng</td><td>Thêm sản phẩm, mở <code>/vi/cart</code>, tải lại trang</td><td>Số trên biểu tượng giỏ tăng, giỏ còn nguyên sau khi tải lại</td></tr>
+    </table></div>
+    <div class="warn"><b>Chưa nối backend:</b> giỏ hàng hiện lưu trong trình duyệt (localStorage), chưa gọi service <code>cart</code>. Trang tài khoản và bài viết còn dùng dữ liệu giả. Đăng nhập OTP và đặt hàng chưa có màn hình: thử chúng ở bước 11.</div>
+
+    <p><b>Thử công tắc khẩn cấp (kill switch) bằng giao diện Unleash:</b></p>
+    <ul>
+      <li>Mở <a href="http://127.0.0.1:4242">http://127.0.0.1:4242</a>, đăng nhập <code>admin</code>. Lấy mật khẩu bằng lệnh bên dưới (cần root token).</li>
+      <li>Tạo cờ <code>search_disabled</code>, loại kill-switch, để môi trường <code>development</code> ở trạng thái tắt.</li>
+      <li>Thêm một strategy mặc định rồi bật cờ: sau vài giây, tìm kiếm trên storefront báo "bận" mà không cần restart gì.</li>
+      <li>Tắt cờ: tìm kiếm hoạt động lại.</li>
+    </ul>
+    <div class="cmd"><pre><code>cd infra
+docker compose exec -e VAULT_TOKEN vault vault kv get -field=admin_password secret/unleash</code></pre></div>
+
+    <p><b>Các giao diện quản trị khác:</b></p>
+    <div class="tablewrap"><table>
+      <tr><th>Địa chỉ</th><th>Là gì</th></tr>
+      <tr><td><a href="http://127.0.0.1:8200">127.0.0.1:8200</a></td><td>Vault UI (đăng nhập bằng root token)</td></tr>
+      <tr><td><a href="http://127.0.0.1:8222">127.0.0.1:8222</a></td><td>Trang theo dõi NATS (<code>/jsz</code> xem các stream)</td></tr>
+      <tr><td><a href="http://127.0.0.1:8088/api/graphql">127.0.0.1:8088</a></td><td>Envoy, cửa vào kiểu production (có giới hạn tốc độ)</td></tr>
+    </table></div>
+  </section>
+
+  <section class="step" id="s11">
+    <h3><span class="num">11</span>Test phần chưa có giao diện</h3>
+    <p><b>Đăng nhập OTP.</b> Ở dev, mã OTP không gửi SMS mà in ra log của <code>user</code>. Số điện thoại dưới đây là số giả.</p>
+    <div class="cmd"><pre><code># 1. Xin mã
+curl -s http://127.0.0.1:8081/api/v1/auth/otp/request \
+  -H 'Content-Type: application/json' \
+  -d '{"phone":"0900000001","captchaToken":"XXXX.DUMMY.TOKEN.XXXX"}'
+
+# 2. Đọc mã trong log
+cd infra && docker compose logs --since 1m user | grep -i otp</code></pre></div>
+    <p>Bước xác nhận mã (<code>POST /api/v1/auth/otp/verify</code> với <code>requestId</code>, <code>phone</code>, <code>otp</code>, <code>termsVersion</code>) có mẫu đầy đủ trong <code>infra/loadtest/signin.js</code>.</p>
+
+    <p><b>Luồng đặt hàng trọn vẹn.</b> Cách nhanh nhất là dùng bộ load test có sẵn. Nó đăng nhập người dùng giả, thêm giỏ và đặt hàng qua Envoy:</p>
+    <div class="cmd"><pre><code>cd infra
+USER_OTP_BUDGET_PER_HOUR=20000 docker compose --profile apps up -d user
+USERS=20 scripts/loadtest.sh signin
+STAGE_SEC=30 scripts/loadtest.sh mix
+docker compose --profile apps up -d user     # trả giới hạn OTP về mặc định</code></pre></div>
+    <p class="check"><b>Đạt khi:</b> script in <code>PASS</code> cho từng giai đoạn. Đơn hàng tạo ra nằm lại trong database dev.</p>
+  </section>
+
+  <section class="step" id="s12">
+    <h3><span class="num">12</span>Vận hành hằng ngày và xử lý lỗi</h3>
+    <div class="tablewrap"><table>
+      <tr><th>Việc</th><th>Lệnh (trong <code>infra/</code>)</th></tr>
+      <tr><td>Dừng stack, giữ dữ liệu</td><td><code>docker compose --profile apps stop</code></td></tr>
+      <tr><td>Chạy lại</td><td><code>docker compose --profile apps up -d</code>, rồi <code>scripts/vault.sh unseal</code> nếu Vault vừa khởi động lại</td></tr>
+      <tr><td>Sau khi sửa code một service</td><td><code>bazel run //backend/services/&lt;svc&gt;/cmd/server:load</code>, rồi <code>docker compose --profile apps up -d --force-recreate &lt;svc&gt;</code></td></tr>
+      <tr><td>Xem log</td><td><code>docker compose logs -f &lt;svc&gt;</code></td></tr>
+      <tr><td>Vào Postgres</td><td><code>docker compose exec --user postgres postgres psql -U nhabe</code></td></tr>
+      <tr><td>Xóa sạch làm lại từ đầu</td><td><code>docker compose --profile apps down -v</code> (mất toàn bộ dữ liệu và secret, phải làm lại từ bước 3)</td></tr>
+    </table></div>
+
+    <p><b>Lỗi hay gặp:</b></p>
+    <div class="tablewrap"><table>
+      <tr><th>Triệu chứng</th><th>Nguyên nhân</th><th>Cách sửa</th></tr>
+      <tr><td>Sau khi reboot, các service restart liên tục</td><td>Vault khởi động ở trạng thái khóa</td><td><code>scripts/vault.sh unseal</code>, các service tự hồi phục</td></tr>
+      <tr><td><code>cache</code> hoặc service treo ở "waiting"</td><td>Chạy <code>up -d</code> trước <code>vault.sh setup</code>, Vault Agent chưa đăng nhập được</td><td>Chạy <code>scripts/vault.sh setup</code></td></tr>
+      <tr><td><code>curl 127.0.0.1:8081</code> không kết nối được</td><td><code>infra/.env</code> thiếu file dev, hoặc quên <code>--profile apps</code></td><td>Xem lại bước 2 và bước 7</td></tr>
+      <tr><td>Storefront báo lỗi tải dữ liệu</td><td>Gateway chưa chạy hoặc catalog chưa có dữ liệu</td><td>Chạy lại lệnh <code>curl</code> ở bước 7, rồi bước 8</td></tr>
+      <tr><td>Service báo <code>UNAUTHENTICATED</code> khi gọi nhau</td><td>Service đọc danh sách khóa tin cậy một lần lúc khởi động</td><td><code>docker compose restart catalog user order</code> sau khi chạy <code>setup</code></td></tr>
+      <tr><td>Log báo lỗi xuất metric hoặc trace mỗi phút</td><td>Không bật profile <code>obs</code></td><td>Bỏ qua, không phải lỗi</td></tr>
+    </table></div>
+  </section>
+</main>
+<script>
+  document.querySelectorAll('.cmd').forEach(function (box) {
+    var b = document.createElement('button');
+    b.className = 'copy'; b.type = 'button'; b.textContent = 'Chép';
+    b.onclick = function () {
+      navigator.clipboard.writeText(box.querySelector('code').textContent).then(function () {
+        b.textContent = 'Đã chép'; setTimeout(function () { b.textContent = 'Chép'; }, 1200);
+      });
+    };
+    box.appendChild(b);
+  });
+</script>
+</body>
+</html>

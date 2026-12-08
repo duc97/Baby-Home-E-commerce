@@ -1,0 +1,17 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "model",
+    srcs = [
+        "admin.go",
+        "article.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/content/internal/model",
+    visibility = ["//backend/services/content:__subpackages__"],
+)
+
+go_test(
+    name = "model_test",
+    srcs = ["article_test.go"],
+    deps = [":model"],
+)

@@ -1,0 +1,6 @@
+load("@gazelle//:def.bzl", "gazelle")
+
+# bazel run //:gazelle                  regenerate BUILD.bazel files (Go code under backend/)
+# bazel run //:gazelle -- -mode=diff    show what would change; CI fails on a non-empty diff
+# gazelle:exclude apps
+gazelle(name = "gazelle")

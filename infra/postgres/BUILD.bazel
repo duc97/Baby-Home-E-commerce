@@ -1,0 +1,8 @@
+# The hardening test starts Postgres with the same pg_hba.conf as the dev stack.
+exports_files(
+    [
+        "pg_hba.conf",
+        "pg_ident.conf",
+    ],
+    visibility = ["//backend:__subpackages__"],
+)

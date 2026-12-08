@@ -1,0 +1,39 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "order",
+    srcs = [
+        "client.go",
+        "promotion.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/order",
+    visibility = ["//backend/services/gateway:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/authn",
+        "//backend/libs/proto/gen/go/order/v1:order",
+        "//backend/libs/proto/gen/go/order/v1/orderv1connect",
+        "//backend/services/gateway/graph/model",
+        "//backend/services/gateway/internal/ratelimit",
+        "//backend/services/gateway/internal/session",
+        "//backend/services/gateway/internal/user",
+        "@com_connectrpc_connect//:connect",
+        "@com_github_sony_gobreaker_v2//:gobreaker",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+        "@org_golang_x_sync//semaphore",
+    ],
+)
+
+go_test(
+    name = "order_test",
+    srcs = ["client_test.go"],
+    deps = [
+        ":order",
+        "//backend/libs/go-common/authn",
+        "//backend/libs/proto/gen/go/order/v1:order",
+        "//backend/libs/proto/gen/go/order/v1/orderv1connect",
+        "//backend/services/gateway/graph/model",
+        "//backend/services/gateway/internal/session",
+        "@com_connectrpc_connect//:connect",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)

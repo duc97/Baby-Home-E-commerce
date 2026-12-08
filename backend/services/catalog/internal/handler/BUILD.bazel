@@ -1,0 +1,59 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "handler",
+    srcs = [
+        "admin.go",
+        "convert.go",
+        "events.go",
+        "grpc.go",
+        "inventory.go",
+        "ping.go",
+        "review.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/handler",
+    visibility = ["//backend/services/catalog:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/authn",
+        "//backend/libs/go-common/consume",
+        "//backend/libs/go-common/postgres",
+        "//backend/libs/go-common/telemetry",
+        "//backend/libs/proto/gen/go/catalog/v1:catalog",
+        "//backend/libs/proto/gen/go/catalog/v1/catalogv1connect",
+        "//backend/libs/proto/gen/go/events/order/v1:order",
+        "//backend/services/catalog/internal/model",
+        "@com_connectrpc_connect//:connect",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//types/known/structpb",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)
+
+go_test(
+    name = "handler_test",
+    srcs = [
+        "admin_test.go",
+        "events_test.go",
+        "grpc_test.go",
+        "inventory_test.go",
+        "ping_test.go",
+        "review_test.go",
+    ],
+    deps = [
+        ":handler",
+        "//backend/libs/go-common/authn",
+        "//backend/libs/go-common/logging",
+        "//backend/libs/proto/gen/go/catalog/v1:catalog",
+        "//backend/libs/proto/gen/go/catalog/v1/catalogv1connect",
+        "//backend/libs/proto/gen/go/events/order/v1:order",
+        "//backend/services/catalog/internal/model",
+        "@com_connectrpc_connect//:connect",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//pgconn",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@org_golang_google_protobuf//proto",
+    ],
+)

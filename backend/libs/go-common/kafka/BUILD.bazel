@@ -1,0 +1,25 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "kafka",
+    srcs = ["kafka.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/kafka",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@com_github_twmb_franz_go//pkg/kerr",
+        "@com_github_twmb_franz_go//pkg/kgo",
+        "@com_github_twmb_franz_go_pkg_kadm//:kadm",
+    ],
+)
+
+go_test(
+    name = "kafka_test",
+    srcs = ["kafka_test.go"],
+    deps = [
+        ":kafka",
+        "//backend/libs/go-common/kafka/kafkatest",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_twmb_franz_go//pkg/kgo",
+        "@com_github_twmb_franz_go_pkg_kadm//:kadm",
+    ],
+)

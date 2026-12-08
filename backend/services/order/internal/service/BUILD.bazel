@@ -1,0 +1,54 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "service",
+    srcs = [
+        "cod.go",
+        "flash.go",
+        "flash_admin.go",
+        "my_order.go",
+        "order.go",
+        "promotion_admin.go",
+        "shipment.go",
+        "staff_order.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/service",
+    visibility = ["//backend/services/order:__subpackages__"],
+    deps = [
+        "//backend/services/order/internal/loyalty",
+        "//backend/services/order/internal/model",
+        "//backend/services/order/internal/promotion",
+        "@com_github_google_uuid//:uuid",
+    ],
+)
+
+go_test(
+    name = "service_test",
+    srcs = [
+        "cod_test.go",
+        "flash_admin_test.go",
+        "flash_checkout_test.go",
+        "my_order_test.go",
+        "order_test.go",
+        "points_test.go",
+        "promotion_admin_test.go",
+        "settle_test.go",
+        "shipment_test.go",
+        "staff_order_test.go",
+        "voucher_test.go",
+    ],
+    data = ["//infra/postgres/init:02-service-databases.sh"],
+    deps = [
+        ":service",
+        "//backend/libs/go-common/postgres",
+        "//backend/libs/go-common/postgres/pgtest",
+        "//backend/libs/proto/gen/go/events/order/v1:order",
+        "//backend/services/order/internal/model",
+        "//backend/services/order/internal/repository",
+        "//backend/services/order/migrations",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_jackc_pgx_v5//pgxpool",
+        "@org_golang_google_protobuf//proto",
+    ],
+)

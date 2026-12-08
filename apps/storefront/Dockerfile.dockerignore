@@ -1,0 +1,8 @@
+# The build context is the repo root; send only the storefront and the API client it links.
+*
+!apps/storefront
+!packages/api-client
+**/node_modules
+**/.next
+**/.env*
+apps/storefront/_prototype

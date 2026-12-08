@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "flags",
+    srcs = ["flags.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/flags",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//backend/libs/go-common/config",
+        "//backend/libs/go-common/telemetry",
+        "@com_github_unleash_unleash_go_sdk_v6//:unleash-go-sdk",
+    ],
+)
+
+go_test(
+    name = "flags_test",
+    srcs = ["flags_test.go"],
+    embed = [":flags"],
+    deps = ["//backend/libs/go-common/config"],
+)

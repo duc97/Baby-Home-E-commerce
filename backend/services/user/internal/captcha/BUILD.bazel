@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "captcha",
+    srcs = ["turnstile.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/captcha",
+    visibility = ["//backend/services/user:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/config",
+        "//backend/services/user/internal/model",
+    ],
+)
+
+go_test(
+    name = "captcha_test",
+    srcs = ["turnstile_test.go"],
+    deps = [
+        ":captcha",
+        "//backend/libs/go-common/config",
+        "//backend/services/user/internal/model",
+    ],
+)

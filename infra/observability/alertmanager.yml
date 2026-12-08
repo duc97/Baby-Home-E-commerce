@@ -1,0 +1,19 @@
+# No personal data in any alert: names of containers and disks only.
+route:
+  receiver: telegram
+  group_by: [alertname]
+  routes:
+    - matchers: [alertname="Watchdog"]
+      receiver: heartbeat
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 5m
+receivers:
+  - name: telegram
+    telegram_configs:
+      - bot_token_file: /run/secrets/telegram_bot_token
+        chat_id: 1 # placeholder: your chat id, edit before use
+  - name: heartbeat # a dead man's switch URL (e.g. healthchecks.io) that alerts when the pings stop
+    webhook_configs:
+      - url_file: /run/secrets/heartbeat_url
+        send_resolved: false

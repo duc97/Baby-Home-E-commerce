@@ -1,0 +1,11 @@
+# Enabled via COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml:docker-compose.zfs.yml in infra/.env (see infra/README.md).
+services:
+  postgres:
+    volumes:
+      - type: bind
+        source: ${POSTGRES_DATA_SOURCE:?set POSTGRES_DATA_SOURCE to the ZFS dataset mountpoint}
+        target: /var/lib/postgresql/cluster
+        bind:
+          # Docker binds recursively by default: a snapshot automounted under .zfs/snapshot/ at
+          # container start would be copied into the container and pin the snapshot (destroy → busy).
+          recursive: disabled

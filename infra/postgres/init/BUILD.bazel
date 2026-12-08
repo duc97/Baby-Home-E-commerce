@@ -1,0 +1,9 @@
+# Migration and hardening tests start Postgres with the same init scripts as the dev stack.
+exports_files(
+    [
+        "02-service-databases.sh",
+        "03-vault-admin.sh",
+        "05-limits.sh",
+    ],
+    visibility = ["//backend:__subpackages__"],
+)

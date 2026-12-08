@@ -1,0 +1,37 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "migrations",
+    srcs = ["migrations.go"],
+    embedsrcs = [
+        "20261030034113_init_order.sql",
+        "20261030034200_append_only_privileges.sql",
+        "20261103035007_promotion.sql",
+        "20261103071351_flash_sale.sql",
+        "20261105021427_loyalty.sql",
+        "20261105021500_loyalty_privileges.sql",
+        "20261106005002_shipment.sql",
+        "20261106005100_shipment_privileges.sql",
+        "20261106025054_staff_order_list.sql",
+        "20261111100000_autovacuum_churn_tables.sql",
+        "20261208072624_pending_voucher_actions.sql",
+        "20261208091102_void_pending_requests.sql",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/order/migrations",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "migrations_test",
+    srcs = ["migrations_test.go"],
+    data = ["//infra/postgres/init:02-service-databases.sh"],
+    deps = [
+        ":migrations",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_jackc_pgx_v5//pgconn",
+        "@com_github_jackc_pgx_v5//stdlib",
+        "@com_github_pressly_goose_v3//:goose",
+        "@com_github_testcontainers_testcontainers_go//:testcontainers-go",
+        "@com_github_testcontainers_testcontainers_go_modules_postgres//:postgres",
+    ],
+)

@@ -1,0 +1,16 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "peers",
+    srcs = ["peers.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/notification/internal/peers",
+    visibility = ["//backend/services/notification:__subpackages__"],
+    deps = [
+        "//backend/libs/proto/gen/go/order/v1:order",
+        "//backend/libs/proto/gen/go/order/v1/orderv1connect",
+        "//backend/libs/proto/gen/go/user/v1:user",
+        "//backend/libs/proto/gen/go/user/v1/userv1connect",
+        "//backend/services/notification/internal/model",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

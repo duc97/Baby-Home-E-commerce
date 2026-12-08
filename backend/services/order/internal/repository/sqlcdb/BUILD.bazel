@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "sqlcdb",
+    srcs = [
+        "approvals.sql.go",
+        "db.go",
+        "flash_admin.sql.go",
+        "flash_checkout.sql.go",
+        "loyalty.sql.go",
+        "models.go",
+        "my_order.sql.go",
+        "order.sql.go",
+        "promotion_admin.sql.go",
+        "shipment.sql.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/repository/sqlcdb",
+    visibility = ["//backend/services/order:__subpackages__"],
+    deps = [
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_jackc_pgx_v5//pgconn",
+    ],
+)

@@ -1,0 +1,10 @@
+[Unit]
+Description=Nha Be monthly pgBackRest verify
+
+[Timer]
+OnCalendar=*-*-01 03:00:00
+Persistent=true
+Unit=nhabe-backup@verify.service
+
+[Install]
+WantedBy=timers.target

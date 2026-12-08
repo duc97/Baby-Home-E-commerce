@@ -1,0 +1,4 @@
+{{- /* notification's own Ed25519 seed: signs its service tokens to order and user. Generated once by vault.sh setup; they get only the public half. */ -}}
+{{- with secret "secret/data/notification" -}}
+{{ .Data.data.service_key }}
+{{- end -}}

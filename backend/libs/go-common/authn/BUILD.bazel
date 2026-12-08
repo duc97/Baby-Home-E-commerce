@@ -1,0 +1,39 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "authn",
+    srcs = [
+        "forwarded.go",
+        "issue.go",
+        "keys.go",
+        "service.go",
+        "staff.go",
+        "verify.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/authn",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@com_connectrpc_connect//:connect",
+        "@com_github_golang_jwt_jwt_v5//:jwt",
+        "@com_github_google_uuid//:uuid",
+        "@org_golang_google_protobuf//reflect/protoreflect",
+        "@org_golang_x_sync//singleflight",
+    ],
+)
+
+go_test(
+    name = "authn_test",
+    srcs = [
+        "export_test.go",
+        "service_test.go",
+        "staff_test.go",
+        "verify_test.go",
+    ],
+    embed = [":authn"],
+    deps = [
+        "@com_connectrpc_connect//:connect",
+        "@com_github_golang_jwt_jwt_v5//:jwt",
+        "@com_github_google_uuid//:uuid",
+        "@org_golang_google_protobuf//types/known/emptypb",
+    ],
+)

@@ -1,0 +1,43 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "user",
+    srcs = [
+        "account.go",
+        "admin.go",
+        "client.go",
+        "profile.go",
+        "staff.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/user",
+    visibility = ["//backend/services/gateway:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/authn",
+        "//backend/libs/proto/gen/go/user/v1:user",
+        "//backend/libs/proto/gen/go/user/v1/userv1connect",
+        "//backend/services/gateway/graph/model",
+        "//backend/services/gateway/internal/session",
+        "@com_connectrpc_connect//:connect",
+        "@com_github_sony_gobreaker_v2//:gobreaker",
+        "@org_golang_x_sync//semaphore",
+    ],
+)
+
+go_test(
+    name = "user_test",
+    srcs = [
+        "admin_test.go",
+        "profile_test.go",
+    ],
+    deps = [
+        ":user",
+        "//backend/libs/go-common/authn",
+        "//backend/libs/proto/gen/go/user/v1:user",
+        "//backend/libs/proto/gen/go/user/v1/userv1connect",
+        "//backend/services/gateway/graph/model",
+        "//backend/services/gateway/internal/catalog",
+        "//backend/services/gateway/internal/session",
+        "@com_connectrpc_connect//:connect",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)

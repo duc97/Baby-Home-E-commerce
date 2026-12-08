@@ -1,0 +1,4 @@
+{{- /* Access-token signing seeds (B4.2): one 64-hex-character Ed25519 seed per line, the first signs. Generated once by vault.sh setup; rotation is by hand (infra/README.md). */ -}}
+{{- with secret "secret/data/user" -}}
+{{ .Data.data.jwt_keys }}
+{{- end -}}

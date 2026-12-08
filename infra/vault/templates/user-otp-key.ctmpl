@@ -1,0 +1,4 @@
+{{- /* HMAC key of the OTP phone hashes and codes (B4.1): 32 random bytes as hex, generated once by vault.sh setup. */ -}}
+{{- with secret "secret/data/user" -}}
+{{ .Data.data.otp_key }}
+{{- end -}}

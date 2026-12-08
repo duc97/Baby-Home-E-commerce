@@ -1,0 +1,38 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "repository",
+    srcs = [
+        "admin.go",
+        "article.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/content/internal/repository",
+    visibility = ["//backend/services/content:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/audit",
+        "//backend/services/content/internal/model",
+        "//backend/services/content/internal/repository/sqlcdb",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_jackc_pgx_v5//pgconn",
+        "@com_github_jackc_pgx_v5//pgxpool",
+    ],
+)
+
+go_test(
+    name = "repository_test",
+    srcs = [
+        "admin_test.go",
+        "article_test.go",
+    ],
+    data = ["//infra/postgres/init:02-service-databases.sh"],
+    deps = [
+        ":repository",
+        "//backend/libs/go-common/postgres",
+        "//backend/libs/go-common/postgres/pgtest",
+        "//backend/services/content/internal/model",
+        "//backend/services/content/migrations",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//pgxpool",
+    ],
+)

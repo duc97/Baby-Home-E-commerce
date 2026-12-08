@@ -1,0 +1,4 @@
+{{- /* Staff access-token signing seeds (B4.6b2): one 64-hex-character Ed25519 seed per line, the first signs; never the shoppers' jwt_keys. Generated once by vault.sh setup. */ -}}
+{{- with secret "secret/data/user" -}}
+{{ .Data.data.admin_jwt_keys }}
+{{- end -}}

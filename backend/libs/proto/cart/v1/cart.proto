@@ -1,0 +1,186 @@
+syntax = "proto3";
+
+package cart.v1;
+
+// CartService is cart's internal API, served with connect-go on its API port. Only the gateway
+// calls it (docs/backend-plan.md §3.1), and every call must carry the gateway's service token
+// (X-Service-Token, go-common/authn): UNAUTHENTICATED without a valid one, PERMISSION_DENIED
+// from a caller that may not call the procedure.
+//
+// Every RPC acts for the shopper named by the X-User-Token header: the gateway forwards the
+// access token it verified and cart verifies it again with user's keys. No message carries a
+// user id, so a caller cannot name another user.
+//
+// Errors (connect codes): UNAUTHENTICATED no, invalid or expired token; INVALID_ARGUMENT a
+// malformed SKU id, a quantity outside 1-99 or no expected price; NOT_FOUND no such SKU;
+// FAILED_PRECONDITION the wishlist is full; UNAVAILABLE catalog or the database is down (nothing changed; retry). A refusal the shopper can
+// act on is not an error: it comes back in the response's CartChange.refusal, with the cart as it stands.
+service CartService {
+  // GetCart returns the caller's cart, each line with the price and stock catalog says now.
+  rpc GetCart(GetCartRequest) returns (GetCartResponse);
+  // AddItem adds qty to the SKU's line (a new line, or on top of the quantity already there).
+  rpc AddItem(AddItemRequest) returns (AddItemResponse);
+  // SetItemQty sets the SKU's line to qty, adding the line when it is not there yet.
+  rpc SetItemQty(SetItemQtyRequest) returns (SetItemQtyResponse);
+  // RemoveItem removes the SKU's line; a line that is not there is not an error.
+  rpc RemoveItem(RemoveItemRequest) returns (RemoveItemResponse);
+  // MergeCart adds a guest cart (kept in the browser) to the caller's cart, once per guest_cart_id:
+  // sent again, or by another account, it changes nothing and says already_merged. Quantities add
+  // up; a line is merged as far as stock allows and the cart has room, and what could not be is
+  // listed in `notes` (a merge never fails for one bad line).
+  rpc MergeCart(MergeCartRequest) returns (MergeCartResponse);
+
+  // AddWishlist favourites a product (at most 200 per shopper); one already favourited is not an
+  // error, even when the list is full. NOT_FOUND: catalog has no such active product.
+  // FAILED_PRECONDITION: the list is full.
+  rpc AddWishlist(AddWishlistRequest) returns (AddWishlistResponse);
+  // RemoveWishlist drops a product; one that is not there is not an error.
+  rpc RemoveWishlist(RemoveWishlistRequest) returns (RemoveWishlistResponse);
+  // ListWishlist returns the favourite product ids, newest first. Names, pictures and prices are
+  // catalog's: the gateway loads them in one batch.
+  rpc ListWishlist(ListWishlistRequest) returns (ListWishlistResponse);
+}
+
+message GetCartRequest {}
+
+message GetCartResponse {
+  Cart cart = 1;
+}
+
+message AddItemRequest {
+  string sku_id = 1;
+  // 1-99: how many to add.
+  int32 qty = 2;
+  // The price the shopper saw, in VND; must be above 0. When it is not the price now, nothing
+  // is written and the answer is PRICE_CHANGED.
+  int64 expected_unit_price_vnd = 3;
+}
+
+message AddItemResponse {
+  CartChange change = 1;
+}
+
+message SetItemQtyRequest {
+  string sku_id = 1;
+  // 1-99: the new quantity of the line.
+  int32 qty = 2;
+  // As in AddItemRequest.
+  int64 expected_unit_price_vnd = 3;
+}
+
+message SetItemQtyResponse {
+  CartChange change = 1;
+}
+
+message RemoveItemRequest {
+  string sku_id = 1;
+}
+
+message RemoveItemResponse {
+  CartChange change = 1;
+}
+
+message MergeCartRequest {
+  // A UUID the browser made for this guest cart; the key that makes the merge safe to send twice.
+  string guest_cart_id = 1;
+  // At most 100 lines; the same SKU may repeat (quantities add up, to at most 99).
+  repeated GuestLine lines = 2;
+}
+
+message GuestLine {
+  string sku_id = 1;
+  // 1-99.
+  int32 qty = 2;
+  // The price the shopper saw for this line in the browser, in VND; above 0.
+  int64 unit_price_seen_vnd = 3;
+}
+
+message MergeCartResponse {
+  Cart cart = 1;
+  // True when this guest_cart_id was merged before: nothing was added now.
+  bool already_merged = 2;
+  repeated MergeNote notes = 3;
+}
+
+message MergeNote {
+  string sku_id = 1;
+  MergeOutcome outcome = 2;
+}
+
+// What became of a guest line that did not merge as it was.
+enum MergeOutcome {
+  MERGE_OUTCOME_UNSPECIFIED = 0;
+  // Dropped: catalog does not know the SKU, or it is not for sale.
+  MERGE_OUTCOME_UNAVAILABLE = 1;
+  // Dropped: nothing in stock, and the cart had no such line.
+  MERGE_OUTCOME_OUT_OF_STOCK = 2;
+  // Dropped: the cart already has 50 lines.
+  MERGE_OUTCOME_LIMIT_REACHED = 3;
+  // Merged with fewer than asked: stock, or the limit of 99 per line, allows no more.
+  MERGE_OUTCOME_CAPPED = 4;
+  // Merged, at a price that is not the one the browser had seen (the line now carries the price now).
+  MERGE_OUTCOME_PRICE_CHANGED = 5;
+}
+
+message AddWishlistRequest {
+  string product_id = 1;
+}
+
+message AddWishlistResponse {}
+
+message RemoveWishlistRequest {
+  string product_id = 1;
+}
+
+message RemoveWishlistResponse {}
+
+message ListWishlistRequest {}
+
+message ListWishlistResponse {
+  repeated string product_ids = 1;
+}
+
+message Cart {
+  // Oldest first. At most 50 lines.
+  repeated CartLine lines = 1;
+}
+
+message CartLine {
+  string sku_id = 1;
+  // 1-99.
+  int32 qty = 2;
+  // The price when the line was last written, in VND.
+  int64 unit_price_seen_vnd = 3;
+  // The price to charge now, in VND; 0 when catalog does not know the SKU any more.
+  int64 unit_price_vnd = 4;
+  // How many can be bought now, 0-99 (catalog's GetAvailability): advice only; the hold at
+  // checkout decides.
+  int32 available_qty = 5;
+  // The SKU and its product are both active.
+  bool buyable = 6;
+  // The SKU's product, for the name and picture; empty when catalog does not know the SKU any more.
+  string product_id = 7;
+}
+
+// Why a change was not made. Nothing was written when it is set.
+enum Refusal {
+  REFUSAL_UNSPECIFIED = 0;
+  // The SKU or its product is not for sale.
+  REFUSAL_SKU_UNAVAILABLE = 1;
+  // The wanted quantity is above CartChange.available_qty.
+  REFUSAL_OUT_OF_STOCK = 2;
+  // The price is not the one the shopper saw; CartChange.current_price_vnd is.
+  REFUSAL_PRICE_CHANGED = 3;
+  // The cart already has 50 lines.
+  REFUSAL_LIMIT_REACHED = 4;
+}
+
+message CartChange {
+  // The cart after the change, or as it stands when it was refused.
+  Cart cart = 1;
+  Refusal refusal = 2;
+  // Set with REFUSAL_OUT_OF_STOCK.
+  int32 available_qty = 3;
+  // Set with REFUSAL_PRICE_CHANGED.
+  int64 current_price_vnd = 4;
+}

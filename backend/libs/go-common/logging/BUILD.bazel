@@ -1,0 +1,33 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "logging",
+    srcs = [
+        "body.go",
+        "context.go",
+        "logging.go",
+        "middleware.go",
+        "system.go",
+        "transport.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging",
+    visibility = ["//visibility:public"],
+    deps = ["@io_opentelemetry_go_otel_trace//:trace"],
+)
+
+go_test(
+    name = "logging_test",
+    srcs = [
+        "body_test.go",
+        "logging_test.go",
+        "middleware_test.go",
+        "sensitive_test.go",
+        "system_test.go",
+        "transport_test.go",
+    ],
+    embed = [":logging"],
+    deps = [
+        "//backend/libs/go-common/config",
+        "@io_opentelemetry_go_otel_trace//:trace",
+    ],
+)

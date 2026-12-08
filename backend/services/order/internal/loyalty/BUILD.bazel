@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "loyalty",
+    srcs = ["loyalty.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/loyalty",
+    visibility = ["//backend/services/order:__subpackages__"],
+    deps = ["//backend/services/order/internal/model"],
+)
+
+go_test(
+    name = "loyalty_test",
+    srcs = ["loyalty_test.go"],
+    deps = [
+        ":loyalty",
+        "//backend/services/order/internal/model",
+    ],
+)

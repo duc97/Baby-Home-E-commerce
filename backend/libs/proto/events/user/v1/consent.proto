@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package events.user.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ConsentPurpose is what a consent is for (user_consents.purpose). TERMS is the sign-up terms,
+// accepted again whenever the policy version moves; the others are the shopper's own choices.
+enum ConsentPurpose {
+  CONSENT_PURPOSE_UNSPECIFIED = 0;
+  CONSENT_PURPOSE_TERMS = 1;
+  CONSENT_PURPOSE_PERSONALIZATION = 2;
+  CONSENT_PURPOSE_MARKETING = 3;
+  CONSENT_PURPOSE_CHILD_DATA = 4;
+}
+
+// ConsentChanged is published (outbox event type "consent.changed", aggregate "user") whenever a
+// row is appended to user_consents: a grant, a withdrawal, or the TERMS accepted at sign-in.
+// It holds ids and the answer, nothing that identifies the shopper by itself.
+message ConsentChanged {
+  // UUIDv7, the id of the outbox row and the Nats-Msg-Id: a consumer drops a repeat by it.
+  string event_id = 1;
+  // When the consent row was written (its created_at).
+  google.protobuf.Timestamp occurred_at = 2;
+  string user_id = 3;
+  ConsentPurpose purpose = 4;
+  bool granted = 5;
+  // The policy text the shopper saw, like "2026-09-01".
+  string policy_version = 6;
+}

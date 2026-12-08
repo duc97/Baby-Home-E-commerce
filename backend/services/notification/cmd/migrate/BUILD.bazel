@@ -1,0 +1,19 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+go_library(
+    name = "migrate_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/notification/cmd/migrate",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//backend/libs/go-common/migrate",
+        "//backend/services/notification/migrations",
+    ],
+)
+
+go_binary(
+    name = "migrate",
+    embed = [":migrate_lib"],
+    pure = "on",  # distroless static: no libc
+    visibility = ["//visibility:public"],
+)

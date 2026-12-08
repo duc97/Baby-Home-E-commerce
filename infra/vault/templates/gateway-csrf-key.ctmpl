@@ -1,0 +1,4 @@
+{{- /* The key of the gateway's CSRF tokens (B4.4): one hex 32-byte key per line, the first signs and all verify. Generated once by vault.sh setup. */ -}}
+{{- with secret "secret/data/gateway" -}}
+{{ .Data.data.csrf_key }}
+{{- end -}}

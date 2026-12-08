@@ -1,0 +1,7 @@
+# gazelle:prefix github.com/duc97/Baby-Home-E-commerce/backend
+# gazelle:go_naming_convention import
+# Generated Go for libs/proto is committed (buf generate) and built as plain Go; Gazelle must
+# not also create proto_library/go_proto_library rules for the .proto files.
+# gazelle:proto disable
+
+exports_files(["go.mod"])

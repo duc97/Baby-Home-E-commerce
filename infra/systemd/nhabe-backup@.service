@@ -1,0 +1,7 @@
+[Unit]
+Description=Nha Be pgBackRest %i backup
+
+[Service]
+Type=oneshot
+User=nhabe
+ExecStart=/opt/nhabe/infra/scripts/backup.sh %i

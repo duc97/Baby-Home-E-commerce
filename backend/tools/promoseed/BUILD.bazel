@@ -1,0 +1,31 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "promoseed_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/tools/promoseed",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//backend/tools/internal/devdb",
+        "@com_github_jackc_pgx_v5//:pgx",
+    ],
+)
+
+go_binary(
+    name = "promoseed",
+    embed = [":promoseed_lib"],
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "promoseed_test",
+    srcs = ["main_test.go"],
+    data = ["//infra/postgres/init:02-service-databases.sh"],
+    embed = [":promoseed_lib"],
+    deps = [
+        "//backend/libs/go-common/postgres/pgtest",
+        "//backend/services/catalog/migrations",
+        "//backend/services/order/migrations",
+        "@com_github_jackc_pgx_v5//:pgx",
+    ],
+)

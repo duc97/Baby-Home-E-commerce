@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "cache",
+    srcs = ["cache.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/cache",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//backend/libs/go-common/config",
+        "@com_github_redis_go_redis_v9//:go-redis",
+    ],
+)
+
+go_test(
+    name = "cache_test",
+    srcs = ["cache_test.go"],
+    deps = [
+        ":cache",
+        "//backend/libs/go-common/cache/cachetest",
+        "//backend/libs/go-common/config",
+    ],
+)

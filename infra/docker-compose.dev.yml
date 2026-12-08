@@ -1,0 +1,303 @@
+# Dev additions to docker-compose.yml: the dev network (loopback ports need a network that is not internal), ENV=dev, loopback
+# ports and the dev-only providers. COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml in infra/.env.
+# Never part of a deploy: the B9.4 agent names its -f files and ignores COMPOSE_FILE.
+networks:
+  dev:
+    name: nhabe-dev
+
+services:
+  envoy:
+    profiles: [apps] # it depends on the gateway, which is an apps service in dev
+    ports:
+      - "127.0.0.1:8088:8080" # the edge, to try by hand; the caller's CF-Connecting-IP is believed here (nobody else reaches it)
+    networks:
+      - dev
+  vault-agent-envoy:
+    profiles: [apps]
+    networks:
+      - dev
+  admin:
+    profiles: [apps] # the staff app, through the edge at http://localhost:8088/admin
+    networks:
+      - dev
+  storefront:
+    profiles: [apps] # started on request, like the gateway it calls
+    ports:
+      - "127.0.0.1:3002:3000" # the container directly (`pnpm dev` holds 3000); through the edge it is 127.0.0.1:8088
+    networks:
+      - dev
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nhabe_dev_only}
+      DEV_DB_PASSWORD: ${DEV_DB_PASSWORD:-dev_only}
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks:
+      - dev
+  vault:
+    ports:
+      - "127.0.0.1:8200:8200" # API + UI
+    networks:
+      - dev
+  vault-agent-catalog:
+    networks:
+      - dev
+  catalog-migrate:
+    profiles: [apps]
+    environment:
+      CATALOG_ENV: dev
+    networks:
+      - dev
+  catalog:
+    profiles: [apps] # started on request: docker compose --profile apps up -d <svc>
+    environment:
+      CATALOG_ENV: dev
+    ports:
+      - "127.0.0.1:8080:8080" # internal API: refuses any call without a service token (B4.2), so Envoy cannot front it; loopback for debugging
+      - "127.0.0.1:9090:9090" # admin: probes + log level — loopback only, never through Envoy
+    networks:
+      - dev
+  vault-agent-user:
+    networks:
+      - dev
+  user-migrate:
+    profiles: [apps]
+    environment:
+      USER_ENV: dev
+    networks:
+      - dev
+  user:
+    profiles: [apps] # started on request: docker compose --profile apps up -d <svc>
+    environment:
+      USER_ENV: dev
+      USER_OTP_SENDER: log
+      USER_WEBAUTHN_RP_ID: localhost # the admin app's domain (a passkey cannot be bound to an IP address: open http://localhost:8088, not 127.0.0.1)
+      USER_WEBAUTHN_ORIGINS: http://localhost:8088 # the edge: the admin app is its /admin
+    ports:
+      - "127.0.0.1:8082:8080" # USER gRPC (not the gateway's staff-api, which is 8083): internal API: gRPC/Connect (the gateway calls http://user:8080)
+      - "127.0.0.1:9092:9090" # admin: probes + log level — loopback only, never through Envoy
+    networks:
+      - dev
+  vault-agent-cart:
+    networks:
+      - dev
+  cart-migrate:
+    profiles: [apps]
+    environment:
+      CART_ENV: dev
+    networks:
+      - dev
+  cart:
+    profiles: [apps] # started on request: docker compose --profile apps up -d <svc>
+    environment:
+      CART_ENV: dev
+    ports:
+      - "127.0.0.1:8084:8080" # internal API: refuses any call without a service token, so Envoy cannot front it
+      - "127.0.0.1:9094:9090" # admin: probes + log level — loopback only, never through Envoy
+    networks:
+      - dev
+  vault-agent-order:
+    networks:
+      - dev
+  order-migrate:
+    profiles: [apps]
+    environment:
+      ORDER_ENV: dev
+    networks:
+      - dev
+  order:
+    profiles: [apps] # started on request: docker compose --profile apps up -d <svc>
+    environment:
+      ORDER_ENV: dev
+    ports:
+      - "127.0.0.1:8085:8080" # internal API: refuses any call without a service token, so Envoy cannot front it
+      - "127.0.0.1:9095:9090" # admin: probes + log level — loopback only, never through Envoy
+    networks:
+      - dev
+  vault-agent-payment:
+    networks:
+      - dev
+  payment-migrate:
+    profiles: [apps]
+    environment:
+      PAYMENT_ENV: dev
+    networks:
+      - dev
+  payment:
+    profiles: [apps] # started on request: docker compose --profile apps up -d <svc>
+    environment:
+      PAYMENT_ENV: dev
+      PAYMENT_SANDBOX: "true" # dev only: the service refuses to start with it outside ENV=dev
+    ports:
+      - "127.0.0.1:8086:8080" # internal API + the sandbox; the API refuses any call without a service token
+      - "127.0.0.1:9096:9090" # admin: probes + log level - loopback only, never through Envoy
+    networks:
+      - dev
+  vault-agent-content:
+    networks:
+      - dev
+  content-migrate:
+    profiles: [apps]
+    environment:
+      CONTENT_ENV: dev
+    networks:
+      - dev
+  content:
+    profiles: [apps] # started on request: docker compose --profile apps up -d <svc>
+    environment:
+      CONTENT_ENV: dev
+    ports:
+      - "127.0.0.1:8087:8080" # internal API: refuses any call without a service token
+      - "127.0.0.1:9097:9090" # admin: probes + log level — loopback only, never through Envoy
+    networks:
+      - dev
+  vault-agent-notification:
+    networks:
+      - dev
+  notification-migrate:
+    profiles: [apps]
+    environment:
+      NOTIFICATION_ENV: dev
+    networks:
+      - dev
+  notification:
+    profiles: [apps] # started on request: docker compose --profile apps up -d <svc>
+    environment:
+      NOTIFICATION_ENV: dev
+    ports:
+      - "127.0.0.1:9098:9090" # admin only: it serves no RPC
+    networks:
+      - dev
+  vault-agent-gateway:
+    networks:
+      - dev
+  gateway:
+    profiles: [apps] # started on request: docker compose --profile apps up -d <svc>
+    environment:
+      GATEWAY_TRACE_RATIO: "1" # every request, so a trace is there when you look for it
+      GATEWAY_ENV: dev # the trusted-document manifest is still empty: anything else refuses every query
+    ports:
+      - "127.0.0.1:8081:8080" # /api/graphql (Envoy in front of it from B9)
+      - "127.0.0.1:8083:8082" # GATEWAY staff-api (container port 8082; not the user service, which is host 8082): /admin/api/* for the staff app (Envoy routes it here from the edge; this port is for trying by hand)
+      - "127.0.0.1:9091:9090" # admin: probes + log level — loopback only, never through Envoy
+    networks:
+      - dev
+  unleash:
+    ports:
+      - "127.0.0.1:4242:4242"
+    networks:
+      - dev
+  cache:
+    ports:
+      - "127.0.0.1:6379:6379"
+    networks:
+      - dev
+  nats:
+    ports:
+      - "127.0.0.1:4222:4222" # client
+      - "127.0.0.1:8222:8222" # HTTP monitoring (/healthz, /varz, /jsz)
+    networks:
+      - dev
+  victoriametrics:
+    ports:
+      - "127.0.0.1:8428:8428" # query UI (/vmui) and the OTLP endpoint /opentelemetry/v1/metrics
+    networks:
+      - dev
+  grafana:
+    ports:
+      - "127.0.0.1:3002:3000" # 3000 is the storefront's `pnpm dev`
+    networks:
+      - dev
+  # Restored copy (restore.sh new / snapshot.sh restore-new) — like RDS "restore to a new instance":
+  # the main cluster is never touched. archive_mode=off so the copy can never push WAL into the repo.
+  postgres-restore:
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgbackrest_repo:/var/lib/pgbackrest:ro # dev restores from repo1 by default; the base file mounts repo2 only, for the drill
+    networks:
+      - dev
+
+  # Throwaway server for schema.sh (pg-schema-diff): tmpfs, recreated on every run, never holds real data.
+  schema-dev:
+    profiles: [tools]
+    image: postgres:17
+    command: ["postgres", "-c", "fsync=off", "-c", "full_page_writes=off", "-c", "synchronous_commit=off"]
+    environment:
+      POSTGRES_PASSWORD: schema_dev
+    tmpfs:
+      - /var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5434:5432"
+    networks:
+      - dev
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+  # Uses the rendered credential without printing it: vault.sh verify runs SQL through it.
+  vault-verify-catalog:
+    profiles: [tools]
+    image: postgres:17
+    entrypoint: ["sh", "-c", 'exec psql "$$(cat /run/secrets/catalog/database_url)" "$$@"', "psql"]
+    volumes:
+      - catalog_secrets:/run/secrets/catalog:ro
+    networks:
+      - dev
+  # B8.3: the log of the user-behavior stream (docs/backend-plan.md §5.8). Not started by default (about 1 GB of RAM):
+  # `docker compose --profile kafka up -d kafka`; the profile goes away at B8.5, when `tracking` needs it. KRaft, one node that is
+  # broker and controller. Setting any KAFKA_* variable drops the image's own single-node config, so the replication factors
+  # of the internal topics (default 3) are set to 1 here, or no consumer group could ever start. Topics are made by the code
+  # (go-common/kafka EnsureTopics, §9), never on first use: auto-create is off. Not authenticated until B9.
+  kafka:
+    image: apache/kafka:3.9.1
+    profiles: [kafka]
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,HOST://:19092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,HOST://127.0.0.1:19092 # in the network: kafka:9092; on the host: 127.0.0.1:19092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk # any 22-character id, fixed so the data volume stays this cluster's
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:19092:19092" # 9092 and 9094 are the admin ports of user and cart
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    networks:
+      - dev
+    healthcheck:
+      # Every probe starts a JVM: not often, and a long start period.
+      test: ["CMD", "/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+  # B11: the load generator, here and not in docker-compose.yml: `edge` is where Envoy trusts CF-Connecting-IP, which k6 forges per VU on purpose.
+  # Run it with scripts/loadtest.sh. Pinned to a few cores (LOADTEST_CPUSET) so what is left for the stack is known.
+  k6:
+    image: grafana/k6@sha256:2072ea9eafa596532d9aee0cc0e0a50cfb0e7fb703981a46179af5f4f22c5ea4 # 1.5.0
+    profiles: [loadtest]
+    cpuset: ${LOADTEST_CPUSET:-0-1}
+    environment:
+      K6_PROMETHEUS_RW_SERVER_URL: http://victoriametrics:8428/api/v1/write
+      K6_PROMETHEUS_RW_TREND_STATS: p(95),p(99),max
+    volumes:
+      - ./loadtest:/loadtest:ro
+      - ../packages/api-client/src/generated/persisted-documents.json:/documents.json:ro
+      - ../.build/loadtest:/sessions # sign-in sessions (dev tokens)
+    networks:
+      - edge
+      - obs

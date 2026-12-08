@@ -1,0 +1,10 @@
+// Package migrations embeds the cart service's goose migrations, so cmd/migrate carries them
+// inside its binary (docs/backend-plan.md §4.3: run once before each deploy, never at startup).
+package migrations
+
+import "embed"
+
+// FS holds every migration file.
+//
+//go:embed *.sql
+var FS embed.FS

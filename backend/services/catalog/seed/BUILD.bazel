@@ -1,0 +1,5 @@
+# The committed seed catalog; seed/crawled/ is gitignored and never part of a build.
+exports_files(
+    ["sources.json"],
+    visibility = ["//backend/tools/catalogseed:__pkg__"],
+)

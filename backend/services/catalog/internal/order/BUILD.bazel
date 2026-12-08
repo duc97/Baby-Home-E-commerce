@@ -1,0 +1,28 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "order",
+    srcs = ["client.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/order",
+    visibility = ["//backend/services/catalog:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/authn",
+        "//backend/libs/proto/gen/go/order/v1:order",
+        "//backend/libs/proto/gen/go/order/v1/orderv1connect",
+        "//backend/services/catalog/internal/model",
+        "@com_connectrpc_connect//:connect",
+    ],
+)
+
+go_test(
+    name = "order_test",
+    srcs = ["client_test.go"],
+    deps = [
+        ":order",
+        "//backend/libs/go-common/authn",
+        "//backend/libs/proto/gen/go/order/v1:order",
+        "//backend/libs/proto/gen/go/order/v1/orderv1connect",
+        "//backend/services/catalog/internal/model",
+        "@com_connectrpc_connect//:connect",
+    ],
+)
