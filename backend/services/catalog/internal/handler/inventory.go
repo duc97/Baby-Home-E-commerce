@@ -40,6 +40,9 @@ var Allow = map[string][]string{
 	catalogv1connect.ReviewAdminServiceSetReviewStatusProcedure:    {"gateway"},
 
 	catalogv1connect.CatalogAdminServiceGetAdminProductProcedure:     {"gateway"},
+	catalogv1connect.CatalogAdminServiceListAdminProductsProcedure:   {"gateway"},
+	catalogv1connect.CatalogAdminServiceListAdminSkusProcedure:       {"gateway"},
+	catalogv1connect.CatalogAdminServiceListAdminTaxonomyProcedure:   {"gateway"},
 	catalogv1connect.CatalogAdminServiceCreateProductProcedure:       {"gateway"},
 	catalogv1connect.CatalogAdminServiceUpdateProductProcedure:       {"gateway"},
 	catalogv1connect.CatalogAdminServiceSetProductStatusProcedure:    {"gateway"},

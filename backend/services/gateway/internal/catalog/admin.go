@@ -45,6 +45,21 @@ func (c *Client) GetAdminProduct(ctx context.Context, r *catalogv1.GetAdminProdu
 	return m.GetProduct(), err
 }
 
+// ListAdminProducts returns one page of the product list.
+func (c *Client) ListAdminProducts(ctx context.Context, r *catalogv1.ListAdminProductsRequest) (*catalogv1.ListAdminProductsResponse, error) {
+	return callAs(ctx, c, c.admin.ListAdminProducts, r, nil)
+}
+
+// ListAdminSkus returns the SKUs a search finds.
+func (c *Client) ListAdminSkus(ctx context.Context, r *catalogv1.ListAdminSkusRequest) (*catalogv1.ListAdminSkusResponse, error) {
+	return callAs(ctx, c, c.admin.ListAdminSkus, r, nil)
+}
+
+// ListAdminTaxonomy returns every brand and category.
+func (c *Client) ListAdminTaxonomy(ctx context.Context, r *catalogv1.ListAdminTaxonomyRequest) (*catalogv1.ListAdminTaxonomyResponse, error) {
+	return callAs(ctx, c, c.admin.ListAdminTaxonomy, r, nil)
+}
+
 // CreateProduct creates a DRAFT product with its SKUs.
 func (c *Client) CreateProduct(ctx context.Context, r *catalogv1.CreateProductRequest) (*catalogv1.AdminProduct, error) {
 	m, err := callAs(ctx, c, c.admin.CreateProduct, r, nil)

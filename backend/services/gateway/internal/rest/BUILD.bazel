@@ -1,0 +1,14 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "rest",
+    srcs = ["rest.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/rest",
+    visibility = ["//backend/services/gateway:__subpackages__"],
+)
+
+go_test(
+    name = "rest_test",
+    srcs = ["rest_test.go"],
+    deps = [":rest"],
+)

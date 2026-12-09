@@ -28,6 +28,9 @@ func actor(ctx context.Context) (uuid.UUID, error) {
 // AdminUseCases is what the admin handler needs from the service layer (service.Admin).
 type AdminUseCases interface {
 	GetProduct(ctx context.Context, id string) (model.AdminProduct, error)
+	ListProducts(ctx context.Context, f model.AdminProductFilter, token string) ([]model.ProductRow, string, error)
+	Taxonomy(ctx context.Context) ([]model.AdminBrand, []model.AdminCategory, error)
+	FindSkus(ctx context.Context, q string) ([]model.SkuHit, error)
 	CreateProduct(ctx context.Context, actor uuid.UUID, p model.NewProduct) (model.AdminProduct, error)
 	UpdateProduct(ctx context.Context, actor uuid.UUID, id string, version int32, f model.ProductFields, tr map[model.Locale]model.TranslationInput) (model.AdminProduct, error)
 	SetProductStatus(ctx context.Context, actor uuid.UUID, id string, version int32, to model.ProductStatus) (model.AdminProduct, error)
@@ -78,6 +81,61 @@ func (s *AdminServer) GetAdminProduct(ctx context.Context, req *connect.Request[
 		return &catalogv1.GetAdminProductResponse{Product: p}
 	},
 		func(uuid.UUID) (model.AdminProduct, error) { return s.uc.GetProduct(ctx, req.Msg.GetId()) })
+}
+
+// ListAdminProducts implements CatalogAdminService.ListAdminProducts.
+func (s *AdminServer) ListAdminProducts(ctx context.Context, req *connect.Request[catalogv1.ListAdminProductsRequest]) (*connect.Response[catalogv1.ListAdminProductsResponse], error) {
+	if _, err := actor(ctx); err != nil {
+		return nil, toConnect(ctx, s.log, err)
+	}
+	m := req.Msg
+	rows, next, err := s.uc.ListProducts(ctx, model.AdminProductFilter{Statuses: m.GetStatuses(), Q: m.GetQ(), BrandID: m.GetBrandId(),
+		CategoryID: m.GetCategoryId(), OnlyOutOfStock: m.GetOnlyOutOfStock()}, m.GetPageToken())
+	if err != nil {
+		return nil, toConnect(ctx, s.log, err)
+	}
+	out := make([]*catalogv1.AdminProductRow, len(rows))
+	for i, p := range rows {
+		out[i] = &catalogv1.AdminProductRow{Id: p.ID, Status: string(p.Status), Name: p.Name, UpdatedAt: timestamppb.New(p.UpdatedAt),
+			SellingPriceVnd: p.SellingPrice, OnSchedule: p.OnSchedule, ActiveSkus: p.ActiveSkus, TotalSkus: p.TotalSkus,
+			OutOfStockSkus: p.OutOfStock, Available: p.Available, MatchedSkuCode: p.MatchedSku, Version: p.Version}
+	}
+	return connect.NewResponse(&catalogv1.ListAdminProductsResponse{Products: out, NextPageToken: next}), nil
+}
+
+// ListAdminTaxonomy implements CatalogAdminService.ListAdminTaxonomy.
+func (s *AdminServer) ListAdminTaxonomy(ctx context.Context, _ *connect.Request[catalogv1.ListAdminTaxonomyRequest]) (*connect.Response[catalogv1.ListAdminTaxonomyResponse], error) {
+	if _, err := actor(ctx); err != nil {
+		return nil, toConnect(ctx, s.log, err)
+	}
+	brands, cats, err := s.uc.Taxonomy(ctx)
+	if err != nil {
+		return nil, toConnect(ctx, s.log, err)
+	}
+	out := &catalogv1.ListAdminTaxonomyResponse{}
+	for _, b := range brands {
+		out.Brands = append(out.Brands, &catalogv1.AdminBrand{Id: b.ID, Name: b.Name})
+	}
+	for _, c := range cats {
+		out.Categories = append(out.Categories, &catalogv1.AdminCategory{Id: c.ID, Name: c.Name, Depth: c.Depth})
+	}
+	return connect.NewResponse(out), nil
+}
+
+// ListAdminSkus implements CatalogAdminService.ListAdminSkus.
+func (s *AdminServer) ListAdminSkus(ctx context.Context, req *connect.Request[catalogv1.ListAdminSkusRequest]) (*connect.Response[catalogv1.ListAdminSkusResponse], error) {
+	if _, err := actor(ctx); err != nil {
+		return nil, toConnect(ctx, s.log, err)
+	}
+	hits, err := s.uc.FindSkus(ctx, req.Msg.GetQ())
+	if err != nil {
+		return nil, toConnect(ctx, s.log, err)
+	}
+	out := make([]*catalogv1.AdminSkuRow, len(hits))
+	for i, h := range hits {
+		out[i] = &catalogv1.AdminSkuRow{Id: h.ID, SkuCode: h.Code, ProductId: h.ProductID, ProductName: h.ProductName}
+	}
+	return connect.NewResponse(&catalogv1.ListAdminSkusResponse{Skus: out}), nil
 }
 
 // CreateProduct implements CatalogAdminService.CreateProduct.

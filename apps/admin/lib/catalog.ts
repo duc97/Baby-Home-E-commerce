@@ -1,5 +1,8 @@
+import type { JsonObject } from "@bufbuild/protobuf";
+
 // Shapes of the catalog admin API (backend/libs/proto/catalog/v1/admin.proto in protojson form:
 // lowerCamelCase, int64 prices as strings, every field present). Writes answer the whole product.
+// lib/wire.ts checks these against the types generated from the proto.
 
 export type Translation = { name: string; slug: string; description: string };
 export type Labels = Record<string, string>;
@@ -45,7 +48,7 @@ export type Product = {
   isOrganic: boolean;
   isBpaFree: boolean;
   promotionRestricted: boolean;
-  attributes: Record<string, unknown> | null;
+  attributes: JsonObject | null;
   listingPriceVnd: string;
   translations: Record<string, Translation>;
   options: Option[];
@@ -69,25 +72,21 @@ export const skuLabel = (s: Sku, locale: string) =>
 export const productName = (p: Product, locale: string) =>
   p.translations[locale]?.name || p.translations.en?.name || p.id;
 
-// Products this browser opened: the staff API has no product list or search (only GET by id).
-const RECENT = "nhabe_admin_recent_products";
-export type Recent = { id: string; name: string };
-export function readRecent(): Recent[] {
-  try {
-    // The storefront shares this origin, so anything may have been written here: keep only well-formed entries.
-    const list: unknown = JSON.parse(localStorage.getItem(RECENT) ?? "[]");
-    return (Array.isArray(list) ? list : []).filter(
-      (r): r is Recent =>
-        typeof r?.id === "string" && /^[\w-]{1,64}$/.test(r.id) && typeof r?.name === "string",
-    );
-  } catch {
-    return [];
-  }
-}
-export function remember(p: Product, locale: string) {
-  const next = [
-    { id: p.id, name: productName(p, locale) },
-    ...readRecent().filter((r) => r.id !== p.id),
-  ];
-  localStorage.setItem(RECENT, JSON.stringify(next.slice(0, 30)));
-}
+/** One line of the product list (GET catalog/products). int64 as strings, like every price here. */
+export type ProductRow = {
+  id: string;
+  version: number;
+  status: string;
+  name: string;
+  updatedAt: string;
+  sellingPriceVnd: string;
+  onSchedule: boolean;
+  activeSkus: number;
+  totalSkus: number;
+  outOfStockSkus: number;
+  available: number;
+  matchedSkuCode: string;
+};
+export type SkuHit = { id: string; skuCode: string; productId: string; productName: string };
+export type Brand = { id: string; name: string };
+export type Category = { id: string; name: string; depth: number };

@@ -707,6 +707,70 @@ func (q *Queries) InsertTranslation(ctx context.Context, arg InsertTranslationPa
 	return slug, err
 }
 
+const listAdminBrands = `-- name: ListAdminBrands :many
+SELECT id, name FROM brands ORDER BY name
+`
+
+type ListAdminBrandsRow struct {
+	ID   string
+	Name string
+}
+
+// Brands and categories for the staff pickers; a child's path begins with its parent's, so ordering by path puts it right after.
+func (q *Queries) ListAdminBrands(ctx context.Context) ([]ListAdminBrandsRow, error) {
+	rows, err := q.db.Query(ctx, listAdminBrands)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAdminBrandsRow
+	for rows.Next() {
+		var i ListAdminBrandsRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAdminCategories = `-- name: ListAdminCategories :many
+SELECT c.id, COALESCE(vi.name, en.name, '')::text AS name, array_length(c.path, 1)::int AS depth
+FROM categories c
+LEFT JOIN category_translations vi ON vi.category_id = c.id AND vi.locale = 'vi'
+LEFT JOIN category_translations en ON en.category_id = c.id AND en.locale = 'en'
+ORDER BY c.path
+`
+
+type ListAdminCategoriesRow struct {
+	ID    string
+	Name  string
+	Depth int32
+}
+
+func (q *Queries) ListAdminCategories(ctx context.Context) ([]ListAdminCategoriesRow, error) {
+	rows, err := q.db.Query(ctx, listAdminCategories)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAdminCategoriesRow
+	for rows.Next() {
+		var i ListAdminCategoriesRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Depth); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAdminComponents = `-- name: ListAdminComponents :many
 SELECT bc.bundle_sku_id, bc.component_sku_id, bc.qty FROM bundle_components bc JOIN skus s ON s.id = bc.bundle_sku_id
 WHERE s.product_id = $1 ORDER BY bc.bundle_sku_id, bc.component_sku_id
@@ -763,6 +827,113 @@ func (q *Queries) ListAdminOptions(ctx context.Context, productID string) ([]Lis
 			&i.ValueID,
 			&i.ValuePosition,
 			&i.Labels,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAdminProducts = `-- name: ListAdminProducts :many
+SELECT p.id, p.status, p.version, p.updated_at, COALESCE(p.listing_price, 0)::bigint AS selling_price,
+  COALESCE(vi.name, en.name, '')::text AS name,
+  EXISTS (SELECT 1 FROM sku_price_schedules sc JOIN skus k ON k.id = sc.sku_id
+          WHERE k.product_id = p.id AND sc.starts_at <= now() AND sc.ends_at > now()) AS on_schedule,
+  st.active_skus::int, st.total_skus::int, st.out_of_stock_skus::int, st.available::int,
+  COALESCE((SELECT k.sku_code FROM skus k
+            WHERE k.product_id = p.id AND $1::text <> ''
+              AND (lower(k.sku_code) LIKE lower($2::text) || '%' OR k.barcode = $1)
+            ORDER BY k.sort_order LIMIT 1), '')::text AS matched_sku_code
+FROM products p
+LEFT JOIN product_translations vi ON vi.product_id = p.id AND vi.locale = 'vi'
+LEFT JOIN product_translations en ON en.product_id = p.id AND en.locale = 'en'
+CROSS JOIN LATERAL (
+  SELECT count(*) FILTER (WHERE s.is_active) AS active_skus, count(*) AS total_skus,
+         count(*) FILTER (WHERE s.is_active AND NOT s.is_bundle AND COALESCE(i.on_hand - i.reserved, 0) <= 0) AS out_of_stock_skus,
+         COALESCE(sum(i.on_hand - i.reserved) FILTER (WHERE NOT s.is_bundle), 0) AS available
+  FROM skus s LEFT JOIN inventory i ON i.sku_id = s.id AND i.warehouse_id = (SELECT id FROM warehouses WHERE is_default)
+  WHERE s.product_id = p.id) st
+WHERE p.status = ANY($3::text[])
+  AND ($4::uuid IS NULL OR p.brand_id = $4)
+  AND ($5::uuid IS NULL OR p.category_path @> ARRAY[$5::uuid])
+  AND (NOT $6::bool OR st.out_of_stock_skus > 0)
+  AND ($1::text = '' OR p.id IN (
+        SELECT $7::uuid
+        UNION SELECT h.product_id FROM skus h WHERE lower(h.sku_code) LIKE lower($2::text) || '%'
+        UNION SELECT h.product_id FROM skus h WHERE h.barcode = $1
+        UNION SELECT t.product_id FROM product_translations t WHERE t.search_name LIKE '%' || lower(f_unaccent($2::text)) || '%'))
+  AND ($8::timestamptz IS NULL OR (p.updated_at, p.id) < ($8::timestamptz, $9::uuid))
+ORDER BY p.updated_at DESC, p.id DESC LIMIT $10
+`
+
+type ListAdminProductsParams struct {
+	Q              string
+	QLike          string
+	Statuses       []string
+	BrandID        *string
+	CategoryID     *string
+	OnlyOutOfStock bool
+	ProductID      *string
+	AfterAt        *time.Time
+	AfterID        *string
+	MaxRows        int32
+}
+
+type ListAdminProductsRow struct {
+	ID               string
+	Status           string
+	Version          int32
+	UpdatedAt        time.Time
+	SellingPrice     int64
+	Name             string
+	OnSchedule       bool
+	StActiveSkus     int32
+	StTotalSkus      int32
+	StOutOfStockSkus int32
+	StAvailable      int32
+	MatchedSkuCode   string
+}
+
+// The product list. q_like is q with % _ \ escaped; q is "" for no search. A search is the union of what the
+// indexes serve: a product id (product_id), the start of a SKU code (skus_code_prefix_idx), a barcode, part of
+// a name (the trigram index). Stock counts only the default warehouse and leaves bundles out (they hold none).
+func (q *Queries) ListAdminProducts(ctx context.Context, arg ListAdminProductsParams) ([]ListAdminProductsRow, error) {
+	rows, err := q.db.Query(ctx, listAdminProducts,
+		arg.Q,
+		arg.QLike,
+		arg.Statuses,
+		arg.BrandID,
+		arg.CategoryID,
+		arg.OnlyOutOfStock,
+		arg.ProductID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAdminProductsRow
+	for rows.Next() {
+		var i ListAdminProductsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Status,
+			&i.Version,
+			&i.UpdatedAt,
+			&i.SellingPrice,
+			&i.Name,
+			&i.OnSchedule,
+			&i.StActiveSkus,
+			&i.StTotalSkus,
+			&i.StOutOfStockSkus,
+			&i.StAvailable,
+			&i.MatchedSkuCode,
 		); err != nil {
 			return nil, err
 		}
@@ -1380,6 +1551,57 @@ func (q *Queries) RecentHighPrice(ctx context.Context, skuID string) (int64, err
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const searchAdminSkus = `-- name: SearchAdminSkus :many
+SELECT k.id, k.sku_code, k.product_id, COALESCE(vi.name, en.name, '')::text AS product_name
+FROM skus k
+LEFT JOIN product_translations vi ON vi.product_id = k.product_id AND vi.locale = 'vi'
+LEFT JOIN product_translations en ON en.product_id = k.product_id AND en.locale = 'en'
+WHERE k.id IN (
+  SELECT h.id FROM skus h WHERE lower(h.sku_code) LIKE lower($1::text) || '%'
+  UNION SELECT h.id FROM skus h WHERE h.barcode = $2
+  UNION SELECT s.id FROM skus s JOIN product_translations t ON t.product_id = s.product_id
+        WHERE t.search_name LIKE '%' || lower(f_unaccent($1::text)) || '%')
+ORDER BY k.sku_code LIMIT 20
+`
+
+type SearchAdminSkusParams struct {
+	QLike string
+	Q     *string
+}
+
+type SearchAdminSkusRow struct {
+	ID          string
+	SkuCode     string
+	ProductID   string
+	ProductName string
+}
+
+// The SKU picker: the same matches as the product list, one row per SKU. At most 20.
+func (q *Queries) SearchAdminSkus(ctx context.Context, arg SearchAdminSkusParams) ([]SearchAdminSkusRow, error) {
+	rows, err := q.db.Query(ctx, searchAdminSkus, arg.QLike, arg.Q)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchAdminSkusRow
+	for rows.Next() {
+		var i SearchAdminSkusRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SkuCode,
+			&i.ProductID,
+			&i.ProductName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const sellableStock = `-- name: SellableStock :many

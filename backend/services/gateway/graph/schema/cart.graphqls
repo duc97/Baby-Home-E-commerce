@@ -104,9 +104,28 @@ extend type Mutation {
   removeCartItem(skuId: ID!): CartPayload!
 }
 
+enum WishlistUserErrorCode {
+  "The wishlist already holds 200 products."
+  LIMIT_REACHED
+}
+
+"A refusal the shopper can act on. A machine code to translate, never text to show."
+type WishlistUserError {
+  code: WishlistUserErrorCode!
+  message: String!
+}
+
+type WishlistPayload {
+  "The product the call was about."
+  productId: ID!
+  "Whether it is in the wishlist now."
+  inWishlist: Boolean!
+  userErrors: [WishlistUserError!]!
+}
+
 extend type Mutation {
-  "Favourites a product; one already favourited is not an error. NOT_FOUND for a product catalog does not show, LIMIT_REACHED at 200."
-  addToWishlist(productId: ID!): Boolean!
+  "Favourites a product; one already favourited is not an error (even with a full list). LIMIT_REACHED at 200. NOT_FOUND (errors) for a product catalog does not show."
+  addToWishlist(productId: ID!): WishlistPayload!
   "Unfavourites a product; one that is not there is not an error."
-  removeFromWishlist(productId: ID!): Boolean!
+  removeFromWishlist(productId: ID!): WishlistPayload!
 }

@@ -1,10 +1,11 @@
-package auth
+package staffapi
 
 import (
 	"context"
 	"net/http"
 	"slices"
 
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/rest"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/user"
 )
 
@@ -20,7 +21,7 @@ func (h *StaffAdminHandler) requesterHoldsAdmin(requester func(ctx context.Conte
 			if staff, err = h.admin.ListStaff(r.Context()); err == nil && !slices.ContainsFunc(staff, func(s user.StaffMember) bool {
 				return s.UserID == by && slices.ContainsFunc(s.Roles, func(x user.StaffRole) bool { return x.Role == "ADMIN" })
 			}) {
-				fail(w, http.StatusNotFound, "NOT_FOUND", "Not found.")
+				rest.Fail(w, http.StatusNotFound, "NOT_FOUND", "Not found.")
 				return
 			}
 		}

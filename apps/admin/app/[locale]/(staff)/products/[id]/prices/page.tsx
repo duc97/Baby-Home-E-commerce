@@ -7,6 +7,9 @@ import { productPath, skuLabel, type Product, type Sku } from "@/lib/catalog";
 import { toTimestamp, vnd, when } from "@/lib/format";
 import { Btn, Card, ErrorText, Field, useAction, useLoad } from "@/components/ui";
 import { ProductTabs, useProduct } from "@/components/product/ProductTabs";
+import { SkuPicker } from "@/components/product/SkuPicker";
+import type { ProductWrite } from "@/lib/wire";
+import type { SetSkuPriceRequestJson } from "@/lib/gen/catalog/v1/admin_pb";
 
 type PriceApproval = {
   id: string;
@@ -43,7 +46,7 @@ export default function PricesPage() {
       p.reload();
     });
 
-  const write = (rest: string, body: Record<string, unknown>) =>
+  const write = (rest: string, body: ProductWrite) =>
     act.run(async () => {
       if (!product) return;
       p.setData(
@@ -60,7 +63,12 @@ export default function PricesPage() {
     act.run(async () => {
       if (!product) return;
       const path = productPath(product.id, `/skus/${sku.id}/price`);
-      const body = { version: product.version, priceVnd, compareAtPriceVnd };
+      // int64 travels as a string: proto3 JSON's canonical form, which the generated types require.
+      const body = {
+        version: product.version,
+        priceVnd: String(priceVnd),
+        compareAtPriceVnd: String(compareAtPriceVnd),
+      } satisfies SetSkuPriceRequestJson;
       try {
         filed(await api<Product>("POST", path, body));
       } catch (e) {
@@ -179,12 +187,7 @@ export default function PricesPage() {
             </table>
             <NewSchedule key={product.version} skus={skus} busy={act.busy} onCreate={write} />
           </Card>
-          <NewCombo
-            key={product.version}
-            skus={skus}
-            busy={act.busy}
-            onCreate={(b) => write("/bundles", b)}
-          />
+          <NewCombo key={product.version} busy={act.busy} onCreate={(b) => write("/bundles", b)} />
         </>
       )}
     </div>
@@ -308,16 +311,13 @@ function NewSchedule({
 }
 
 function NewCombo({
-  skus,
   busy,
   onCreate,
 }: {
-  skus: Sku[];
   busy: boolean;
   onCreate: (b: Record<string, unknown>) => void;
 }) {
   const t = useTranslations("prices");
-  const locale = useLocale();
   const [s, setS] = useState({ skuCode: "", priceVnd: 0, compareAtPriceVnd: 0, weightGrams: 0 });
   const [parts, setParts] = useState([
     { skuId: "", qty: 1 },
@@ -328,15 +328,6 @@ function NewCombo({
   return (
     <Card title={t("combo")}>
       <p className="mb-2 text-sm text-muted">{t("comboHint")}</p>
-      <datalist id="own-skus">
-        {skus
-          .filter((k) => !k.isBundle)
-          .map((k) => (
-            <option key={k.id} value={k.id}>
-              {skuLabel(k, locale)}
-            </option>
-          ))}
-      </datalist>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -367,13 +358,7 @@ function NewCombo({
         {parts.map((x, i) => (
           <div key={i} className="flex flex-wrap items-end gap-3">
             <Field label={t("componentSku")}>
-              <input
-                list="own-skus"
-                value={x.skuId}
-                onChange={(e) => setPart(i, { skuId: e.target.value })}
-                className="w-96 font-mono"
-                required
-              />
+              <SkuPicker onChange={(skuId) => setPart(i, { skuId })} />
             </Field>
             <Field label={t("qty")}>
               <input

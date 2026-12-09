@@ -11,7 +11,15 @@ import {
   WardsQuery,
 } from "@/lib/api/queries";
 import { gql } from "@/lib/gql";
-import { ErrorText, KNOWN_ERRORS, Panel, errorCode, inputClass, type Profile } from "./shared";
+import {
+  ErrorText,
+  KNOWN_ERRORS,
+  Panel,
+  errorCode,
+  inputClass,
+  refused,
+  type Profile,
+} from "./shared";
 
 type Division = { code: string; name: string };
 
@@ -57,17 +65,21 @@ export function AddressTab({ profile, reload }: { profile: Profile; reload: () =
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const v = (k: string) => String(f.get(k) ?? "").trim();
-    const ok = await call(() =>
-      gql(AddAddressMutation, {
-        input: {
-          label: v("label"),
-          recipientName: v("recipientName"),
-          phone: v("phone"),
-          provinceCode: v("provinceCode"),
-          wardCode: v("wardCode"),
-          streetLine: v("streetLine"),
-        },
-      }),
+    const ok = await call(async () =>
+      refused(
+        (
+          await gql(AddAddressMutation, {
+            input: {
+              label: v("label"),
+              recipientName: v("recipientName"),
+              phone: v("phone"),
+              provinceCode: v("provinceCode"),
+              wardCode: v("wardCode"),
+              streetLine: v("streetLine"),
+            },
+          })
+        ).addAddress,
+      ),
     );
     if (ok) setAdding(false);
   }
@@ -187,7 +199,13 @@ export function AddressTab({ profile, reload }: { profile: Profile; reload: () =
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void call(() => gql(SetDefaultAddressMutation, { id: a.id }))}
+                    onClick={() =>
+                      void call(async () =>
+                        refused(
+                          (await gql(SetDefaultAddressMutation, { id: a.id })).setDefaultAddress,
+                        ),
+                      )
+                    }
                     className="text-coral-text"
                   >
                     {t("makeDefault")}
@@ -196,7 +214,11 @@ export function AddressTab({ profile, reload }: { profile: Profile; reload: () =
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void call(() => gql(RemoveAddressMutation, { id: a.id }))}
+                  onClick={() =>
+                    void call(async () =>
+                      refused((await gql(RemoveAddressMutation, { id: a.id })).removeAddress),
+                    )
+                  }
                   className="text-muted-4 hover:text-coral-dark"
                 >
                   {t("deleteAction")}

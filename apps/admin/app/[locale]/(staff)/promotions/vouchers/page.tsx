@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { newId, toTimestamp, vnd, when } from "@/lib/format";
 import { voucherValue, type Voucher, type VoucherApproval } from "@/lib/promotion";
 import { Btn, Card, ErrorText, Field, useAction, useLoad } from "@/components/ui";
+import type { CreateVoucherRequestJson } from "@/lib/gen/order/v1/admin_pb";
 
 const STATUSES = ["", "scheduled", "active", "ended"] as const;
 
@@ -206,10 +207,13 @@ function NewVoucher({ onCreated }: { onCreated: (v: Voucher) => void }) {
             const r = await api<{ voucher: Voucher }>("POST", "promotions/vouchers", {
               ...s,
               id,
-              value: s.kind === "PERCENT" ? Math.round(s.value * 100) : s.value,
+              // int64 travels as a string (proto3 JSON), as the generated request type requires.
+              value: String(s.kind === "PERCENT" ? Math.round(s.value * 100) : s.value),
+              maxDiscountVnd: String(s.maxDiscountVnd),
+              minOrderTotalVnd: String(s.minOrderTotalVnd),
               startsAt: toTimestamp(s.startsAt),
               endsAt: toTimestamp(s.endsAt),
-            });
+            } satisfies CreateVoucherRequestJson);
             onCreated(r.voucher);
           });
         }}

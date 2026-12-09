@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import type { Product, Translation } from "@/lib/catalog";
 import { Btn, Field } from "@/components/ui";
+import { categoryLabel, useTaxonomy } from "@/components/product/useTaxonomy";
 
 const LOCALES = ["vi", "en"] as const;
 const AUDIENCES = ["BABY", "MOTHER", "PREGNANCY"];
@@ -71,6 +72,7 @@ export function FieldsForm({
   children?: ReactNode;
 }) {
   const t = useTranslations("product");
+  const { brands, categories } = useTaxonomy();
   const [s, setS] = useState(() => fromProduct(product));
   const [badJson, setBadJson] = useState(false);
   const set = (patch: Partial<State>) => setS((o) => ({ ...o, ...patch }));
@@ -95,14 +97,28 @@ export function FieldsForm({
     >
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <Field label={t("brandId")}>
-          <input value={s.brandId} onChange={(e) => set({ brandId: e.target.value })} required />
+          <select value={s.brandId} onChange={(e) => set({ brandId: e.target.value })} required>
+            <option value="">{t("choose")}</option>
+            {brands.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
         </Field>
         <Field label={t("categoryId")}>
-          <input
+          <select
             value={s.categoryId}
             onChange={(e) => set({ categoryId: e.target.value })}
             required
-          />
+          >
+            <option value="">{t("choose")}</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {categoryLabel(c)}
+              </option>
+            ))}
+          </select>
         </Field>
         <Field label={t("audience")}>
           <select value={s.audience} onChange={(e) => set({ audience: e.target.value })}>

@@ -1,0 +1,18 @@
+# TypeScript types of the staff REST API for apps/admin (cd apps/admin && pnpm generate). The gateway's staff-api
+# answers with protojson of these messages (backend/services/gateway/internal/staffapi), so the generated *Json types
+# are the wire contract: changing a field here fails apps/admin's type-check instead of breaking a page at runtime.
+version: v2
+inputs:
+  - directory: .
+    paths:
+      - catalog/v1/admin.proto
+      - content/v1/admin.proto
+      - order/v1/admin.proto
+plugins:
+  - local: ../../../apps/admin/node_modules/.bin/protoc-gen-es
+    out: ../../../apps/admin/lib/gen
+    include_imports: true
+    opt:
+      - target=ts
+      - json_types=true
+      - import_extension=none

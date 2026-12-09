@@ -25,6 +25,12 @@ import "google/protobuf/timestamp.proto";
 service CatalogAdminService {
   // GetAdminProduct returns the product in any status, with every translation, axis, SKU and old slug.
   rpc GetAdminProduct(GetAdminProductRequest) returns (GetAdminProductResponse);
+  // ListAdminProducts lists products of the given statuses, most recently changed first.
+  rpc ListAdminProducts(ListAdminProductsRequest) returns (ListAdminProductsResponse);
+  // ListAdminSkus finds SKUs for a picker: by the start of the code, a barcode or part of the product name.
+  rpc ListAdminSkus(ListAdminSkusRequest) returns (ListAdminSkusResponse);
+  // ListAdminTaxonomy returns every brand and category, for the pickers and filters.
+  rpc ListAdminTaxonomy(ListAdminTaxonomyRequest) returns (ListAdminTaxonomyResponse);
   // CreateProduct creates a DRAFT product and one SKU per combination of its axes' values (one
   // SKU with no axes), all with sku_defaults' price and weight. At most 3 axes, 20 values each, 100 SKUs.
   rpc CreateProduct(CreateProductRequest) returns (CreateProductResponse);
@@ -62,6 +68,86 @@ service CatalogAdminService {
   rpc ReceiveStock(ReceiveStockRequest) returns (ReceiveStockResponse);
   // AdjustStock sets lots to counted quantities (ADJUSTMENT). Repeating an adjustment_id with the same lines is a no-op.
   rpc AdjustStock(AdjustStockRequest) returns (AdjustStockResponse);
+}
+
+message ListAdminProductsRequest {
+  // DRAFT, ACTIVE, ARCHIVED; empty means DRAFT and ACTIVE.
+  repeated string statuses = 1;
+  // Empty for all. Else a product id, the start of a SKU code, an exact barcode, or part of a name (accent-insensitive).
+  string q = 2;
+  // From a previous response; empty for the first page.
+  string page_token = 3;
+  // Optional filters. category_id includes its descendants.
+  string brand_id = 4;
+  string category_id = 5;
+  // Only products with an active SKU that has nothing left to sell.
+  bool only_out_of_stock = 6;
+}
+
+message ListAdminProductsResponse {
+  repeated AdminProductRow products = 1;
+  // Empty at the end.
+  string next_page_token = 2;
+}
+
+message AdminProductRow {
+  string id = 1;
+  string status = 2;
+  // Vietnamese, or English when there is none.
+  string name = 3;
+  // Last change to the product itself (not to its stock).
+  google.protobuf.Timestamp updated_at = 4;
+  // What the product sells for now, a running schedule included; 0 until it has an active SKU.
+  int64 selling_price_vnd = 5;
+  bool on_schedule = 6;
+  int32 active_skus = 7;
+  int32 total_skus = 8;
+  // Active SKUs with nothing left to sell (bundles excluded).
+  int32 out_of_stock_skus = 9;
+  // on_hand - reserved over the SKUs, bundles excluded.
+  int32 available = 10;
+  // Set when q matched a SKU code or barcode: the first such SKU.
+  string matched_sku_code = 11;
+  // The version a status change must name.
+  int32 version = 12;
+}
+
+message ListAdminTaxonomyRequest {}
+
+message ListAdminTaxonomyResponse {
+  repeated AdminBrand brands = 1;
+  // Parents before their children.
+  repeated AdminCategory categories = 2;
+}
+
+message AdminBrand {
+  string id = 1;
+  string name = 2;
+}
+
+message AdminCategory {
+  string id = 1;
+  // Vietnamese, or English when there is none.
+  string name = 2;
+  // 1 for a root.
+  int32 depth = 3;
+}
+
+message ListAdminSkusRequest {
+  // Required.
+  string q = 1;
+}
+
+// At most 20 SKUs, by code.
+message ListAdminSkusResponse {
+  repeated AdminSkuRow skus = 1;
+}
+
+message AdminSkuRow {
+  string id = 1;
+  string sku_code = 2;
+  string product_id = 3;
+  string product_name = 4;
 }
 
 message GetAdminProductRequest {

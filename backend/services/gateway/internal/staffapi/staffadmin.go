@@ -1,4 +1,7 @@
-package auth
+// Package staffapi serves the staff app's REST API on the staff-api listener (/admin/api/v1/..., backend-plan.md §3.1):
+// staff management and step-up, and the admin routes of catalog, promotions, content and orders. Every route sits behind
+// RequireStaff; sign-in itself (passkey ceremonies, the admin cookies) is internal/auth.
+package staffapi
 
 import (
 	"context"
@@ -15,6 +18,8 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/telemetry"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/graph/model"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/auth"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/rest"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/user"
 )
 
@@ -58,9 +63,9 @@ type StaffVerifier interface {
 func RequireStaff(v StaffVerifier) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			c, err := r.Cookie(adminAccessCookie)
+			c, err := r.Cookie(auth.AdminAccessCookie)
 			if err != nil {
-				fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in.")
+				rest.Fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in.")
 				return
 			}
 			_, sid, res := v.Verify(r.Context(), c.Value)
@@ -69,9 +74,9 @@ func RequireStaff(v StaffVerifier) func(http.Handler) http.Handler {
 				ctx := context.WithValue(user.WithStaffToken(r.Context(), c.Value), staffSIDKey{}, sid)
 				next.ServeHTTP(w, r.WithContext(ctx))
 			case authn.Unavailable:
-				fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
+				rest.Fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
 			default:
-				fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in.")
+				rest.Fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in.")
 			}
 		})
 	}
@@ -112,7 +117,7 @@ func (h *StaffAdminHandler) limited(w http.ResponseWriter, r *http.Request, kind
 	if wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 		telemetry.Count(r.Context(), "staff_read_limited_total", "kind", kind)
-		fail(w, http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests. Try again later.")
+		rest.Fail(w, http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests. Try again later.")
 	}
 	return wait > 0
 }
@@ -142,7 +147,7 @@ func (h *StaffAdminHandler) Register(mux *http.ServeMux, require func(http.Handl
 	for path, fn := range map[string]http.HandlerFunc{"roles/grant": h.grant, "roles/revoke": h.revoke, "enroll-code": h.enrollCode} {
 		step := h.stepUp(fn)
 		mux.Handle("POST /admin/api/v1/staff/"+path, require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if fetchSite(w, r, true) {
+			if rest.FetchSite(w, r, true) {
 				step(w, r)
 			}
 		})))
@@ -151,7 +156,7 @@ func (h *StaffAdminHandler) Register(mux *http.ServeMux, require func(http.Handl
 	for action, fn := range map[string]http.HandlerFunc{"approve": h.approve, "reject": h.reject} {
 		step := h.stepUp(fn)
 		mux.Handle("POST /admin/api/v1/staff/approvals/{id}/"+action, require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if fetchSite(w, r, true) {
+			if rest.FetchSite(w, r, true) {
 				step(w, r)
 			}
 		})))
@@ -159,23 +164,23 @@ func (h *StaffAdminHandler) Register(mux *http.ServeMux, require func(http.Handl
 	mux.Handle("GET /admin/api/v1/passkeys", require(http.HandlerFunc(h.passkeys)))
 	revoke := h.stepUp(h.revokePasskey)
 	mux.Handle("POST /admin/api/v1/passkeys/{id}/revoke", require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if fetchSite(w, r, true) {
+		if rest.FetchSite(w, r, true) {
 			revoke(w, r)
 		}
 	})))
 	mux.Handle("POST /admin/api/v1/sessions/end", require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !fetchSite(w, r, true) || !decode(w, r, maxEmptyBody, &struct{}{}) {
+		if !rest.FetchSite(w, r, true) || !rest.Decode(w, r, maxEmptyBody, &struct{}{}) {
 			return
 		}
 		if err := h.admin.LogoutAllSessions(r.Context()); err != nil {
 			h.fail(w, r, err)
 			return
 		}
-		ok(w, map[string]any{})
+		rest.OK(w, map[string]any{})
 	})))
 	h.registerStepUp(mux, require)
 	mux.Handle("POST /admin/api/v1/staff/{id}/contact", require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !fetchSite(w, r, true) || h.spent(w, r, true) || !decode(w, r, maxEmptyBody, &struct{}{}) {
+		if !rest.FetchSite(w, r, true) || h.spent(w, r, true) || !rest.Decode(w, r, maxEmptyBody, &struct{}{}) {
 			return
 		}
 		phone, name, err := h.admin.RevealStaffContact(r.Context(), r.PathValue("id"))
@@ -184,7 +189,7 @@ func (h *StaffAdminHandler) Register(mux *http.ServeMux, require func(http.Handl
 			return
 		}
 		telemetry.Count(r.Context(), "pii_reveal_total", "entity", "user")
-		ok(w, map[string]string{"phone": phone, "fullName": name})
+		rest.OK(w, map[string]string{"phone": phone, "fullName": name})
 	})))
 	h.registerCatalog(mux, require)
 	if h.promo != nil {
@@ -204,12 +209,12 @@ func (h *StaffAdminHandler) list(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	ok(w, ms)
+	rest.OK(w, ms)
 }
 
 func (h *StaffAdminHandler) grant(w http.ResponseWriter, r *http.Request) {
 	var b struct{ Phone, Role string }
-	if !decode(w, r, maxAdminBody, &b) {
+	if !rest.Decode(w, r, maxAdminBody, &b) {
 		return
 	}
 	id, pending, err := h.admin.GrantRole(r.Context(), b.Phone, b.Role)
@@ -217,7 +222,7 @@ func (h *StaffAdminHandler) grant(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	ok(w, map[string]string{"userId": id, "pendingId": pending})
+	rest.OK(w, map[string]string{"userId": id, "pendingId": pending})
 }
 
 func (h *StaffAdminHandler) revoke(w http.ResponseWriter, r *http.Request) {
@@ -225,7 +230,7 @@ func (h *StaffAdminHandler) revoke(w http.ResponseWriter, r *http.Request) {
 		UserID string `json:"userId"`
 		Role   string `json:"role"`
 	}
-	if !decode(w, r, maxAdminBody, &b) {
+	if !rest.Decode(w, r, maxAdminBody, &b) {
 		return
 	}
 	pending, err := h.admin.RevokeRole(r.Context(), b.UserID, b.Role)
@@ -233,14 +238,14 @@ func (h *StaffAdminHandler) revoke(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	ok(w, map[string]string{"pendingId": pending})
+	rest.OK(w, map[string]string{"pendingId": pending})
 }
 
 func (h *StaffAdminHandler) enrollCode(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		UserID string `json:"userId"`
 	}
-	if !decode(w, r, maxAdminBody, &b) {
+	if !rest.Decode(w, r, maxAdminBody, &b) {
 		return
 	}
 	pending, err := h.admin.IssueEnrollCode(r.Context(), b.UserID)
@@ -248,7 +253,7 @@ func (h *StaffAdminHandler) enrollCode(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	ok(w, map[string]string{"pendingId": pending})
+	rest.OK(w, map[string]string{"pendingId": pending})
 }
 
 func (h *StaffAdminHandler) approvals(w http.ResponseWriter, r *http.Request) {
@@ -257,11 +262,11 @@ func (h *StaffAdminHandler) approvals(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	ok(w, as)
+	rest.OK(w, as)
 }
 
 func (h *StaffAdminHandler) approve(w http.ResponseWriter, r *http.Request) {
-	if !decode(w, r, maxEmptyBody, &struct{}{}) {
+	if !rest.Decode(w, r, maxEmptyBody, &struct{}{}) {
 		return
 	}
 	code, exp, err := h.admin.ApproveAction(r.Context(), r.PathValue("id"))
@@ -273,18 +278,18 @@ func (h *StaffAdminHandler) approve(w http.ResponseWriter, r *http.Request) {
 	if code != "" {
 		res["enrollCode"], res["expiresAt"] = code, exp
 	}
-	ok(w, res)
+	rest.OK(w, res)
 }
 
 func (h *StaffAdminHandler) reject(w http.ResponseWriter, r *http.Request) {
-	if !decode(w, r, maxEmptyBody, &struct{}{}) {
+	if !rest.Decode(w, r, maxEmptyBody, &struct{}{}) {
 		return
 	}
 	if err := h.admin.RejectAction(r.Context(), r.PathValue("id")); err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	ok(w, map[string]any{})
+	rest.OK(w, map[string]any{})
 }
 
 func (h *StaffAdminHandler) passkeys(w http.ResponseWriter, r *http.Request) {
@@ -293,18 +298,18 @@ func (h *StaffAdminHandler) passkeys(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	ok(w, ps)
+	rest.OK(w, ps)
 }
 
 func (h *StaffAdminHandler) revokePasskey(w http.ResponseWriter, r *http.Request) {
-	if !decode(w, r, maxEmptyBody, &struct{}{}) {
+	if !rest.Decode(w, r, maxEmptyBody, &struct{}{}) {
 		return
 	}
 	if err := h.admin.RevokeMyPasskey(r.Context(), r.PathValue("id")); err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	ok(w, map[string]any{})
+	rest.OK(w, map[string]any{})
 }
 
 // fail maps the raw connect code of user or catalog. Its own table, not the shopper's: UNAUTHENTICATED here
@@ -319,28 +324,28 @@ func (h *StaffAdminHandler) fail(w http.ResponseWriter, r *http.Request, err err
 	}
 	reason := ce.Meta().Get("Error-Reason")
 	if r, known := catalogReasons[reason]; known && (ce.Code() == connect.CodeInvalidArgument || ce.Code() == connect.CodeAlreadyExists || ce.Code() == connect.CodeFailedPrecondition) {
-		fail(w, r.status, reason, r.message)
+		rest.Fail(w, r.status, reason, r.message)
 		return
 	}
 	switch {
 	case ce.Code() == connect.CodeInvalidArgument:
-		fail(w, http.StatusBadRequest, "INVALID_REQUEST", "The request is not valid.")
+		rest.Fail(w, http.StatusBadRequest, "INVALID_REQUEST", "The request is not valid.")
 	case ce.Code() == connect.CodeUnauthenticated:
-		fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in.")
+		rest.Fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in.")
 	case ce.Code() == connect.CodePermissionDenied:
-		fail(w, http.StatusForbidden, "FORBIDDEN", "Not allowed.")
+		rest.Fail(w, http.StatusForbidden, "FORBIDDEN", "Not allowed.")
 	case ce.Code() == connect.CodeNotFound:
-		fail(w, http.StatusNotFound, "NOT_FOUND", "Not found.")
+		rest.Fail(w, http.StatusNotFound, "NOT_FOUND", "Not found.")
 	case ce.Code() == connect.CodeAlreadyExists:
-		fail(w, http.StatusConflict, "ALREADY_EXISTS", "Already granted.")
+		rest.Fail(w, http.StatusConflict, "ALREADY_EXISTS", "Already granted.")
 	case ce.Code() == connect.CodeFailedPrecondition && reason == "ADMIN_LIMIT":
-		fail(w, http.StatusConflict, "ADMIN_LIMIT", "There are already 5 admins.")
+		rest.Fail(w, http.StatusConflict, "ADMIN_LIMIT", "There are already 5 admins.")
 	case ce.Code() == connect.CodeFailedPrecondition && reason == "LAST_ADMIN":
-		fail(w, http.StatusConflict, "LAST_ADMIN", "This is the last admin.")
+		rest.Fail(w, http.StatusConflict, "LAST_ADMIN", "This is the last admin.")
 	case ce.Code() == connect.CodeFailedPrecondition && reason == "LAST_PASSKEY":
-		fail(w, http.StatusConflict, "LAST_PASSKEY", "This is your only passkey.")
+		rest.Fail(w, http.StatusConflict, "LAST_PASSKEY", "This is your only passkey.")
 	case ce.Code() == connect.CodeFailedPrecondition && reason == "STEP_UP_REQUIRED":
-		fail(w, http.StatusForbidden, "STEP_UP_REQUIRED", "Confirm this with your passkey.")
+		rest.Fail(w, http.StatusForbidden, "STEP_UP_REQUIRED", "Confirm this with your passkey.")
 	default:
 		h.unavailable(w, r, err)
 	}
@@ -350,5 +355,5 @@ func (h *StaffAdminHandler) unavailable(w http.ResponseWriter, r *http.Request, 
 	if !errors.Is(err, user.ErrUnavailable) && !errors.Is(err, model.ErrShed) { // shed by the breaker or the bulkhead: nothing new to say
 		h.log.WarnContext(r.Context(), "upstream call failed", "code", connect.CodeOf(err).String())
 	}
-	fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
+	rest.Fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
 }

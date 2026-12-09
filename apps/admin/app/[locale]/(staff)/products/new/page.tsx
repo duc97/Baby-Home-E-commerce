@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import type { Product } from "@/lib/catalog";
 import { Btn, Card, ErrorText, Field, useAction } from "@/components/ui";
 import { FieldsForm } from "@/components/product/FieldsForm";
+import type { CreateProductRequestJson } from "@/lib/gen/catalog/v1/admin_pb";
 
 type Axis = { en: string; vi: string; values: string };
 
@@ -45,8 +46,8 @@ export default function NewProductPage() {
                   names: { en: a.en, ...(a.vi ? { vi: a.vi } : {}) },
                   values: values(a.values),
                 })),
-                skuDefaults: defaults,
-              });
+                skuDefaults: { ...defaults, priceVnd: String(defaults.priceVnd) },
+              } satisfies CreateProductRequestJson);
               router.replace(`/products/${p.id}`);
             })
           }

@@ -1,0 +1,46 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "staffapi",
+    srcs = [
+        "limits.go",
+        "staffadmin.go",
+        "staffcatalog.go",
+        "staffcontent.go",
+        "stafforder.go",
+        "staffpromotion.go",
+        "staffrequester.go",
+        "staffstepup.go",
+        "staffwrites.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/staffapi",
+    visibility = ["//backend/services/gateway:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/authn",
+        "//backend/libs/go-common/logging",
+        "//backend/libs/go-common/telemetry",
+        "//backend/libs/proto/gen/go/catalog/v1:catalog",
+        "//backend/libs/proto/gen/go/content/v1:content",
+        "//backend/libs/proto/gen/go/order/v1:order",
+        "//backend/services/gateway/graph/model",
+        "//backend/services/gateway/internal/auth",
+        "//backend/services/gateway/internal/rest",
+        "//backend/services/gateway/internal/user",
+        "@com_connectrpc_connect//:connect",
+        "@io_opentelemetry_go_otel//:otel",
+        "@io_opentelemetry_go_otel_metric//:metric",
+        "@org_golang_google_protobuf//encoding/protojson",
+        "@org_golang_google_protobuf//proto",
+    ],
+)
+
+go_test(
+    name = "staffapi_test",
+    srcs = [
+        "staffreads_test.go",
+        "staffrequester_test.go",
+        "staffwrites_test.go",
+    ],
+    embed = [":staffapi"],
+    deps = ["//backend/services/gateway/internal/user"],
+)

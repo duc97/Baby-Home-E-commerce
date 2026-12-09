@@ -6,3 +6,4 @@ set -euo pipefail
 (cd apps/storefront && pnpm exec lint-staged)
 backend/scripts/pre-commit.sh
 packages/api-client/scripts/pre-commit.sh
+apps/admin/scripts/pre-commit.sh

@@ -307,3 +307,61 @@ ORDER BY l.expires_on NULLS LAST, l.received_at, l.id;
 -- caller has not locked. Taken before the inventory locks, always first.
 -- name: LockStockRef :exec
 SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(key)::text, 0));
+
+-- The product list. q_like is q with % _ \ escaped; q is "" for no search. A search is the union of what the
+-- indexes serve: a product id (product_id), the start of a SKU code (skus_code_prefix_idx), a barcode, part of
+-- a name (the trigram index). Stock counts only the default warehouse and leaves bundles out (they hold none).
+-- name: ListAdminProducts :many
+SELECT p.id, p.status, p.version, p.updated_at, COALESCE(p.listing_price, 0)::bigint AS selling_price,
+  COALESCE(vi.name, en.name, '')::text AS name,
+  EXISTS (SELECT 1 FROM sku_price_schedules sc JOIN skus k ON k.id = sc.sku_id
+          WHERE k.product_id = p.id AND sc.starts_at <= now() AND sc.ends_at > now()) AS on_schedule,
+  st.active_skus::int, st.total_skus::int, st.out_of_stock_skus::int, st.available::int,
+  COALESCE((SELECT k.sku_code FROM skus k
+            WHERE k.product_id = p.id AND sqlc.arg(q)::text <> ''
+              AND (lower(k.sku_code) LIKE lower(sqlc.arg(q_like)::text) || '%' OR k.barcode = sqlc.arg(q))
+            ORDER BY k.sort_order LIMIT 1), '')::text AS matched_sku_code
+FROM products p
+LEFT JOIN product_translations vi ON vi.product_id = p.id AND vi.locale = 'vi'
+LEFT JOIN product_translations en ON en.product_id = p.id AND en.locale = 'en'
+CROSS JOIN LATERAL (
+  SELECT count(*) FILTER (WHERE s.is_active) AS active_skus, count(*) AS total_skus,
+         count(*) FILTER (WHERE s.is_active AND NOT s.is_bundle AND COALESCE(i.on_hand - i.reserved, 0) <= 0) AS out_of_stock_skus,
+         COALESCE(sum(i.on_hand - i.reserved) FILTER (WHERE NOT s.is_bundle), 0) AS available
+  FROM skus s LEFT JOIN inventory i ON i.sku_id = s.id AND i.warehouse_id = (SELECT id FROM warehouses WHERE is_default)
+  WHERE s.product_id = p.id) st
+WHERE p.status = ANY(sqlc.arg(statuses)::text[])
+  AND (sqlc.narg(brand_id)::uuid IS NULL OR p.brand_id = sqlc.narg(brand_id))
+  AND (sqlc.narg(category_id)::uuid IS NULL OR p.category_path @> ARRAY[sqlc.narg(category_id)::uuid])
+  AND (NOT sqlc.arg(only_out_of_stock)::bool OR st.out_of_stock_skus > 0)
+  AND (sqlc.arg(q)::text = '' OR p.id IN (
+        SELECT sqlc.narg(product_id)::uuid
+        UNION SELECT h.product_id FROM skus h WHERE lower(h.sku_code) LIKE lower(sqlc.arg(q_like)::text) || '%'
+        UNION SELECT h.product_id FROM skus h WHERE h.barcode = sqlc.arg(q)
+        UNION SELECT t.product_id FROM product_translations t WHERE t.search_name LIKE '%' || lower(f_unaccent(sqlc.arg(q_like)::text)) || '%'))
+  AND (sqlc.narg(after_at)::timestamptz IS NULL OR (p.updated_at, p.id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY p.updated_at DESC, p.id DESC LIMIT sqlc.arg(max_rows);
+
+-- The SKU picker: the same matches as the product list, one row per SKU. At most 20.
+-- name: SearchAdminSkus :many
+SELECT k.id, k.sku_code, k.product_id, COALESCE(vi.name, en.name, '')::text AS product_name
+FROM skus k
+LEFT JOIN product_translations vi ON vi.product_id = k.product_id AND vi.locale = 'vi'
+LEFT JOIN product_translations en ON en.product_id = k.product_id AND en.locale = 'en'
+WHERE k.id IN (
+  SELECT h.id FROM skus h WHERE lower(h.sku_code) LIKE lower(sqlc.arg(q_like)::text) || '%'
+  UNION SELECT h.id FROM skus h WHERE h.barcode = sqlc.arg(q)
+  UNION SELECT s.id FROM skus s JOIN product_translations t ON t.product_id = s.product_id
+        WHERE t.search_name LIKE '%' || lower(f_unaccent(sqlc.arg(q_like)::text)) || '%')
+ORDER BY k.sku_code LIMIT 20;
+
+-- Brands and categories for the staff pickers; a child's path begins with its parent's, so ordering by path puts it right after.
+-- name: ListAdminBrands :many
+SELECT id, name FROM brands ORDER BY name;
+
+-- name: ListAdminCategories :many
+SELECT c.id, COALESCE(vi.name, en.name, '')::text AS name, array_length(c.path, 1)::int AS depth
+FROM categories c
+LEFT JOIN category_translations vi ON vi.category_id = c.id AND vi.locale = 'vi'
+LEFT JOIN category_translations en ON en.category_id = c.id AND en.locale = 'en'
+ORDER BY c.path;

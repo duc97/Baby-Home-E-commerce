@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/rest"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/session"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/user"
 )
@@ -34,30 +35,30 @@ func NewStaffHint(users StaffChecker, logger *slog.Logger) *StaffHint {
 func (h *StaffHint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
-		fail(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Use GET.")
+		rest.Fail(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Use GET.")
 		return
 	}
 	id := session.From(r.Context())
 	switch {
 	case id.Unavailable:
-		fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
+		rest.Fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
 		return
 	case id.UserID == "":
-		fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in again.")
+		rest.Fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in again.")
 		return
 	}
 	staff, err := h.users.IsStaff(r.Context())
 	switch {
 	case errors.Is(err, user.ErrWrongCode): // UNAUTHENTICATED: the session was ended or the account is closed
-		fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in again.")
+		rest.Fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in again.")
 		return
 	case err != nil:
 		if err != user.ErrUnavailable {
 			h.log.WarnContext(r.Context(), "staff hint failed", "error", err)
 		}
-		fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
+		rest.Fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	ok(w, map[string]bool{"staff": staff})
+	rest.OK(w, map[string]bool{"staff": staff})
 }

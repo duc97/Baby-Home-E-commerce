@@ -36,6 +36,15 @@ const (
 	// CatalogAdminServiceGetAdminProductProcedure is the fully-qualified name of the
 	// CatalogAdminService's GetAdminProduct RPC.
 	CatalogAdminServiceGetAdminProductProcedure = "/catalog.v1.CatalogAdminService/GetAdminProduct"
+	// CatalogAdminServiceListAdminProductsProcedure is the fully-qualified name of the
+	// CatalogAdminService's ListAdminProducts RPC.
+	CatalogAdminServiceListAdminProductsProcedure = "/catalog.v1.CatalogAdminService/ListAdminProducts"
+	// CatalogAdminServiceListAdminSkusProcedure is the fully-qualified name of the
+	// CatalogAdminService's ListAdminSkus RPC.
+	CatalogAdminServiceListAdminSkusProcedure = "/catalog.v1.CatalogAdminService/ListAdminSkus"
+	// CatalogAdminServiceListAdminTaxonomyProcedure is the fully-qualified name of the
+	// CatalogAdminService's ListAdminTaxonomy RPC.
+	CatalogAdminServiceListAdminTaxonomyProcedure = "/catalog.v1.CatalogAdminService/ListAdminTaxonomy"
 	// CatalogAdminServiceCreateProductProcedure is the fully-qualified name of the
 	// CatalogAdminService's CreateProduct RPC.
 	CatalogAdminServiceCreateProductProcedure = "/catalog.v1.CatalogAdminService/CreateProduct"
@@ -90,6 +99,12 @@ const (
 type CatalogAdminServiceClient interface {
 	// GetAdminProduct returns the product in any status, with every translation, axis, SKU and old slug.
 	GetAdminProduct(context.Context, *connect.Request[v1.GetAdminProductRequest]) (*connect.Response[v1.GetAdminProductResponse], error)
+	// ListAdminProducts lists products of the given statuses, most recently changed first.
+	ListAdminProducts(context.Context, *connect.Request[v1.ListAdminProductsRequest]) (*connect.Response[v1.ListAdminProductsResponse], error)
+	// ListAdminSkus finds SKUs for a picker: by the start of the code, a barcode or part of the product name.
+	ListAdminSkus(context.Context, *connect.Request[v1.ListAdminSkusRequest]) (*connect.Response[v1.ListAdminSkusResponse], error)
+	// ListAdminTaxonomy returns every brand and category, for the pickers and filters.
+	ListAdminTaxonomy(context.Context, *connect.Request[v1.ListAdminTaxonomyRequest]) (*connect.Response[v1.ListAdminTaxonomyResponse], error)
 	// CreateProduct creates a DRAFT product and one SKU per combination of its axes' values (one
 	// SKU with no axes), all with sku_defaults' price and weight. At most 3 axes, 20 values each, 100 SKUs.
 	CreateProduct(context.Context, *connect.Request[v1.CreateProductRequest]) (*connect.Response[v1.CreateProductResponse], error)
@@ -144,6 +159,24 @@ func NewCatalogAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+CatalogAdminServiceGetAdminProductProcedure,
 			connect.WithSchema(catalogAdminServiceMethods.ByName("GetAdminProduct")),
+			connect.WithClientOptions(opts...),
+		),
+		listAdminProducts: connect.NewClient[v1.ListAdminProductsRequest, v1.ListAdminProductsResponse](
+			httpClient,
+			baseURL+CatalogAdminServiceListAdminProductsProcedure,
+			connect.WithSchema(catalogAdminServiceMethods.ByName("ListAdminProducts")),
+			connect.WithClientOptions(opts...),
+		),
+		listAdminSkus: connect.NewClient[v1.ListAdminSkusRequest, v1.ListAdminSkusResponse](
+			httpClient,
+			baseURL+CatalogAdminServiceListAdminSkusProcedure,
+			connect.WithSchema(catalogAdminServiceMethods.ByName("ListAdminSkus")),
+			connect.WithClientOptions(opts...),
+		),
+		listAdminTaxonomy: connect.NewClient[v1.ListAdminTaxonomyRequest, v1.ListAdminTaxonomyResponse](
+			httpClient,
+			baseURL+CatalogAdminServiceListAdminTaxonomyProcedure,
+			connect.WithSchema(catalogAdminServiceMethods.ByName("ListAdminTaxonomy")),
 			connect.WithClientOptions(opts...),
 		),
 		createProduct: connect.NewClient[v1.CreateProductRequest, v1.CreateProductResponse](
@@ -248,6 +281,9 @@ func NewCatalogAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 // catalogAdminServiceClient implements CatalogAdminServiceClient.
 type catalogAdminServiceClient struct {
 	getAdminProduct     *connect.Client[v1.GetAdminProductRequest, v1.GetAdminProductResponse]
+	listAdminProducts   *connect.Client[v1.ListAdminProductsRequest, v1.ListAdminProductsResponse]
+	listAdminSkus       *connect.Client[v1.ListAdminSkusRequest, v1.ListAdminSkusResponse]
+	listAdminTaxonomy   *connect.Client[v1.ListAdminTaxonomyRequest, v1.ListAdminTaxonomyResponse]
 	createProduct       *connect.Client[v1.CreateProductRequest, v1.CreateProductResponse]
 	updateProduct       *connect.Client[v1.UpdateProductRequest, v1.UpdateProductResponse]
 	setProductStatus    *connect.Client[v1.SetProductStatusRequest, v1.SetProductStatusResponse]
@@ -269,6 +305,21 @@ type catalogAdminServiceClient struct {
 // GetAdminProduct calls catalog.v1.CatalogAdminService.GetAdminProduct.
 func (c *catalogAdminServiceClient) GetAdminProduct(ctx context.Context, req *connect.Request[v1.GetAdminProductRequest]) (*connect.Response[v1.GetAdminProductResponse], error) {
 	return c.getAdminProduct.CallUnary(ctx, req)
+}
+
+// ListAdminProducts calls catalog.v1.CatalogAdminService.ListAdminProducts.
+func (c *catalogAdminServiceClient) ListAdminProducts(ctx context.Context, req *connect.Request[v1.ListAdminProductsRequest]) (*connect.Response[v1.ListAdminProductsResponse], error) {
+	return c.listAdminProducts.CallUnary(ctx, req)
+}
+
+// ListAdminSkus calls catalog.v1.CatalogAdminService.ListAdminSkus.
+func (c *catalogAdminServiceClient) ListAdminSkus(ctx context.Context, req *connect.Request[v1.ListAdminSkusRequest]) (*connect.Response[v1.ListAdminSkusResponse], error) {
+	return c.listAdminSkus.CallUnary(ctx, req)
+}
+
+// ListAdminTaxonomy calls catalog.v1.CatalogAdminService.ListAdminTaxonomy.
+func (c *catalogAdminServiceClient) ListAdminTaxonomy(ctx context.Context, req *connect.Request[v1.ListAdminTaxonomyRequest]) (*connect.Response[v1.ListAdminTaxonomyResponse], error) {
+	return c.listAdminTaxonomy.CallUnary(ctx, req)
 }
 
 // CreateProduct calls catalog.v1.CatalogAdminService.CreateProduct.
@@ -355,6 +406,12 @@ func (c *catalogAdminServiceClient) AdjustStock(ctx context.Context, req *connec
 type CatalogAdminServiceHandler interface {
 	// GetAdminProduct returns the product in any status, with every translation, axis, SKU and old slug.
 	GetAdminProduct(context.Context, *connect.Request[v1.GetAdminProductRequest]) (*connect.Response[v1.GetAdminProductResponse], error)
+	// ListAdminProducts lists products of the given statuses, most recently changed first.
+	ListAdminProducts(context.Context, *connect.Request[v1.ListAdminProductsRequest]) (*connect.Response[v1.ListAdminProductsResponse], error)
+	// ListAdminSkus finds SKUs for a picker: by the start of the code, a barcode or part of the product name.
+	ListAdminSkus(context.Context, *connect.Request[v1.ListAdminSkusRequest]) (*connect.Response[v1.ListAdminSkusResponse], error)
+	// ListAdminTaxonomy returns every brand and category, for the pickers and filters.
+	ListAdminTaxonomy(context.Context, *connect.Request[v1.ListAdminTaxonomyRequest]) (*connect.Response[v1.ListAdminTaxonomyResponse], error)
 	// CreateProduct creates a DRAFT product and one SKU per combination of its axes' values (one
 	// SKU with no axes), all with sku_defaults' price and weight. At most 3 axes, 20 values each, 100 SKUs.
 	CreateProduct(context.Context, *connect.Request[v1.CreateProductRequest]) (*connect.Response[v1.CreateProductResponse], error)
@@ -405,6 +462,24 @@ func NewCatalogAdminServiceHandler(svc CatalogAdminServiceHandler, opts ...conne
 		CatalogAdminServiceGetAdminProductProcedure,
 		svc.GetAdminProduct,
 		connect.WithSchema(catalogAdminServiceMethods.ByName("GetAdminProduct")),
+		connect.WithHandlerOptions(opts...),
+	)
+	catalogAdminServiceListAdminProductsHandler := connect.NewUnaryHandler(
+		CatalogAdminServiceListAdminProductsProcedure,
+		svc.ListAdminProducts,
+		connect.WithSchema(catalogAdminServiceMethods.ByName("ListAdminProducts")),
+		connect.WithHandlerOptions(opts...),
+	)
+	catalogAdminServiceListAdminSkusHandler := connect.NewUnaryHandler(
+		CatalogAdminServiceListAdminSkusProcedure,
+		svc.ListAdminSkus,
+		connect.WithSchema(catalogAdminServiceMethods.ByName("ListAdminSkus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	catalogAdminServiceListAdminTaxonomyHandler := connect.NewUnaryHandler(
+		CatalogAdminServiceListAdminTaxonomyProcedure,
+		svc.ListAdminTaxonomy,
+		connect.WithSchema(catalogAdminServiceMethods.ByName("ListAdminTaxonomy")),
 		connect.WithHandlerOptions(opts...),
 	)
 	catalogAdminServiceCreateProductHandler := connect.NewUnaryHandler(
@@ -507,6 +582,12 @@ func NewCatalogAdminServiceHandler(svc CatalogAdminServiceHandler, opts ...conne
 		switch r.URL.Path {
 		case CatalogAdminServiceGetAdminProductProcedure:
 			catalogAdminServiceGetAdminProductHandler.ServeHTTP(w, r)
+		case CatalogAdminServiceListAdminProductsProcedure:
+			catalogAdminServiceListAdminProductsHandler.ServeHTTP(w, r)
+		case CatalogAdminServiceListAdminSkusProcedure:
+			catalogAdminServiceListAdminSkusHandler.ServeHTTP(w, r)
+		case CatalogAdminServiceListAdminTaxonomyProcedure:
+			catalogAdminServiceListAdminTaxonomyHandler.ServeHTTP(w, r)
 		case CatalogAdminServiceCreateProductProcedure:
 			catalogAdminServiceCreateProductHandler.ServeHTTP(w, r)
 		case CatalogAdminServiceUpdateProductProcedure:
@@ -550,6 +631,18 @@ type UnimplementedCatalogAdminServiceHandler struct{}
 
 func (UnimplementedCatalogAdminServiceHandler) GetAdminProduct(context.Context, *connect.Request[v1.GetAdminProductRequest]) (*connect.Response[v1.GetAdminProductResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("catalog.v1.CatalogAdminService.GetAdminProduct is not implemented"))
+}
+
+func (UnimplementedCatalogAdminServiceHandler) ListAdminProducts(context.Context, *connect.Request[v1.ListAdminProductsRequest]) (*connect.Response[v1.ListAdminProductsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("catalog.v1.CatalogAdminService.ListAdminProducts is not implemented"))
+}
+
+func (UnimplementedCatalogAdminServiceHandler) ListAdminSkus(context.Context, *connect.Request[v1.ListAdminSkusRequest]) (*connect.Response[v1.ListAdminSkusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("catalog.v1.CatalogAdminService.ListAdminSkus is not implemented"))
+}
+
+func (UnimplementedCatalogAdminServiceHandler) ListAdminTaxonomy(context.Context, *connect.Request[v1.ListAdminTaxonomyRequest]) (*connect.Response[v1.ListAdminTaxonomyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("catalog.v1.CatalogAdminService.ListAdminTaxonomy is not implemented"))
 }
 
 func (UnimplementedCatalogAdminServiceHandler) CreateProduct(context.Context, *connect.Request[v1.CreateProductRequest]) (*connect.Response[v1.CreateProductResponse], error) {

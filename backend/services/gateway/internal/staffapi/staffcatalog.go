@@ -1,4 +1,4 @@
-package auth
+package staffapi
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	catalogv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/catalog/v1"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/rest"
 )
 
 // Catalog admin routes (B4.7a), on the staff-api listener: products, translations, variant axes and SKUs.
@@ -25,6 +26,9 @@ const (
 // StaffCatalog is the catalog admin service as these routes need it (catalog.Client made for staff calls).
 type StaffCatalog interface {
 	GetAdminProduct(ctx context.Context, r *catalogv1.GetAdminProductRequest) (*catalogv1.AdminProduct, error)
+	ListAdminProducts(ctx context.Context, r *catalogv1.ListAdminProductsRequest) (*catalogv1.ListAdminProductsResponse, error)
+	ListAdminSkus(ctx context.Context, r *catalogv1.ListAdminSkusRequest) (*catalogv1.ListAdminSkusResponse, error)
+	ListAdminTaxonomy(ctx context.Context, r *catalogv1.ListAdminTaxonomyRequest) (*catalogv1.ListAdminTaxonomyResponse, error)
 	CreateProduct(ctx context.Context, r *catalogv1.CreateProductRequest) (*catalogv1.AdminProduct, error)
 	UpdateProduct(ctx context.Context, r *catalogv1.UpdateProductRequest) (*catalogv1.AdminProduct, error)
 	SetProductStatus(ctx context.Context, r *catalogv1.SetProductStatusRequest) (*catalogv1.AdminProduct, error)
@@ -107,7 +111,7 @@ func (h *StaffAdminHandler) routes(require func(http.Handler) http.Handler) (rea
 	}
 	write = func(fn http.HandlerFunc) http.Handler {
 		return require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if fetchSite(w, r, true) && isJSON(w, r) && !h.limited(w, r, "write", StaffReadLimiter.AllowStaffWrite) {
+			if rest.FetchSite(w, r, true) && rest.IsJSON(w, r) && !h.limited(w, r, "write", StaffReadLimiter.AllowStaffWrite) {
 				h.authorized(fn).ServeHTTP(w, r)
 			}
 		}))
@@ -118,6 +122,17 @@ func (h *StaffAdminHandler) routes(require func(http.Handler) http.Handler) (rea
 func (h *StaffAdminHandler) registerCatalog(mux *http.ServeMux, require func(http.Handler) http.Handler) {
 	read, write := h.routes(require)
 	step := h.step(write)
+	mux.Handle("GET "+catalogRoute+"products", read(func(w http.ResponseWriter, r *http.Request) {
+		v := r.URL.Query()
+		answer[*catalogv1.ListAdminProductsResponse](h, w, r)(h.catalog.ListAdminProducts(r.Context(), &catalogv1.ListAdminProductsRequest{Statuses: v["status"], Q: v.Get("q"), PageToken: v.Get("pageToken"),
+			BrandId: v.Get("brandId"), CategoryId: v.Get("categoryId"), OnlyOutOfStock: v.Get("outOfStock") == "true"}))
+	}))
+	mux.Handle("GET "+catalogRoute+"taxonomy", read(func(w http.ResponseWriter, r *http.Request) {
+		answer[*catalogv1.ListAdminTaxonomyResponse](h, w, r)(h.catalog.ListAdminTaxonomy(r.Context(), &catalogv1.ListAdminTaxonomyRequest{}))
+	}))
+	mux.Handle("GET "+catalogRoute+"skus", read(func(w http.ResponseWriter, r *http.Request) {
+		answer[*catalogv1.ListAdminSkusResponse](h, w, r)(h.catalog.ListAdminSkus(r.Context(), &catalogv1.ListAdminSkusRequest{Q: r.URL.Query().Get("q")}))
+	}))
 	mux.Handle("GET "+catalogRoute+"products/{id}", read(func(w http.ResponseWriter, r *http.Request) {
 		answer[*catalogv1.AdminProduct](h, w, r)(h.catalog.GetAdminProduct(r.Context(), &catalogv1.GetAdminProductRequest{Id: r.PathValue("id")}))
 	}))
@@ -201,7 +216,7 @@ func change[M, R proto.Message](h *StaffAdminHandler, limit int64, newMsg func()
 		if err == nil {
 			err = protojson.Unmarshal(body, m) // an unknown field is an error, as in decode
 		}
-		if !bodyOK(w, err) {
+		if !rest.BodyOK(w, err) {
 			return
 		}
 		if path != nil {
@@ -223,6 +238,6 @@ func answer[R proto.Message](h *StaffAdminHandler, w http.ResponseWriter, r *htt
 			h.unavailable(w, r, err)
 			return
 		}
-		ok(w, json.RawMessage(b))
+		rest.OK(w, json.RawMessage(b))
 	}
 }

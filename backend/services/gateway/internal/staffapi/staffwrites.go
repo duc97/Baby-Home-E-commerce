@@ -1,4 +1,4 @@
-package auth
+package staffapi
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/telemetry"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/rest"
 )
 
 // FrozenFlag is the Unleash flag that pauses every staff write (docs/admin-security-plan.md P6): on when an admin account
@@ -39,7 +40,7 @@ func StaffWrites(f Flags, next http.Handler) http.Handler {
 		}
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		if f.Enabled(r.Context(), FrozenFlag, false) {
-			fail(rec, http.StatusServiceUnavailable, "ADMIN_FROZEN", "Admin changes are paused.")
+			rest.Fail(rec, http.StatusServiceUnavailable, "ADMIN_FROZEN", "Admin changes are paused.")
 		} else {
 			next.ServeHTTP(rec, r)
 		}

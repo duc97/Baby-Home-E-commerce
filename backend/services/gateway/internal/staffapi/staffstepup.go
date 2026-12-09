@@ -1,4 +1,4 @@
-package auth
+package staffapi
 
 import (
 	"bytes"
@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/rest"
 )
 
 // Step-up (docs/admin-security-plan.md P2): the dangerous writes (the routes mounted with step) carry the id of a passkey
@@ -20,7 +22,7 @@ func (h *StaffAdminHandler) registerStepUp(mux *http.ServeMux, require func(http
 			Path     string `json:"path"`
 			BodyHash string `json:"bodyHash"`
 		}
-		if !fetchSite(w, r, true) || h.limited(w, r, "stepup", StaffReadLimiter.AllowStaffStepUp) || !decode(w, r, maxAdminBody, &b) {
+		if !rest.FetchSite(w, r, true) || h.limited(w, r, "stepup", StaffReadLimiter.AllowStaffStepUp) || !rest.Decode(w, r, maxAdminBody, &b) {
 			return
 		}
 		id, opts, err := h.admin.BeginStepUp(r.Context(), b.Method, b.Path, b.BodyHash)
@@ -28,7 +30,7 @@ func (h *StaffAdminHandler) registerStepUp(mux *http.ServeMux, require func(http
 			h.fail(w, r, err)
 			return
 		}
-		ok(w, struct {
+		rest.OK(w, struct {
 			ID      string          `json:"id"`
 			Options json.RawMessage `json:"options"`
 		}{id, opts})
@@ -38,14 +40,14 @@ func (h *StaffAdminHandler) registerStepUp(mux *http.ServeMux, require func(http
 			ID         string          `json:"id"`
 			Credential json.RawMessage `json:"credential"`
 		}
-		if !fetchSite(w, r, true) || !decode(w, r, maxAdminBody, &b) {
+		if !rest.FetchSite(w, r, true) || !rest.Decode(w, r, maxAdminBody, &b) {
 			return
 		}
 		if err := h.admin.FinishStepUp(r.Context(), b.ID, b.Credential); err != nil {
 			h.fail(w, r, err)
 			return
 		}
-		ok(w, map[string]any{})
+		rest.OK(w, map[string]any{})
 	})))
 }
 
@@ -60,11 +62,11 @@ func (h *StaffAdminHandler) stepUp(fn http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get(stepUpHeader)
 		if id == "" {
-			fail(w, http.StatusForbidden, "STEP_UP_REQUIRED", "Confirm this with your passkey.")
+			rest.Fail(w, http.StatusForbidden, "STEP_UP_REQUIRED", "Confirm this with your passkey.")
 			return
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCODBody))
-		if !bodyOK(w, err) {
+		if !rest.BodyOK(w, err) {
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))

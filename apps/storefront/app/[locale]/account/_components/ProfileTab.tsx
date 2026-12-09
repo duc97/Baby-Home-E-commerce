@@ -16,6 +16,7 @@ import {
   Panel,
   Switch,
   errorCode,
+  refused,
   inputClass,
   type Profile,
 } from "./shared";
@@ -45,13 +46,14 @@ export function ProfileTab({
     const f = new FormData(e.currentTarget);
     setBusy(true);
     try {
-      await gql(AddChildMutation, {
+      const d = await gql(AddChildMutation, {
         input: {
           nickname: String(f.get("nickname")).trim(),
           birthMonth: String(f.get("birthMonth")),
           gender: (f.get("gender") || null) as Gender | null,
         },
       });
+      refused(d.addChild);
       setAdding(false);
       setError(null);
       await reload();
@@ -64,7 +66,7 @@ export function ProfileTab({
 
   async function removeChild(id: string) {
     try {
-      await gql(RemoveChildMutation, { id });
+      refused((await gql(RemoveChildMutation, { id })).removeChild);
       await reload();
     } catch (err) {
       setError(errorCode(err));
@@ -73,7 +75,10 @@ export function ProfileTab({
 
   async function setPref(topic: NotificationTopic, enabled: boolean) {
     try {
-      await gql(UpdateNotificationPreferencesMutation, { preferences: [{ topic, enabled }] });
+      refused(
+        (await gql(UpdateNotificationPreferencesMutation, { preferences: [{ topic, enabled }] }))
+          .updateNotificationPreferences,
+      );
       await reload();
     } catch (err) {
       setError(errorCode(err));

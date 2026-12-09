@@ -125,7 +125,7 @@ Lỗi tìm được: sửa ngay, mỗi lỗi một commit `fix(...)`, kèm test 
 
 ## P3 — Quản lý đơn trong admin
 
-API (đọc `backend/services/gateway/internal/auth/stafforder.go` và proto admin của `order` cho hình dạng JSON chính xác — không đoán): `GET /admin/api/v1/orders?status=&pageToken=` (status bắt buộc, 50/trang), `GET /admin/api/v1/orders/{id}`, `POST /orders/{id}/cancel`, `POST /orders/{id}/shipments`, `POST /shipment-events`, `POST /cod-statements`. Tất cả cần ADMIN.
+API (đọc `backend/services/gateway/internal/staffapi/stafforder.go` và proto admin của `order` cho hình dạng JSON chính xác — không đoán): `GET /admin/api/v1/orders?status=&pageToken=` (status bắt buộc, 50/trang), `GET /admin/api/v1/orders/{id}`, `POST /orders/{id}/cancel`, `POST /orders/{id}/shipments`, `POST /shipment-events`, `POST /cod-statements`. Tất cả cần ADMIN.
 
 ### P3.1 PR — danh sách + chi tiết
 

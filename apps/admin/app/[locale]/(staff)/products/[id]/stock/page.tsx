@@ -7,6 +7,10 @@ import { productPath, skuLabel, type SkuStock } from "@/lib/catalog";
 import { newId, when } from "@/lib/format";
 import { Btn, Card, ErrorText, Field, useAction, useLoad } from "@/components/ui";
 import { ProductTabs, useProduct } from "@/components/product/ProductTabs";
+import type {
+  AdjustStockRequestJson,
+  ReceiveStockRequestJson,
+} from "@/lib/gen/catalog/v1/admin_pb";
 
 type Line = { skuId: string; lotCode: string; expiresOn: string; qty: number };
 
@@ -39,7 +43,11 @@ export default function StockPage() {
 
   const receive = () =>
     act.run(async () => {
-      await api("POST", "catalog/inventory/receipts", { receiptId, note, lines: rows });
+      await api("POST", "catalog/inventory/receipts", {
+        receiptId,
+        note,
+        lines: rows,
+      } satisfies ReceiveStockRequestJson);
       setReceiptId(newId());
       setRows([]);
       setNote("");
@@ -53,7 +61,11 @@ export default function StockPage() {
         .filter((l) => counts[l.id]?.trim())
         .map((l) => ({ lotId: l.id, countedQty: Number(counts[l.id]), expectedOnHand: l.onHand }));
       if (lines.length === 0) return;
-      await api("POST", "catalog/inventory/adjustments", { adjustmentId, note: countNote, lines });
+      await api("POST", "catalog/inventory/adjustments", {
+        adjustmentId,
+        note: countNote,
+        lines,
+      } satisfies AdjustStockRequestJson);
       setAdjustmentId(newId());
       setCounts({});
       setCountNote("");

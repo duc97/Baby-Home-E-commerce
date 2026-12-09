@@ -8,6 +8,7 @@ import { vnd } from "@/lib/format";
 import { Btn, Card, ErrorText, Field, useAction } from "@/components/ui";
 import { FieldsForm } from "@/components/product/FieldsForm";
 import { ProductTabs, useProduct } from "@/components/product/ProductTabs";
+import type { ProductWrite } from "@/lib/wire";
 
 const NEXT_STATUS: Record<string, string[]> = {
   DRAFT: ["ACTIVE"],
@@ -21,9 +22,10 @@ export default function ProductPage() {
   const p = useProduct();
   const act = useAction();
   const product = p.data;
+  const statusName = (s: string) => t(`status_${s}` as "status_DRAFT");
 
   /** Every write names the version it read and answers the product with the new one. */
-  const write = (method: "POST" | "PATCH", rest: string, body: Record<string, unknown>) =>
+  const write = (method: "POST" | "PATCH", rest: string, body: ProductWrite) =>
     act.run(async () => {
       if (!product) return;
       p.setData(
@@ -42,14 +44,19 @@ export default function ProductPage() {
         <>
           <Card title={t("status")}>
             <div className="flex items-center gap-3">
-              <strong>{product.status}</strong>
+              <strong>{statusName(product.status)}</strong>
               {NEXT_STATUS[product.status]?.map((s) => (
                 <Btn
                   key={s}
                   disabled={act.busy}
-                  onClick={() => write("POST", "/status", { status: s })}
+                  onClick={() =>
+                    // Taking a live product off sale hides it from shoppers at once.
+                    (product.status !== "ACTIVE" ||
+                      confirm(t("confirmStatus", { status: statusName(s) }))) &&
+                    write("POST", "/status", { status: s })
+                  }
                 >
-                  {t("moveTo", { status: s })}
+                  {t("moveTo", { status: statusName(s) })}
                 </Btn>
               ))}
               <span className="text-sm text-muted">

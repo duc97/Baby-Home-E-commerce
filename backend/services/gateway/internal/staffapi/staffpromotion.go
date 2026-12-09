@@ -1,10 +1,11 @@
-package auth
+package staffapi
 
 import (
 	"context"
 	"net/http"
 
 	orderv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/order/v1"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/rest"
 )
 
 // Promotion routes (B6.6b, B6.7), on the staff-api listener: vouchers, gift rules and flash sales. Like the catalog routes the bodies are
@@ -104,7 +105,7 @@ func (h *StaffAdminHandler) byPhone(act func(ctx context.Context, voucherID stri
 		var b struct {
 			Phones []string `json:"phones"`
 		}
-		if !decode(w, r, maxAdminBody, &b) {
+		if !rest.Decode(w, r, maxAdminBody, &b) {
 			return
 		}
 		ids, unmatched, err := h.customers.ResolveCustomers(r.Context(), b.Phones)
@@ -118,7 +119,7 @@ func (h *StaffAdminHandler) byPhone(act func(ctx context.Context, voucherID stri
 			h.fail(w, r, err)
 			return
 		}
-		ok(w, map[string]any{"changed": changed, "unmatched": len(unmatched)})
+		rest.OK(w, map[string]any{"changed": changed, "unmatched": len(unmatched)})
 	}
 }
 

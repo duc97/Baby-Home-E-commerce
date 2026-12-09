@@ -17,8 +17,8 @@ export function WishlistButton({ productId }: { productId: string }) {
   async function save() {
     if (status !== "signed-in") return router.push("/login");
     try {
-      await gql(AddToWishlistMutation, { productId });
-      setState("saved");
+      const { addToWishlist } = await gql(AddToWishlistMutation, { productId });
+      setState(addToWishlist.userErrors.length > 0 ? "failed" : "saved"); // LIMIT_REACHED: the list holds 200
     } catch {
       setState("failed");
     }

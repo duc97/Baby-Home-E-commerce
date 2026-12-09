@@ -7,6 +7,7 @@ import { when } from "@/lib/format";
 import type { Article } from "@/lib/content";
 import { Btn, Card, ErrorText, useAction, useLoad } from "@/components/ui";
 import { ArticleEditor } from "@/components/content/ArticleEditor";
+import type { ArticleWrite } from "@/lib/wire";
 
 const NEXT_STATUS: Record<string, string[]> = {
   DRAFT: ["PUBLISHED"],
@@ -25,7 +26,7 @@ export default function ArticlePage() {
   const article = a.data?.article;
 
   /** Every write names the version it read; a stale one is VERSION_CONFLICT (reload, redo). */
-  const write = (method: "POST" | "PATCH", rest: string, body: Record<string, unknown>) =>
+  const write = (method: "POST" | "PATCH", rest: string, body: ArticleWrite) =>
     act.run(async () => {
       if (!article) return;
       a.setData(

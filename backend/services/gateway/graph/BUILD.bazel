@@ -14,6 +14,7 @@ go_library(
         "order.resolvers.go",
         "resolver.go",
         "review.resolvers.go",
+        "usererrors.go",
         "viewer.resolvers.go",
     ],
     embedsrcs = [

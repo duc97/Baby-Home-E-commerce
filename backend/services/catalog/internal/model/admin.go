@@ -212,3 +212,34 @@ type SkuStock struct {
 	OnHand, Reserved int32
 	Lots             []StockLot
 }
+
+// ProductRow is one line of the staff product list.
+type ProductRow struct {
+	ID, Name, MatchedSku              string // MatchedSku: the SKU code or barcode hit that q matched, if any
+	Version                           int32
+	Status                            ProductStatus
+	UpdatedAt                         time.Time
+	SellingPrice                      int64 // 0 until the product has an active SKU
+	OnSchedule                        bool
+	ActiveSkus, TotalSkus, OutOfStock int32
+	Available                         int32
+}
+
+// SkuHit is one SKU found for a picker.
+type SkuHit struct{ ID, Code, ProductID, ProductName string }
+
+// AdminProductFilter is what the product list is narrowed by; every field is optional.
+type AdminProductFilter struct {
+	Statuses               []string
+	Q, BrandID, CategoryID string
+	OnlyOutOfStock         bool
+}
+
+// AdminBrand is a brand picker's option.
+type AdminBrand struct{ ID, Name string }
+
+// AdminCategory is a category picker's option; Depth is 1 for a root.
+type AdminCategory struct {
+	ID, Name string
+	Depth    int32
+}

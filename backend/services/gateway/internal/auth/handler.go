@@ -9,12 +9,9 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"math"
-	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -24,6 +21,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/csrf"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/ratelimit"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/rest"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/session"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/user"
 )
@@ -70,32 +68,6 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/logout", h.logout)
 }
 
-type envelope struct {
-	Success bool      `json:"success"`
-	Data    any       `json:"data"`
-	Error   *apiError `json:"error"`
-	Meta    any       `json:"meta"`
-}
-
-type apiError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-}
-
-func write(w http.ResponseWriter, status int, body envelope) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
-}
-
-func ok(w http.ResponseWriter, data any) {
-	write(w, http.StatusOK, envelope{Success: true, Data: data})
-}
-
-func fail(w http.ResponseWriter, status int, code, message string) {
-	write(w, status, envelope{Error: &apiError{Code: code, Message: message}})
-}
-
 type requestBody struct {
 	Phone        string `json:"phone"`
 	CaptchaToken string `json:"captchaToken"`
@@ -120,17 +92,17 @@ type verifyBody struct {
 
 func (h *Handler) request(w http.ResponseWriter, r *http.Request) {
 	var b requestBody
-	if !decode(w, r, maxRequestBody, &b) {
+	if !rest.Decode(w, r, maxRequestBody, &b) {
 		return
 	}
 	addr, err := ratelimit.ClientAddr(r, h.secrets)
 	if err != nil {
 		h.log.ErrorContext(r.Context(), "no client address", "error", err)
-		fail(w, http.StatusInternalServerError, "INTERNAL", "Something went wrong.")
+		rest.Fail(w, http.StatusInternalServerError, "INTERNAL", "Something went wrong.")
 		return
 	}
 	if !user.ValidMode(b.Mode) {
-		fail(w, http.StatusBadRequest, "INVALID_REQUEST", "The request is not valid.")
+		rest.Fail(w, http.StatusBadRequest, "INVALID_REQUEST", "The request is not valid.")
 		return
 	}
 	id, err := h.otp.RequestOtp(r.Context(), b.Mode, b.Phone, b.Password, addr.String(), b.CaptchaToken)
@@ -138,16 +110,16 @@ func (h *Handler) request(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	ok(w, map[string]string{"requestId": id})
+	rest.OK(w, map[string]string{"requestId": id})
 }
 
 func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
 	var b verifyBody
-	if !sameOrigin(w, r) || !decode(w, r, maxVerifyBody, &b) {
+	if !sameOrigin(w, r) || !rest.Decode(w, r, maxVerifyBody, &b) {
 		return
 	}
 	if !user.ValidMode(b.Mode) || (b.Mode != "reset" && strings.TrimSpace(b.TermsVersion) == "") { // user says whether the version is the current one; a missing one is the client's bug
-		fail(w, http.StatusBadRequest, "INVALID_REQUEST", "The request is not valid.")
+		rest.Fail(w, http.StatusBadRequest, "INVALID_REQUEST", "The request is not valid.")
 		return
 	}
 	if b.Mode == "reset" { // a new password signs nobody in: the shopper logs in with it (and a code) next
@@ -155,7 +127,7 @@ func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
 			h.fail(w, r, err)
 			return
 		}
-		ok(w, map[string]bool{"reset": true})
+		rest.OK(w, map[string]bool{"reset": true})
 		return
 	}
 	in, err := h.otp.VerifyOtp(r.Context(), b.Mode, b.RequestID, b.Phone, b.OTP, b.TermsVersion, b.FullName, b.Password)
@@ -166,7 +138,7 @@ func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
 	// Tokens travel in cookies only, never in the body: page scripts (and so an XSS) cannot read them.
 	// Mobile clients (Bearer, refresh by body) are not served yet.
 	h.setSession(w, r, in.AccessToken, in.RefreshToken, in.RefreshExpires)
-	ok(w, map[string]any{"userId": in.UserID, "isNew": in.IsNew})
+	rest.OK(w, map[string]any{"userId": in.UserID, "isNew": in.IsNew})
 }
 
 // RefreshCookieName is the refresh cookie. __Secure- (not __Host-, which would force Path=/) lets
@@ -214,22 +186,12 @@ func clearSession(w http.ResponseWriter) {
 // There is no Origin check: Sec-Fetch-Site covers current browsers, and the origins to allow
 // behind Envoy are fragile to configure.
 func sameOrigin(w http.ResponseWriter, r *http.Request) bool {
-	return fetchSite(w, r, false)
-}
-
-// fetchSite is sameOrigin; strict also refuses a request that sends no Sec-Fetch-Site (staff-api:
-// only a current browser, on the admin app's own origin, may call it).
-func fetchSite(w http.ResponseWriter, r *http.Request, strict bool) bool {
-	if site := r.Header.Get("Sec-Fetch-Site"); site != "same-origin" && (strict || site != "") {
-		fail(w, http.StatusForbidden, "FORBIDDEN", "Not allowed from here.")
-		return false
-	}
-	return true
+	return rest.FetchSite(w, r, false)
 }
 
 // sessionRequest checks what refresh and logout share: same-origin, and a JSON body of exactly `{}`.
 func sessionRequest(w http.ResponseWriter, r *http.Request) bool {
-	return sameOrigin(w, r) && decode(w, r, maxEmptyBody, &struct{}{})
+	return sameOrigin(w, r) && rest.Decode(w, r, maxEmptyBody, &struct{}{})
 }
 
 // refresh rotates the session. Only user's definitive "invalid" clears the cookies: while user
@@ -240,13 +202,13 @@ func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := r.Cookie(RefreshCookieName)
 	if err != nil || c.Value == "" {
-		fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in again.")
+		rest.Fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in again.")
 		return
 	}
 	access, next, expires, err := h.sessions.RefreshSession(r.Context(), c.Value)
 	if errors.Is(err, user.ErrInvalidSession) {
 		clearSession(w)
-		fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in again.")
+		rest.Fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in again.")
 		return
 	}
 	if err != nil {
@@ -254,7 +216,7 @@ func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.setSession(w, r, access, next, expires)
-	ok(w, map[string]any{})
+	rest.OK(w, map[string]any{})
 }
 
 // logout revokes the session and clears the cookies. A token user does not know is still a
@@ -271,49 +233,7 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	clearSession(w)
-	ok(w, map[string]any{})
-}
-
-// decode reads one JSON object of at most limit bytes into v, or answers 415, 413 or 400 itself.
-func decode(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
-	if !isJSON(w, r) {
-		return false
-	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
-	dec.DisallowUnknownFields()
-	err := dec.Decode(v)
-	if err == nil { // nothing may follow the object
-		if _, e := dec.Token(); !errors.Is(e, io.EOF) {
-			err = errors.New("trailing data")
-			if e != nil {
-				err = e
-			}
-		}
-	}
-	return bodyOK(w, err)
-}
-
-// isJSON answers 415 unless the request says it is application/json.
-func isJSON(w http.ResponseWriter, r *http.Request) bool {
-	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
-		fail(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Send application/json.")
-		return false
-	}
-	return true
-}
-
-// bodyOK is true when reading the body went well; else it answers 413 or 400 itself.
-func bodyOK(w http.ResponseWriter, err error) bool {
-	var tooLarge *http.MaxBytesError
-	switch {
-	case err == nil:
-		return true
-	case errors.As(err, &tooLarge):
-		fail(w, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "The request is too large.")
-	default:
-		fail(w, http.StatusBadRequest, "INVALID_REQUEST", "The request is not valid.")
-	}
-	return false
+	rest.OK(w, map[string]any{})
 }
 
 // fail turns user's answer into one status, one code and one fixed message. Nothing the client
@@ -323,35 +243,35 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.As(err, &limited):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(limited.After.Seconds()))))
-		fail(w, http.StatusTooManyRequests, "RATE_LIMITED", "Too many attempts. Try again later.")
+		rest.Fail(w, http.StatusTooManyRequests, "RATE_LIMITED", "Too many attempts. Try again later.")
 	case errors.Is(err, user.ErrInvalid):
-		fail(w, http.StatusBadRequest, "INVALID_REQUEST", "The request is not valid.")
+		rest.Fail(w, http.StatusBadRequest, "INVALID_REQUEST", "The request is not valid.")
 	case errors.Is(err, user.ErrPolicyOutdated):
-		fail(w, http.StatusBadRequest, "POLICY_OUTDATED", "The terms have changed. Reload and accept the new ones.")
+		rest.Fail(w, http.StatusBadRequest, "POLICY_OUTDATED", "The terms have changed. Reload and accept the new ones.")
 	case errors.Is(err, user.ErrInvalidCredentials):
-		fail(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "The phone number or the password is not right.")
+		rest.Fail(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "The phone number or the password is not right.")
 	case errors.Is(err, user.ErrWeakPassword):
-		fail(w, http.StatusBadRequest, "WEAK_PASSWORD", "The password must have 10 to 128 characters.")
+		rest.Fail(w, http.StatusBadRequest, "WEAK_PASSWORD", "The password must have 10 to 128 characters.")
 	case errors.Is(err, user.ErrAccountNotFound):
-		fail(w, http.StatusNotFound, "ACCOUNT_NOT_FOUND", "There is no account for this phone. Sign up first.")
+		rest.Fail(w, http.StatusNotFound, "ACCOUNT_NOT_FOUND", "There is no account for this phone. Sign up first.")
 	case errors.Is(err, user.ErrAccountExists):
-		fail(w, http.StatusConflict, "ACCOUNT_EXISTS", "This phone already has an account. Log in instead.")
+		rest.Fail(w, http.StatusConflict, "ACCOUNT_EXISTS", "This phone already has an account. Log in instead.")
 	case errors.Is(err, user.ErrCaptcha):
-		fail(w, http.StatusForbidden, "CAPTCHA_FAILED", "The captcha check failed.")
+		rest.Fail(w, http.StatusForbidden, "CAPTCHA_FAILED", "The captcha check failed.")
 	case errors.Is(err, user.ErrWrongCode):
-		fail(w, http.StatusBadRequest, "INVALID_OTP", "The code is wrong.")
+		rest.Fail(w, http.StatusBadRequest, "INVALID_OTP", "The code is wrong.")
 	case errors.Is(err, user.ErrExpired):
-		fail(w, http.StatusGone, "OTP_EXPIRED", "The code has expired. Ask for a new one.")
+		rest.Fail(w, http.StatusGone, "OTP_EXPIRED", "The code has expired. Ask for a new one.")
 	case errors.Is(err, user.ErrLocked):
-		fail(w, http.StatusForbidden, "ACCOUNT_LOCKED", "This account is locked.")
+		rest.Fail(w, http.StatusForbidden, "ACCOUNT_LOCKED", "This account is locked.")
 	case errors.Is(err, user.ErrTryLater):
-		fail(w, http.StatusServiceUnavailable, "TRY_LATER", "We could not send the code. Try again in a moment.")
+		rest.Fail(w, http.StatusServiceUnavailable, "TRY_LATER", "We could not send the code. Try again in a moment.")
 	case errors.Is(err, context.Canceled):
-		fail(w, 499, "CLIENT_CLOSED", "The request was cancelled.")
+		rest.Fail(w, 499, "CLIENT_CLOSED", "The request was cancelled.")
 	default:
 		if err != user.ErrUnavailable { // shed by the breaker or the bulkhead: nothing new to say
 			h.log.WarnContext(r.Context(), "user call failed", "error", err)
 		}
-		fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
+		rest.Fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
 	}
 }

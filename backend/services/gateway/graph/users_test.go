@@ -43,6 +43,24 @@ func (f *fakeUsers) SetConsent(_ context.Context, purpose model.ConsentPurpose, 
 }
 
 func (f *fakeUsers) RemoveAddress(context.Context, string) error { f.calls++; return f.err }
+func (f *fakeUsers) RemoveChild(context.Context, string) error   { f.calls++; return f.err }
+func (f *fakeUsers) DeleteAccount(context.Context, string, string) error {
+	f.calls++
+	return f.err
+}
+func (f *fakeUsers) RequestAccountDeletionOtp(context.Context) (string, error) { return "r1", f.err }
+func (f *fakeUsers) UpdateChild(_ context.Context, id string, _ model.ChildInput) (*model.Child, error) {
+	return &model.Child{ID: id}, f.err
+}
+func (f *fakeUsers) AddAddress(context.Context, model.AddressInput) (*model.Address, error) {
+	return &model.Address{ID: "a1"}, f.err
+}
+func (f *fakeUsers) UpdateAddress(_ context.Context, id string, _ model.AddressInput) (*model.Address, error) {
+	return &model.Address{ID: id}, f.err
+}
+func (f *fakeUsers) SetDefaultAddress(_ context.Context, id string) (*model.Address, error) {
+	return &model.Address{ID: id}, f.err
+}
 
 func (f *fakeUsers) Provinces(context.Context) ([]*model.Division, error) {
 	f.calls++
@@ -73,7 +91,7 @@ func asShopper(t *testing.T, u *fakeUsers, id session.Identity, query string) re
 var signedIn = session.Identity{UserID: "u-1", Token: "tok"}
 
 func TestOnlyASignedInShopperReachesTheUserService(t *testing.T) {
-	const mutation = `mutation { addChild(input: {nickname: "a", birthMonth: "2026-03"}) { id } }`
+	const mutation = `mutation { addChild(input: {nickname: "a", birthMonth: "2026-03"}) { child { id } userErrors { code } } }`
 	for name, tc := range map[string]struct {
 		id   session.Identity
 		want any
@@ -98,7 +116,7 @@ func TestOnlyASignedInShopperReachesTheUserService(t *testing.T) {
 	}
 	// the same for the other write that returns nothing
 	u := &fakeUsers{}
-	if r := asShopper(t, u, session.Identity{}, `mutation { removeAddress(id: "x") }`); code(r) != "UNAUTHENTICATED" || u.calls != 0 {
+	if r := asShopper(t, u, session.Identity{}, `mutation { removeAddress(id: "x") { removedAddressId } }`); code(r) != "UNAUTHENTICATED" || u.calls != 0 {
 		t.Errorf("anonymous removeAddress: %+v, %d calls", r.Errors, u.calls)
 	}
 }
@@ -125,15 +143,32 @@ func TestViewerAsksUserOnlyForWhatItSelects(t *testing.T) {
 	}
 }
 
-func TestUserErrorsReachTheClientAsTheirCodes(t *testing.T) {
+// What the shopper can act on is data in userErrors (backend-plan.md §3.3); the rest stays in errors.
+func TestRefusalsAreUserErrorsAndTheRestStayErrors(t *testing.T) {
 	for _, tc := range []struct {
 		err  error
 		want string
 	}{
-		{model.ErrNotFound, "NOT_FOUND"}, {model.ErrLimitReached, "LIMIT_REACHED"}, {model.ErrPolicyOutdated, "POLICY_OUTDATED"}, {model.ErrConsentRequired, "CONSENT_REQUIRED"}, {model.ErrInvalidArgument, "BAD_USER_INPUT"},
+		{model.ErrNotFound, "NOT_FOUND"}, {model.ErrLimitReached, "LIMIT_REACHED"}, {model.ErrPolicyOutdated, "POLICY_OUTDATED"}, {model.ErrConsentRequired, "CONSENT_REQUIRED"},
+		{model.ErrRoleHeld, "ROLE_HELD"}, {model.ErrInvalidOTP, "INVALID_OTP"}, {model.ErrOTPExpired, "OTP_EXPIRED"},
+	} {
+		r := asShopper(t, &fakeUsers{err: tc.err}, signedIn, `mutation { addChild(input: {nickname: "a", birthMonth: "2026-03"}) { child { id } userErrors { code message } } }`)
+		var p struct {
+			Child      *struct{ ID string }
+			UserErrors []struct{ Code, Message string }
+		}
+		if err := json.Unmarshal(r.Data["addChild"], &p); err != nil || r.Errors != nil || p.Child != nil || len(p.UserErrors) != 1 || p.UserErrors[0].Code != tc.want {
+			t.Errorf("%v → %s %+v, want the user error %s", tc.err, r.Data["addChild"], r.Errors, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{model.ErrInvalidArgument, "BAD_USER_INPUT"},
 		{model.ErrTokenExpired, "UNAUTHENTICATED"}, {model.ErrUnavailable, "SERVICE_UNAVAILABLE"}, {fmt.Errorf("pq: boom +84912345678"), "INTERNAL"},
 	} {
-		r := asShopper(t, &fakeUsers{err: tc.err}, signedIn, `mutation { addChild(input: {nickname: "a", birthMonth: "2026-03"}) { id } }`)
+		r := asShopper(t, &fakeUsers{err: tc.err}, signedIn, `mutation { addChild(input: {nickname: "a", birthMonth: "2026-03"}) { child { id } userErrors { code } } }`)
 		if code(r) != tc.want {
 			t.Errorf("%v → %v, want %s", tc.err, code(r), tc.want)
 		}
@@ -156,7 +191,7 @@ func TestAFloodOfWritesInOneDocumentIsRefused(t *testing.T) {
 		var b strings.Builder
 		b.WriteString("mutation {")
 		for i := 0; i < n; i++ {
-			fmt.Fprintf(&b, ` a%d: addChild(input: {nickname: "a", birthMonth: "2026-03"}) { id }`, i)
+			fmt.Fprintf(&b, ` a%d: addChild(input: {nickname: "a", birthMonth: "2026-03"}) { child { id } }`, i)
 		}
 		return b.String() + "}"
 	}
@@ -174,12 +209,24 @@ func TestAFloodOfWritesInOneDocumentIsRefused(t *testing.T) {
 func TestTheSchemaHasNoWayToAnotherUsersData(t *testing.T) {
 	schema := graph.NewExecutableSchema(graph.Config{}).Schema()
 	personal := map[string]bool{"Child": true, "Address": true, "NotificationPreference": true}
+	// A mutation's payload may carry what the mutation wrote, as long as only Mutation returns that payload.
+	payloads := map[string]bool{}
+	for _, f := range schema.Mutation.Fields {
+		payloads[f.Type.Name()] = true
+	}
+	for name, def := range schema.Types {
+		for _, f := range def.Fields {
+			if payloads[f.Type.Name()] && name != "Mutation" && !strings.HasPrefix(name, "__") {
+				t.Errorf("%s.%s returns the mutation payload %s outside Mutation", name, f.Name, f.Type.Name())
+			}
+		}
+	}
 	for name, def := range schema.Types {
 		if strings.HasPrefix(name, "__") {
 			continue
 		}
 		for _, f := range def.Fields {
-			if personal[f.Type.Name()] && name != "Viewer" && name != "Mutation" {
+			if personal[f.Type.Name()] && name != "Viewer" && name != "Mutation" && !payloads[name] {
 				t.Errorf("%s.%s exposes personal data outside Viewer", name, f.Name)
 			}
 			for _, a := range f.Arguments {
@@ -231,5 +278,50 @@ func TestSetConsentTakesOnlyTheThreeChoicesAndAnswersTheCount(t *testing.T) {
 	u = &fakeUsers{}
 	if r := asShopper(t, u, session.Identity{}, ok); code(r) != "UNAUTHENTICATED" || u.calls != 0 {
 		t.Errorf("anonymous: %+v, %d calls", r.Errors, u.calls)
+	}
+}
+
+// An account payload is the result or a user error, never both and never neither: the client
+// branches on userErrors alone (storefront refused()).
+func TestAnAccountPayloadIsItsResultOrAUserErrorNeverBoth(t *testing.T) {
+	const child, addr = `{nickname: "a", birthMonth: "2026-03"}`, `{label: "Nhà", recipientName: "A", phone: "0912345678", provinceCode: "01", wardCode: "001", streetLine: "1 Phố"}`
+	for _, m := range [][2]string{ // the call, then its result field
+		{`addChild(input: ` + child + `)`, "child { id }"}, {`updateChild(id: "c1", input: ` + child + `)`, "child { id }"},
+		{`removeChild(id: "c1")`, "removedChildId"}, {`addAddress(input: ` + addr + `)`, "address { id }"},
+		{`updateAddress(id: "a1", input: ` + addr + `)`, "address { id }"}, {`removeAddress(id: "a1")`, "removedAddressId"},
+		{`setDefaultAddress(id: "a1")`, "address { id }"}, {`setConsent(purpose: MARKETING, granted: true, policyVersion: "v1")`, "consent { granted }"},
+		{`requestAccountDeletionOtp`, "requestId"}, {`deleteAccount(requestId: "r1", otp: "123456")`, "ok"},
+	} {
+		name, result := strings.SplitN(m[0], "(", 2)[0], strings.Fields(m[1])[0]
+		for _, refused := range []bool{false, true} {
+			u := &fakeUsers{}
+			if refused {
+				u.err = model.ErrNotFound
+			}
+			r := asShopper(t, u, signedIn, "mutation { "+m[0]+" { "+m[1]+" userErrors { code } } }")
+			var p map[string]json.RawMessage
+			if err := json.Unmarshal(r.Data[name], &p); err != nil || r.Errors != nil {
+				t.Fatalf("%s (refused %v): %s %+v", name, refused, r.Data[name], r.Errors)
+			}
+			got := string(p[result]) != "null" && string(p[result]) != "false"
+			if got == refused || (string(p["userErrors"]) == "[]") == refused {
+				t.Errorf("%s (refused %v): %s, want exactly one of %s and a user error", name, refused, r.Data[name], result)
+			}
+		}
+	}
+}
+
+// Every mutation follows the payload convention (backend-plan.md §3.3), so a new one cannot skip it.
+// mergeCart reports per line in `notes` instead, by design.
+func TestEveryMutationReturnsAPayloadWithUserErrors(t *testing.T) {
+	schema := graph.NewExecutableSchema(graph.Config{}).Schema()
+	for _, f := range schema.Mutation.Fields {
+		if f.Type.Name() == "MergeCartPayload" {
+			continue
+		}
+		ue := schema.Types[f.Type.Name()].Fields.ForName("userErrors")
+		if !f.Type.NonNull || ue == nil || ue.Type.String() != "["+ue.Type.Name()+"!]!" {
+			t.Errorf("Mutation.%s: %s, want a non-null payload with userErrors: [X!]!", f.Name, f.Type)
+		}
 	}
 }

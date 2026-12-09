@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { api } from "@/lib/api";
 import { filled, type Author } from "@/lib/content";
 import { Btn, Card, ErrorText, Field, useAction, useLoad } from "@/components/ui";
+import type { CreateAuthorRequestJson } from "@/lib/gen/content/v1/admin_pb";
 
 export default function AuthorsPage() {
   const t = useTranslations("authors");
@@ -45,7 +46,7 @@ export default function AuthorsPage() {
               await api("POST", "content/authors", {
                 name: s.name.trim(),
                 role: filled({ vi: s.vi, en: s.en }),
-              });
+              } satisfies CreateAuthorRequestJson);
               setS({ name: "", vi: "", en: "" });
               list.reload();
             });

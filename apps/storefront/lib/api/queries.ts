@@ -270,10 +270,18 @@ export const WardsQuery = graphql(`
 
 // Mutations: from the browser (cookie) each must send the X-CSRF-Token header, the value of the
 // __Host-csrf cookie, or the gateway answers 403 FORBIDDEN (reason CSRF): refresh once and retry.
+// A refusal the shopper can act on (NOT_FOUND for a child/address gone meanwhile, LIMIT_REACHED, CONSENT_REQUIRED,
+// POLICY_OUTDATED, ROLE_HELD, INVALID_OTP, OTP_EXPIRED) is data in `userErrors`: pass the payload through `refused()`.
+// BAD_USER_INPUT and RATE_LIMITED stay GatewayError codes.
 export const AddChildMutation = graphql(`
   mutation AddChild($input: ChildInput!) {
     addChild(input: $input) {
-      ...ChildFields
+      child {
+        ...ChildFields
+      }
+      userErrors {
+        code
+      }
     }
   }
 `);
@@ -281,21 +289,36 @@ export const AddChildMutation = graphql(`
 export const UpdateChildMutation = graphql(`
   mutation UpdateChild($id: ID!, $input: ChildInput!) {
     updateChild(id: $id, input: $input) {
-      ...ChildFields
+      child {
+        ...ChildFields
+      }
+      userErrors {
+        code
+      }
     }
   }
 `);
 
 export const RemoveChildMutation = graphql(`
   mutation RemoveChild($id: ID!) {
-    removeChild(id: $id)
+    removeChild(id: $id) {
+      removedChildId
+      userErrors {
+        code
+      }
+    }
   }
 `);
 
 export const AddAddressMutation = graphql(`
   mutation AddAddress($input: AddressInput!) {
     addAddress(input: $input) {
-      ...AddressFields
+      address {
+        ...AddressFields
+      }
+      userErrors {
+        code
+      }
     }
   }
 `);
@@ -303,21 +326,36 @@ export const AddAddressMutation = graphql(`
 export const UpdateAddressMutation = graphql(`
   mutation UpdateAddress($id: ID!, $input: AddressInput!) {
     updateAddress(id: $id, input: $input) {
-      ...AddressFields
+      address {
+        ...AddressFields
+      }
+      userErrors {
+        code
+      }
     }
   }
 `);
 
 export const RemoveAddressMutation = graphql(`
   mutation RemoveAddress($id: ID!) {
-    removeAddress(id: $id)
+    removeAddress(id: $id) {
+      removedAddressId
+      userErrors {
+        code
+      }
+    }
   }
 `);
 
 export const SetDefaultAddressMutation = graphql(`
   mutation SetDefaultAddress($id: ID!) {
     setDefaultAddress(id: $id) {
-      ...AddressFields
+      address {
+        ...AddressFields
+      }
+      userErrors {
+        code
+      }
     }
   }
 `);
@@ -325,8 +363,13 @@ export const SetDefaultAddressMutation = graphql(`
 export const UpdateNotificationPreferencesMutation = graphql(`
   mutation UpdateNotificationPreferences($preferences: [NotificationPreferenceInput!]!) {
     updateNotificationPreferences(preferences: $preferences) {
-      topic
-      enabled
+      preferences {
+        topic
+        enabled
+      }
+      userErrors {
+        code
+      }
     }
   }
 `);
@@ -343,18 +386,24 @@ export const SetConsentMutation = graphql(`
         updatedAt
       }
       childrenDeleted
+      userErrors {
+        code
+      }
     }
   }
 `);
 
 // Deleting the account (B4.5c): two steps, one mutation each. The first sends a code to the
-// shopper's own phone; the second deletes for good, so confirm with the shopper before it. Errors:
-// ROLE_HELD (revoke the role first), INVALID_OTP, OTP_EXPIRED, RATE_LIMITED. After it succeeds, call
+// shopper's own phone; the second deletes for good, so confirm with the shopper before it. userErrors:
+// ROLE_HELD (revoke the role first), INVALID_OTP, OTP_EXPIRED; RATE_LIMITED is an error. After it succeeds, call
 // POST /api/v1/auth/logout to clear the cookies.
 export const RequestAccountDeletionOtpMutation = graphql(`
   mutation RequestAccountDeletionOtp {
     requestAccountDeletionOtp {
       requestId
+      userErrors {
+        code
+      }
     }
   }
 `);
@@ -363,6 +412,9 @@ export const DeleteAccountMutation = graphql(`
   mutation DeleteAccount($requestId: String!, $otp: String!) {
     deleteAccount(requestId: $requestId, otp: $otp) {
       ok
+      userErrors {
+        code
+      }
     }
   }
 `);
@@ -479,13 +531,20 @@ export const WishlistQuery = graphql(`
 
 export const AddToWishlistMutation = graphql(`
   mutation AddToWishlist($productId: ID!) {
-    addToWishlist(productId: $productId)
+    addToWishlist(productId: $productId) {
+      inWishlist
+      userErrors {
+        code
+      }
+    }
   }
 `);
 
 export const RemoveFromWishlistMutation = graphql(`
   mutation RemoveFromWishlist($productId: ID!) {
-    removeFromWishlist(productId: $productId)
+    removeFromWishlist(productId: $productId) {
+      inWishlist
+    }
   }
 `);
 

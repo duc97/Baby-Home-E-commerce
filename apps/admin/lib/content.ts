@@ -1,4 +1,7 @@
+import type { LocaleJson } from "./gen/content/v1/content_pb";
+
 // Shapes of the content admin API (backend/libs/proto/content/v1/admin.proto, protojson: enums by name).
+// lib/wire.ts checks these against the types generated from the proto.
 export const BLOCK_TYPES = [
   "BLOCK_TYPE_HEADING",
   "BLOCK_TYPE_TEXT",
@@ -18,7 +21,7 @@ export type Article = {
   readMinutes: number;
   tagIds: string[];
   translations: Record<string, Translation>;
-  oldSlugs: { locale: string; slug: string }[];
+  oldSlugs: { locale: LocaleJson; slug: string }[];
   publishedAt: string | null;
   updatedAt: string | null;
 };

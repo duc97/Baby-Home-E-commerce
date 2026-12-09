@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { lines, vnd, when } from "@/lib/format";
 import { voucherValue, type Voucher } from "@/lib/promotion";
 import { Btn, Card, ErrorText, Field, useAction, useLoad } from "@/components/ui";
+import type { VoucherWrite } from "@/lib/wire";
 
 export default function VoucherPage() {
   const t = useTranslations("vouchers");
@@ -21,7 +22,7 @@ export default function VoucherPage() {
   const voucher = v.data?.voucher;
 
   const [requested, setRequested] = useState(false); // the raised limit was filed for a second admin
-  const update = (rest: string, body: Record<string, unknown>) =>
+  const update = (rest: string, body: VoucherWrite) =>
     act.run(async () => {
       const r = await api<{ voucher: Voucher }>("POST", path + rest, body);
       setRequested(!!r.voucher.pendingId);

@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "admin.go",
         "admin_approvals.go",
+        "admin_list.go",
         "admin_price.go",
         "admin_sku.go",
         "admin_stock.go",
@@ -39,6 +40,7 @@ go_library(
 go_test(
     name = "repository_test",
     srcs = [
+        "admin_list_test.go",
         "admin_price_test.go",
         "admin_stock_test.go",
         "admin_test.go",

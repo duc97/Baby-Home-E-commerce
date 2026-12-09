@@ -37,6 +37,16 @@ func (s *spyAdmin) GetProduct(context.Context, string) (model.AdminProduct, erro
 	return s.answer(uuid.Nil)
 }
 
+func (s *spyAdmin) ListProducts(context.Context, model.AdminProductFilter, string) ([]model.ProductRow, string, error) {
+	return nil, "", nil
+}
+
+func (s *spyAdmin) Taxonomy(context.Context) ([]model.AdminBrand, []model.AdminCategory, error) {
+	return nil, nil, nil
+}
+
+func (s *spyAdmin) FindSkus(context.Context, string) ([]model.SkuHit, error) { return nil, nil }
+
 func (s *spyAdmin) CreateProduct(_ context.Context, a uuid.UUID, _ model.NewProduct) (model.AdminProduct, error) {
 	return s.answer(a)
 }
@@ -174,6 +184,15 @@ func adminCalls(c catalogv1connect.CatalogAdminServiceClient, tok string) map[st
 	us := connect.NewRequest(&catalogv1.UpdateSkuRequest{})
 	h(us.Header())
 	_, out["UpdateSku"] = c.UpdateSku(ctx, us)
+	ls := connect.NewRequest(&catalogv1.ListAdminProductsRequest{})
+	h(ls.Header())
+	_, out["ListAdminProducts"] = c.ListAdminProducts(ctx, ls)
+	fs := connect.NewRequest(&catalogv1.ListAdminSkusRequest{})
+	h(fs.Header())
+	_, out["ListAdminSkus"] = c.ListAdminSkus(ctx, fs)
+	tx := connect.NewRequest(&catalogv1.ListAdminTaxonomyRequest{})
+	h(tx.Header())
+	_, out["ListAdminTaxonomy"] = c.ListAdminTaxonomy(ctx, tx)
 	return out
 }
 

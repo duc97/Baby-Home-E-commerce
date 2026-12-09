@@ -16,3 +16,20 @@ export const lines = (text: string) =>
     .split(/[\n,]/)
     .map((s) => s.trim())
     .filter(Boolean);
+
+/** A CSV file's text. A cell a spreadsheet would run as a formula (= + - @) is made text first. */
+export const toCsv = (rows: string[][]) =>
+  rows
+    .map((r) =>
+      r.map((c) => `"${(/^[=+\-@\t\r]/.test(c) ? `'${c}` : c).replaceAll('"', '""')}"`).join(","),
+    )
+    .join("\r\n");
+
+/** Hands the browser a text file to save (BOM first, so Excel reads the Vietnamese as UTF-8). */
+export function download(name: string, text: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/csv;charset=utf-8" }));
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}

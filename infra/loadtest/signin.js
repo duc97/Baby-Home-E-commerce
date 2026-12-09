@@ -52,6 +52,6 @@ export default function () {
   const province = gql('Provinces', {}, ip).json('data.provinces.0.code')
   const ward = gql('Wards', { provinceCode: province }, ip).json('data.wards.0.code')
   const input = { label: 'Home', recipientName: 'Load Test', phone, provinceCode: province, wardCode: ward, streetLine: '1 Test Street' }
-  const addressId = gql('AddAddress', { input }, authHeaders(s)).json('data.addAddress.id')
+  const addressId = gql('AddAddress', { input }, authHeaders(s)).json('data.addAddress.address.id')
   if (check(addressId, { 'address added': (id) => !!id })) console.log('SESSION ' + JSON.stringify({ ...s, addressId }))
 }

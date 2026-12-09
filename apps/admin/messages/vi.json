@@ -74,7 +74,18 @@
   },
   "home": {
     "title": "Quản trị Nhà Bé",
-    "body": "Chọn một mục bên trái. Chưa có quản lý đơn hàng."
+    "todo": "Việc cần làm",
+    "staffApprovals": "Yêu cầu nhân sự chờ duyệt",
+    "voucherApprovals": "Voucher chờ duyệt",
+    "outOfStock": "Sản phẩm có SKU hết hàng",
+    "moreThan": "{count}+",
+    "nothing": "Không có việc nào đang chờ.",
+    "shortcuts": "Lối tắt",
+    "newProduct": "Tạo sản phẩm",
+    "newVoucher": "Tạo voucher",
+    "newFlashSale": "Tạo flash sale",
+    "newArticle": "Viết bài mới",
+    "noOrders": "Chưa có quản lý đơn hàng."
   },
   "staff": {
     "title": "Nhân viên",
@@ -101,16 +112,37 @@
   },
   "products": {
     "title": "Sản phẩm",
-    "noListHint": "Staff API chưa có danh sách hay tìm kiếm sản phẩm: mở theo id, hoặc từ các sản phẩm đã mở trên trình duyệt này.",
-    "openById": "Id sản phẩm",
-    "open": "Mở",
     "new": "Tạo sản phẩm",
-    "recent": "Đã mở gần đây",
-    "noRecent": "Chưa có."
+    "search": "Tìm theo tên, mã SKU, barcode hoặc id sản phẩm",
+    "find": "Tìm",
+    "clear": "Xoá",
+    "statusFilter": "Trạng thái",
+    "statusDefault": "Nháp và đang bán",
+    "statusAll": "Tất cả",
+    "results": "{count} kết quả",
+    "resultsMore": "{count}+ kết quả",
+    "name": "Tên",
+    "price": "Giá đang bán",
+    "onSchedule": "KM",
+    "skus": "SKU (bán/tổng)",
+    "stock": "Tồn",
+    "outOfStock": "{count} SKU hết",
+    "updated": "Cập nhật",
+    "matched": "khớp SKU",
+    "none": "Không có sản phẩm nào.",
+    "more": "Tải thêm",
+    "brand": "Thương hiệu",
+    "anyBrand": "Mọi thương hiệu",
+    "category": "Danh mục",
+    "anyCategory": "Mọi danh mục",
+    "outOfStockOnly": "Chỉ sản phẩm có SKU hết hàng",
+    "export": "Xuất CSV",
+    "archiveSelected": "Lưu trữ {count} đã chọn",
+    "confirmArchive": "Lưu trữ {count} sản phẩm? Khách sẽ không thấy chúng nữa."
   },
   "product": {
-    "brandId": "Id thương hiệu",
-    "categoryId": "Id danh mục",
+    "brandId": "Thương hiệu",
+    "categoryId": "Danh mục",
     "audience": "Đối tượng",
     "ageMin": "Tuổi từ (tháng)",
     "ageMax": "Tuổi đến (tháng, 32767 = không giới hạn)",
@@ -164,7 +196,12 @@
     "addSku": "Thêm SKU",
     "priceVnd": "Giá (VND)",
     "compareAtPriceVnd": "Giá gạch (VND, 0 = không)",
-    "weightGrams": "Khối lượng (g)"
+    "weightGrams": "Khối lượng (g)",
+    "status_DRAFT": "Nháp",
+    "status_ACTIVE": "Đang bán",
+    "status_ARCHIVED": "Đã lưu trữ",
+    "confirmStatus": "Chuyển sản phẩm đang bán sang “{status}”? Khách sẽ không thấy nó nữa.",
+    "choose": "Chọn…"
   },
   "prices": {
     "confirmLarge": "Giá đổi từ {old} sang {new}, cao hơn 50%. Vẫn áp dụng?",
@@ -355,5 +392,10 @@
     "sessionsTitle": "Phiên đăng nhập",
     "sessionsHint": "Đăng xuất mọi nơi kết thúc tất cả phiên của bạn, kể cả trên máy khác. Thu hồi khoá hoặc vai trò cũng kết thúc phiên.",
     "logoutAll": "Đăng xuất mọi nơi"
+  },
+  "skuPicker": {
+    "search": "Tìm SKU theo mã, barcode hoặc tên sản phẩm",
+    "none": "Không thấy SKU nào.",
+    "change": "Đổi SKU"
   }
 }

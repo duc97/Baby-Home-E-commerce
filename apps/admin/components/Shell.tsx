@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useEffect, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
 import { call, goToSignIn, refreshSession } from "@/lib/api";
 import { Btn, ErrorText } from "./ui";
+
+/** The signed-in staff member's roles, for pages that show only what they may use. */
+export const RolesContext = createContext<string[]>([]);
 
 /**
  * The session guard of every staff page: there is no "who am I" route, so a refresh on mount both
@@ -70,7 +73,9 @@ export function Shell({ children }: { children: ReactNode }) {
           <Btn onClick={signOut}>{t("signOut")}</Btn>
         </div>
       </nav>
-      <main className="min-w-0 flex-1 p-6">{children}</main>
+      <main className="min-w-0 flex-1 p-6">
+        <RolesContext.Provider value={roles}>{children}</RolesContext.Provider>
+      </main>
     </div>
   );
 }

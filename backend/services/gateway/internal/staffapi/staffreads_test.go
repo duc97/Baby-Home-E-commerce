@@ -1,4 +1,4 @@
-package auth
+package staffapi
 
 import (
 	"net/http"

@@ -278,19 +278,21 @@ func TestTheWishlistIsOneCatalogCallAndLeavesOutAHiddenProduct(t *testing.T) {
 }
 
 func TestWishlistMutationsNeedASignedInShopperAndKeepCartsCodes(t *testing.T) {
-	const add = `mutation { addToWishlist(productId: "p1") }`
+	const add = `mutation { addToWishlist(productId: "p1") { productId inWishlist userErrors { code } } }`
 	c := &fakeCarts{}
-	if r := cartServer(c, &fake{}, signedIn)(t, add); len(r.Errors) != 0 || c.gotSKU != "p1" || string(r.Data["addToWishlist"]) != "true" {
+	if r := cartServer(c, &fake{}, signedIn)(t, add); len(r.Errors) != 0 || c.gotSKU != "p1" || string(r.Data["addToWishlist"]) != `{"productId":"p1","inWishlist":true,"userErrors":[]}` {
 		t.Errorf("signed in: %+v %s, product %q", r.Errors, r.Data["addToWishlist"], c.gotSKU)
 	}
 	anon := &fakeCarts{}
-	if r := cartServer(anon, &fake{}, session.Identity{})(t, `mutation { removeFromWishlist(productId: "p1") }`); code(r) != "UNAUTHENTICATED" || anon.calls != 0 {
+	if r := cartServer(anon, &fake{}, session.Identity{})(t, `mutation { removeFromWishlist(productId: "p1") { inWishlist } }`); code(r) != "UNAUTHENTICATED" || anon.calls != 0 {
 		t.Errorf("anonymous: %+v, %d calls", r.Errors, anon.calls)
 	}
-	for err, want := range map[error]string{model.ErrLimitReached: "LIMIT_REACHED", model.ErrNotFound: "NOT_FOUND"} {
-		if r := cartServer(&fakeCarts{err: err}, &fake{}, signedIn)(t, add); code(r) != want {
-			t.Errorf("%v → %v, want %s", err, code(r), want)
-		}
+	if r := cartServer(&fakeCarts{err: model.ErrLimitReached}, &fake{}, signedIn)(t, add); len(r.Errors) != 0 ||
+		string(r.Data["addToWishlist"]) != `{"productId":"p1","inWishlist":false,"userErrors":[{"code":"LIMIT_REACHED"}]}` {
+		t.Errorf("a full list: %+v %s, want the user error LIMIT_REACHED", r.Errors, r.Data["addToWishlist"])
+	}
+	if r := cartServer(&fakeCarts{err: model.ErrNotFound}, &fake{}, signedIn)(t, add); code(r) != "NOT_FOUND" {
+		t.Errorf("a hidden product: %+v, want NOT_FOUND in errors", r.Errors)
 	}
 }
 

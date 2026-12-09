@@ -135,6 +135,27 @@ func (a *adminStub) GetProductStock(ctx context.Context, r *connect.Request[cata
 	return connect.NewResponse(&catalogv1.GetProductStockResponse{Skus: []*catalogv1.SkuStock{{SkuId: "s1", OnHand: 9, Lots: []*catalogv1.StockLot{{Id: "l1", LotCode: "A", ExpiresOn: "2030-01-01", OnHand: 9}}}}}), nil
 }
 
+func (a *adminStub) ListAdminProducts(ctx context.Context, r *connect.Request[catalogv1.ListAdminProductsRequest]) (*connect.Response[catalogv1.ListAdminProductsResponse], error) {
+	if _, err := a.enter(ctx, "list", r.Header(), r.Msg); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&catalogv1.ListAdminProductsResponse{Products: []*catalogv1.AdminProductRow{{Id: "p1", Name: "Sữa", Available: 7}}, NextPageToken: "next"}), nil
+}
+
+func (a *adminStub) ListAdminTaxonomy(ctx context.Context, r *connect.Request[catalogv1.ListAdminTaxonomyRequest]) (*connect.Response[catalogv1.ListAdminTaxonomyResponse], error) {
+	if _, err := a.enter(ctx, "taxonomy", r.Header(), r.Msg); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&catalogv1.ListAdminTaxonomyResponse{Brands: []*catalogv1.AdminBrand{{Id: "b1", Name: "Hipp"}}, Categories: []*catalogv1.AdminCategory{{Id: "c1", Name: "Sữa", Depth: 1}}}), nil
+}
+
+func (a *adminStub) ListAdminSkus(ctx context.Context, r *connect.Request[catalogv1.ListAdminSkusRequest]) (*connect.Response[catalogv1.ListAdminSkusResponse], error) {
+	if _, err := a.enter(ctx, "findskus", r.Header(), r.Msg); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&catalogv1.ListAdminSkusResponse{Skus: []*catalogv1.AdminSkuRow{{Id: "s1", SkuCode: "HIPP-2"}}}), nil
+}
+
 func (a *adminStub) ReceiveStock(ctx context.Context, r *connect.Request[catalogv1.ReceiveStockRequest]) (*connect.Response[catalogv1.ReceiveStockResponse], error) {
 	if _, err := a.enter(ctx, "receive", r.Header(), r.Msg); err != nil {
 		return nil, err
@@ -459,6 +480,25 @@ func TestAuthorizeStaffIsNotStarvedByAnonymousSignIns(t *testing.T) {
 	_ = a
 	close(g.u.hold)
 	wg.Wait()
+}
+
+func TestCatalogAdminListRoutesForwardTheTokenAndTheSearch(t *testing.T) {
+	g, a := startCatalogAdmin(t)
+	tok := g.token(t)
+	resp, raw := g.do(t, http.MethodGet, catRoute+"products?status=DRAFT&status=ACTIVE&q=sua%20hipp&pageToken=t1&brandId=b1&categoryId=c1&outOfStock=true", "", tok)
+	if resp.StatusCode != 200 || !strings.Contains(raw, `"available":7`) || !strings.Contains(raw, `"nextPageToken":"next"`) || a.token["list"] != tok {
+		t.Errorf("list: %d %s", resp.StatusCode, raw)
+	}
+	if m := a.got["list"].(*catalogv1.ListAdminProductsRequest); len(m.GetStatuses()) != 2 || m.GetQ() != "sua hipp" || m.GetPageToken() != "t1" || m.GetBrandId() != "b1" || m.GetCategoryId() != "c1" || !m.GetOnlyOutOfStock() {
+		t.Errorf("list request %v", m)
+	}
+	if resp, raw = g.do(t, http.MethodGet, catRoute+"taxonomy", "", tok); resp.StatusCode != 200 || !strings.Contains(raw, `"depth":1`) || a.token["taxonomy"] != tok {
+		t.Errorf("taxonomy: %d %s", resp.StatusCode, raw)
+	}
+	resp, raw = g.do(t, http.MethodGet, catRoute+"skus?q=hipp", "", tok)
+	if resp.StatusCode != 200 || !strings.Contains(raw, `"skuCode":"HIPP-2"`) || a.got["findskus"].(*catalogv1.ListAdminSkusRequest).GetQ() != "hipp" {
+		t.Errorf("skus: %d %s", resp.StatusCode, raw)
+	}
 }
 
 func TestCatalogAdminStockRoutes(t *testing.T) {

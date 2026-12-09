@@ -18,6 +18,7 @@ import {
   Panel,
   Switch,
   errorCode,
+  refused,
   inputClass,
   type Profile,
 } from "./shared";
@@ -41,7 +42,10 @@ export function PrivacyTab({ profile, reload }: { profile: Profile; reload: () =
     // Withdrawing CHILD_DATA deletes every child profile (B4.5b): say so first.
     if (purpose === "CHILD_DATA" && !on && !window.confirm(t("childDataWithdrawConfirm"))) return;
     try {
-      await gql(SetConsentMutation, { purpose, granted: on, policyVersion: POLICY_VERSION });
+      refused(
+        (await gql(SetConsentMutation, { purpose, granted: on, policyVersion: POLICY_VERSION }))
+          .setConsent,
+      );
       setError(null);
       await reload();
     } catch (e) {
@@ -53,8 +57,11 @@ export function PrivacyTab({ profile, reload }: { profile: Profile; reload: () =
     if (!window.confirm(t("deleteConfirm"))) return;
     setBusy(true);
     try {
-      const d = await gql(RequestAccountDeletionOtpMutation, {});
-      setDeletion({ requestId: d.requestAccountDeletionOtp.requestId });
+      const d = refused(
+        (await gql(RequestAccountDeletionOtpMutation, {})).requestAccountDeletionOtp,
+      );
+      if (!d.requestId) throw new Error("no request id"); // a payload without a user error always has one
+      setDeletion({ requestId: d.requestId });
       setError(null);
     } catch (e) {
       setError(errorCode(e));
@@ -67,7 +74,9 @@ export function PrivacyTab({ profile, reload }: { profile: Profile; reload: () =
     if (!deletion) return;
     setBusy(true);
     try {
-      await gql(DeleteAccountMutation, { requestId: deletion.requestId, otp });
+      refused(
+        (await gql(DeleteAccountMutation, { requestId: deletion.requestId, otp })).deleteAccount,
+      );
       await signOut(); // the refresh token is gone already; this clears the cookies
       router.replace("/");
     } catch (e) {

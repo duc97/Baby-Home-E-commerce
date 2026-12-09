@@ -218,6 +218,8 @@ CREATE INDEX products_category_price_idx ON products (category_id, listing_price
 -- Danh mục cha: category_path @> ARRAY[$category_id]
 CREATE INDEX products_category_path_idx  ON products USING gin (category_path) WHERE status = 'ACTIVE';
 CREATE INDEX products_brand_id_idx       ON products (brand_id);
+-- Danh sách của trang quản trị: mới sửa trước, phân trang cursor (updated_at, id)
+CREATE INDEX products_updated_idx        ON products (updated_at DESC, id DESC);
 
 -- Số liệu tổng hợp tách khỏi products: products là bảng mọi trang danh sách đọc, không được thành dòng nóng.
 -- Làm mới bởi job mỗi phút từ inventory_movements (SALE/RETURN_RESTOCK, 30 ngày gần nhất) và reviews — không ghi trong Commit.
@@ -300,6 +302,8 @@ CREATE TABLE skus (
   CONSTRAINT skus_compare_at_price_check CHECK (compare_at_price IS NULL OR compare_at_price > price)
 );
 CREATE INDEX skus_product_id_idx ON skus (product_id, sort_order);
+-- Quản trị tìm theo đầu mã SKU: lower(sku_code) LIKE 'hipp-2%'
+CREATE INDEX skus_code_prefix_idx ON skus (lower(sku_code) text_pattern_ops);
 
 -- Nhãn biến thể hiển thị ghép sẵn từ các giá trị trục ("Hộp 800g") — dòng đơn chụp lại nhãn này
 CREATE TABLE sku_translations (

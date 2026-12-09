@@ -10,9 +10,22 @@ export type Profile = NonNullable<ProfileQuery["viewer"]>;
 export const inputClass =
   "rounded-md border border-border bg-input-bg px-4 py-3 text-[15px] text-ink outline-none focus:border-coral";
 
-/** The error code of a failed call: the gateway's extensions.code, else UNAVAILABLE. */
+/** A refusal the gateway answered as data: a mutation payload's `userErrors`. */
+class UserError extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
+/** The payload, or throws its first user error so `errorCode` reports it like a gateway error. */
+export function refused<P extends { userErrors: readonly { code: string }[] }>(payload: P): P {
+  if (payload.userErrors.length > 0) throw new UserError(payload.userErrors[0].code);
+  return payload;
+}
+
+/** The error code of a failed call: the user error's or the gateway's extensions.code, else UNAVAILABLE. */
 export function errorCode(e: unknown): string {
-  return e instanceof GatewayError ? e.code : "UNAVAILABLE";
+  return e instanceof GatewayError || e instanceof UserError ? e.code : "UNAVAILABLE";
 }
 
 /** The signed-in shopper's profile, loaded in the browser (SSR never sees the session). */

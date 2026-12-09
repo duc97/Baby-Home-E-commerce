@@ -28,7 +28,7 @@ trong lúc admin đang đăng nhập có thể: đọc dữ liệu đã che (kh�
 |---|---|
 | Passkey bắt buộc khi đăng ký: UV required, resident key; không password cho admin | `user/internal/service/adminauth.go:76` |
 | Token admin riêng (`aud=admin`, khoá `admin_jwt_keys`), service đích tự kiểm role | `go-common/authn`, catalog/order/content |
-| Phiên admin trong Redis: idle 30 phút, tối đa 8 giờ; `AuthorizeStaff` kiểm phiên sống + role trong Postgres ở **mọi** lời gọi (cả đọc) | `model/passkey.go:14-15`, `gateway/internal/auth/staffcatalog.go:158` |
+| Phiên admin trong Redis: idle 30 phút, tối đa 8 giờ; `AuthorizeStaff` kiểm phiên sống + role trong Postgres ở **mọi** lời gọi (cả đọc) | `model/passkey.go:14-15`, `gateway/internal/staffapi/staffcatalog.go` |
 | Thay đổi nhân sự cần đăng nhập passkey ≤ 15 phút | `service/staff.go:58` |
 | Tối đa 5 ADMIN, không thu hồi ADMIN cuối cùng | `repository/roles.go` |
 | `admin_audit_log` trong cùng transaction, runtime role bị `REVOKE UPDATE, DELETE` | `go-common/audit`, `database-design.md` §1.1 |

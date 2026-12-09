@@ -4,6 +4,22 @@ type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
 /** Internal type. DO NOT USE DIRECTLY. */
 export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
 import type { DocumentTypeDecoration } from '@graphql-typed-document-node/core';
+export type AccountUserErrorCode =
+  /** Child profiles need the CHILD_DATA consent: ask for it first. */
+  | 'CONSENT_REQUIRED'
+  /** The code is wrong. */
+  | 'INVALID_OTP'
+  /** 10 children or 20 addresses already. */
+  | 'LIMIT_REACHED'
+  /** The id names no child or address of the shopper's: the list on screen is stale (deleted in another tab). Reload it. */
+  | 'NOT_FOUND'
+  /** The code or its request has expired: ask for a new one. */
+  | 'OTP_EXPIRED'
+  /** The policy version sent is not the current one: show the current policy and ask again. */
+  | 'POLICY_OUTDATED'
+  /** The account holds a staff role: it must be revoked before the account can be deleted. */
+  | 'ROLE_HELD';
+
 /** Every field is replaced. `label` 1-40, `recipientName` 1-100, `streetLine` 1-200 characters; `phone` a Vietnamese mobile number (0xxxxxxxxx, 84xxxxxxxxx or +84xxxxxxxxx); `wardCode` must be a ward in force of `provinceCode`. */
 export type AddressInput = {
   label: string;
@@ -152,6 +168,10 @@ export type PaymentMethod =
   /** Only in an answer: the order costs nothing after its voucher, so nothing is paid and it is CONFIRMED at once. Not accepted as input. */
   | 'ZERO_TOTAL';
 
+export type WishlistUserErrorCode =
+  /** The wishlist already holds 200 products. */
+  | 'LIMIT_REACHED';
+
 export type ProductCardFragment = { id: string, name: string, slug: string, listingPrice: number, ageMinMonths: number, ageMaxMonths: number | null, isVietnamese: boolean, brand: { name: string }, skus: Array<{ id: string, isActive: boolean, price: number | null }> };
 
 export type HomeQueryVariables = Exact<{
@@ -258,7 +278,7 @@ export type AddChildMutationVariables = Exact<{
 }>;
 
 
-export type AddChildMutation = { addChild: { id: string, nickname: string, birthMonth: string, gender: Gender | null } };
+export type AddChildMutation = { addChild: { child: { id: string, nickname: string, birthMonth: string, gender: Gender | null } | null, userErrors: Array<{ code: AccountUserErrorCode }> } };
 
 export type UpdateChildMutationVariables = Exact<{
   id: string | number;
@@ -266,21 +286,21 @@ export type UpdateChildMutationVariables = Exact<{
 }>;
 
 
-export type UpdateChildMutation = { updateChild: { id: string, nickname: string, birthMonth: string, gender: Gender | null } };
+export type UpdateChildMutation = { updateChild: { child: { id: string, nickname: string, birthMonth: string, gender: Gender | null } | null, userErrors: Array<{ code: AccountUserErrorCode }> } };
 
 export type RemoveChildMutationVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type RemoveChildMutation = { removeChild: boolean };
+export type RemoveChildMutation = { removeChild: { removedChildId: string | null, userErrors: Array<{ code: AccountUserErrorCode }> } };
 
 export type AddAddressMutationVariables = Exact<{
   input: AddressInput;
 }>;
 
 
-export type AddAddressMutation = { addAddress: { id: string, label: string, recipientName: string, phone: string, provinceCode: string, wardCode: string, streetLine: string, isDefault: boolean } };
+export type AddAddressMutation = { addAddress: { address: { id: string, label: string, recipientName: string, phone: string, provinceCode: string, wardCode: string, streetLine: string, isDefault: boolean } | null, userErrors: Array<{ code: AccountUserErrorCode }> } };
 
 export type UpdateAddressMutationVariables = Exact<{
   id: string | number;
@@ -288,28 +308,28 @@ export type UpdateAddressMutationVariables = Exact<{
 }>;
 
 
-export type UpdateAddressMutation = { updateAddress: { id: string, label: string, recipientName: string, phone: string, provinceCode: string, wardCode: string, streetLine: string, isDefault: boolean } };
+export type UpdateAddressMutation = { updateAddress: { address: { id: string, label: string, recipientName: string, phone: string, provinceCode: string, wardCode: string, streetLine: string, isDefault: boolean } | null, userErrors: Array<{ code: AccountUserErrorCode }> } };
 
 export type RemoveAddressMutationVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type RemoveAddressMutation = { removeAddress: boolean };
+export type RemoveAddressMutation = { removeAddress: { removedAddressId: string | null, userErrors: Array<{ code: AccountUserErrorCode }> } };
 
 export type SetDefaultAddressMutationVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type SetDefaultAddressMutation = { setDefaultAddress: { id: string, label: string, recipientName: string, phone: string, provinceCode: string, wardCode: string, streetLine: string, isDefault: boolean } };
+export type SetDefaultAddressMutation = { setDefaultAddress: { address: { id: string, label: string, recipientName: string, phone: string, provinceCode: string, wardCode: string, streetLine: string, isDefault: boolean } | null, userErrors: Array<{ code: AccountUserErrorCode }> } };
 
 export type UpdateNotificationPreferencesMutationVariables = Exact<{
   preferences: Array<NotificationPreferenceInput> | NotificationPreferenceInput;
 }>;
 
 
-export type UpdateNotificationPreferencesMutation = { updateNotificationPreferences: Array<{ topic: NotificationTopic, enabled: boolean }> };
+export type UpdateNotificationPreferencesMutation = { updateNotificationPreferences: { preferences: Array<{ topic: NotificationTopic, enabled: boolean }>, userErrors: Array<{ code: AccountUserErrorCode }> } };
 
 export type SetConsentMutationVariables = Exact<{
   purpose: ConsentPurpose;
@@ -318,12 +338,12 @@ export type SetConsentMutationVariables = Exact<{
 }>;
 
 
-export type SetConsentMutation = { setConsent: { childrenDeleted: number, consent: { purpose: ConsentPurpose, granted: boolean, policyVersion: string | null, updatedAt: string | null } } };
+export type SetConsentMutation = { setConsent: { childrenDeleted: number, consent: { purpose: ConsentPurpose, granted: boolean, policyVersion: string | null, updatedAt: string | null } | null, userErrors: Array<{ code: AccountUserErrorCode }> } };
 
 export type RequestAccountDeletionOtpMutationVariables = Exact<{ [key: string]: never; }>;
 
 
-export type RequestAccountDeletionOtpMutation = { requestAccountDeletionOtp: { requestId: string } };
+export type RequestAccountDeletionOtpMutation = { requestAccountDeletionOtp: { requestId: string | null, userErrors: Array<{ code: AccountUserErrorCode }> } };
 
 export type DeleteAccountMutationVariables = Exact<{
   requestId: string;
@@ -331,7 +351,7 @@ export type DeleteAccountMutationVariables = Exact<{
 }>;
 
 
-export type DeleteAccountMutation = { deleteAccount: { ok: boolean } };
+export type DeleteAccountMutation = { deleteAccount: { ok: boolean, userErrors: Array<{ code: AccountUserErrorCode }> } };
 
 export type CartFieldsFragment = { lines: Array<{ skuId: string, qty: number, unitPriceSeen: number, unitPrice: number | null, availableQty: number, buyable: boolean, product: { name: string, slug: string, ageMinMonths: number, ageMaxMonths: number | null, brand: { name: string }, skus: Array<{ id: string, variantLabel: string }> } | null }> };
 
@@ -391,14 +411,14 @@ export type AddToWishlistMutationVariables = Exact<{
 }>;
 
 
-export type AddToWishlistMutation = { addToWishlist: boolean };
+export type AddToWishlistMutation = { addToWishlist: { inWishlist: boolean, userErrors: Array<{ code: WishlistUserErrorCode }> } };
 
 export type RemoveFromWishlistMutationVariables = Exact<{
   productId: string | number;
 }>;
 
 
-export type RemoveFromWishlistMutation = { removeFromWishlist: boolean };
+export type RemoveFromWishlistMutation = { removeFromWishlist: { inWishlist: boolean } };
 
 export type CreateOrderMutationVariables = Exact<{
   input: CreateOrderInput;
@@ -524,24 +544,24 @@ export const ViewerDocument = {"__meta__":{"hash":"71f0d9e34d8d732a1bdf17fff2b14
 export const ProfileDocument = {"__meta__":{"hash":"a1fe9c5fde093000fc682962e0af99843ae6648ab5752fe37798c13eda057530"}} as unknown as TypedDocumentString<ProfileQuery, ProfileQueryVariables>;
 export const ProvincesDocument = {"__meta__":{"hash":"fb69c3fb2786cfd01edef74f4c258dabd7627bcc1f66dac1f155bcb02128195d"}} as unknown as TypedDocumentString<ProvincesQuery, ProvincesQueryVariables>;
 export const WardsDocument = {"__meta__":{"hash":"2b8b7880155527ecb20dfe1024bfcf39e3a6deb2ceaaa09eb2c81b9135e0f87a"}} as unknown as TypedDocumentString<WardsQuery, WardsQueryVariables>;
-export const AddChildDocument = {"__meta__":{"hash":"8d12f5fe205e2f0046547edb79f0d53bc538379b7b3d9a1f1e6ecddbb455c53a"}} as unknown as TypedDocumentString<AddChildMutation, AddChildMutationVariables>;
-export const UpdateChildDocument = {"__meta__":{"hash":"a0a5ae3f7c41dd0c435564483c90e529e1afc6e391b4a35c7f48526d91c09168"}} as unknown as TypedDocumentString<UpdateChildMutation, UpdateChildMutationVariables>;
-export const RemoveChildDocument = {"__meta__":{"hash":"e515bd71d5ed3e978e08c2bd4cbba9ef8453a3e2a4d835566fb591df1f7ba1ea"}} as unknown as TypedDocumentString<RemoveChildMutation, RemoveChildMutationVariables>;
-export const AddAddressDocument = {"__meta__":{"hash":"08a649cee84a67a18f5442c272584f7dde021160117d1f947c779a307a69d876"}} as unknown as TypedDocumentString<AddAddressMutation, AddAddressMutationVariables>;
-export const UpdateAddressDocument = {"__meta__":{"hash":"6b3e8c22d6588c1cce2b72af7430aa66310ecaebc53a915d1892d926f3337490"}} as unknown as TypedDocumentString<UpdateAddressMutation, UpdateAddressMutationVariables>;
-export const RemoveAddressDocument = {"__meta__":{"hash":"150547cfd772a15087970d40de4b78477fda9c48b4bf89e7611dbb44ce04e4da"}} as unknown as TypedDocumentString<RemoveAddressMutation, RemoveAddressMutationVariables>;
-export const SetDefaultAddressDocument = {"__meta__":{"hash":"4f1ca4e8a0e34845af11f1a6a5ed87c61e678d81ce433fbd942ca0fc6fa0bd59"}} as unknown as TypedDocumentString<SetDefaultAddressMutation, SetDefaultAddressMutationVariables>;
-export const UpdateNotificationPreferencesDocument = {"__meta__":{"hash":"6f417aeeac04da0dc674f9e95974c3250f49383f5a3acd3ec3bf499f941bdf56"}} as unknown as TypedDocumentString<UpdateNotificationPreferencesMutation, UpdateNotificationPreferencesMutationVariables>;
-export const SetConsentDocument = {"__meta__":{"hash":"99b106a73b48f2b8ac9a2d8b9ad974fdb470ec91c1b0d546abfaa1c9845a495c"}} as unknown as TypedDocumentString<SetConsentMutation, SetConsentMutationVariables>;
-export const RequestAccountDeletionOtpDocument = {"__meta__":{"hash":"aa5916b33b190b68e4ad1f2c9d0cf76a8e2459fe66c0e8b9f159061ccb7ddbe7"}} as unknown as TypedDocumentString<RequestAccountDeletionOtpMutation, RequestAccountDeletionOtpMutationVariables>;
-export const DeleteAccountDocument = {"__meta__":{"hash":"b747825c7136ff024b32c1a1dd92415b16943e77159ebf3f49383aa91384d125"}} as unknown as TypedDocumentString<DeleteAccountMutation, DeleteAccountMutationVariables>;
+export const AddChildDocument = {"__meta__":{"hash":"38132cead522e12deabd94d38a1c11734ef2dcf0eb36dd2824bea686fe4cd2d9"}} as unknown as TypedDocumentString<AddChildMutation, AddChildMutationVariables>;
+export const UpdateChildDocument = {"__meta__":{"hash":"641e3ecd61f651708bc40acecdbae3908fa3bfa874806292b88a68cf62eadd0e"}} as unknown as TypedDocumentString<UpdateChildMutation, UpdateChildMutationVariables>;
+export const RemoveChildDocument = {"__meta__":{"hash":"76ee927215976aefcd3ccf1eb452a88fe2b686426e24a8b3b269a6ed72b7b750"}} as unknown as TypedDocumentString<RemoveChildMutation, RemoveChildMutationVariables>;
+export const AddAddressDocument = {"__meta__":{"hash":"281916da98660599c3c0a5aed5e0c1fd6c25ff56c623975c90e099ad17d0a632"}} as unknown as TypedDocumentString<AddAddressMutation, AddAddressMutationVariables>;
+export const UpdateAddressDocument = {"__meta__":{"hash":"ec53424bc7d3caf3d3574bdd08dbe1f61ca75c7e66cb86e6227b92ea69654788"}} as unknown as TypedDocumentString<UpdateAddressMutation, UpdateAddressMutationVariables>;
+export const RemoveAddressDocument = {"__meta__":{"hash":"9240ddd30486cdb86460464246aebbb04878b3f52756d5340d53aed174bf4790"}} as unknown as TypedDocumentString<RemoveAddressMutation, RemoveAddressMutationVariables>;
+export const SetDefaultAddressDocument = {"__meta__":{"hash":"130392c4005065e0a6747b56b63c5abbd93fec17a1291355756929f1e0f61863"}} as unknown as TypedDocumentString<SetDefaultAddressMutation, SetDefaultAddressMutationVariables>;
+export const UpdateNotificationPreferencesDocument = {"__meta__":{"hash":"d8fb5d1bc8f8cae576169082fb7f656b93c4ee77e875b0abd800c0180daec266"}} as unknown as TypedDocumentString<UpdateNotificationPreferencesMutation, UpdateNotificationPreferencesMutationVariables>;
+export const SetConsentDocument = {"__meta__":{"hash":"06b1b613abd61a32556528f5ce5996c5e45b70a84f4da54f44a98903706722ea"}} as unknown as TypedDocumentString<SetConsentMutation, SetConsentMutationVariables>;
+export const RequestAccountDeletionOtpDocument = {"__meta__":{"hash":"d05a90f83f4d02ec7fa8827c3e733a33a2713a0a3f196a56ea0c23d98fb8affa"}} as unknown as TypedDocumentString<RequestAccountDeletionOtpMutation, RequestAccountDeletionOtpMutationVariables>;
+export const DeleteAccountDocument = {"__meta__":{"hash":"98be04777d532c364a7b3a977ad122f2da45fb2a38a40c64075c21d83fee6ee6"}} as unknown as TypedDocumentString<DeleteAccountMutation, DeleteAccountMutationVariables>;
 export const CartDocument = {"__meta__":{"hash":"8bcd76986a299d4eb7b996bb2cf7ae80a818a61f78aa1988e8ec3c1f88a0f73f"}} as unknown as TypedDocumentString<CartQuery, CartQueryVariables>;
 export const AddToCartDocument = {"__meta__":{"hash":"2e2ebab4f5140aa26ed1ad53577e69079bf8788bbfa98adf4afa36a92dc6d038"}} as unknown as TypedDocumentString<AddToCartMutation, AddToCartMutationVariables>;
 export const SetCartItemQtyDocument = {"__meta__":{"hash":"a20e7b16fbe59462951790a5cedcb42596473e2340c7c0d2450189195d00eca4"}} as unknown as TypedDocumentString<SetCartItemQtyMutation, SetCartItemQtyMutationVariables>;
 export const RemoveCartItemDocument = {"__meta__":{"hash":"41766741a4a349e96474253b0f8da72a06c0d8f9d560accf1026c4cb1c5e37ad"}} as unknown as TypedDocumentString<RemoveCartItemMutation, RemoveCartItemMutationVariables>;
 export const MergeCartDocument = {"__meta__":{"hash":"e6fd779deac549ee81597b7565834d2c67a51ab26c5422d309a6decca698c78f"}} as unknown as TypedDocumentString<MergeCartMutation, MergeCartMutationVariables>;
 export const WishlistDocument = {"__meta__":{"hash":"90f9ff8ab76993f51f8eb619f4c5d88861f3f6c9fa43c3dcd638d8fd71307cf2"}} as unknown as TypedDocumentString<WishlistQuery, WishlistQueryVariables>;
-export const AddToWishlistDocument = {"__meta__":{"hash":"fd3fd9a95b35acf867f76cc8905a9ab8da2237629e97d4d8b40179b617dcc497"}} as unknown as TypedDocumentString<AddToWishlistMutation, AddToWishlistMutationVariables>;
-export const RemoveFromWishlistDocument = {"__meta__":{"hash":"b383bd502b2d3760ad118f3fe02d4d5cebe77d539270d2bc79caf621744018c5"}} as unknown as TypedDocumentString<RemoveFromWishlistMutation, RemoveFromWishlistMutationVariables>;
+export const AddToWishlistDocument = {"__meta__":{"hash":"59fb57689fa184482771b154e795a5c09029446bd7442b4efc2b7d5824c99b2c"}} as unknown as TypedDocumentString<AddToWishlistMutation, AddToWishlistMutationVariables>;
+export const RemoveFromWishlistDocument = {"__meta__":{"hash":"798dcaaa86915c0e853143b9d93ee5d1433014af7f1663a6f9e664a99d4d73f6"}} as unknown as TypedDocumentString<RemoveFromWishlistMutation, RemoveFromWishlistMutationVariables>;
 export const CreateOrderDocument = {"__meta__":{"hash":"f0d0caf518fd6817e592595259fb3242d93f583eb32220ca359825107dfefc6e"}} as unknown as TypedDocumentString<CreateOrderMutation, CreateOrderMutationVariables>;
 export const MyOrdersDocument = {"__meta__":{"hash":"639b107af03f14019681595c75b6ebbe0e5b7d7fb0cdd1a923de8baaeb6329c5"}} as unknown as TypedDocumentString<MyOrdersQuery, MyOrdersQueryVariables>;

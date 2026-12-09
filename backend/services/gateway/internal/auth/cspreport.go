@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/telemetry"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/rest"
 )
 
 const maxCSPReport = 8 << 10
@@ -37,7 +38,7 @@ var cspDirectives = map[string]bool{
 func (h *CSPReport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
-		fail(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Use POST.")
+		rest.Fail(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Use POST.")
 		return
 	}
 	defer w.WriteHeader(http.StatusNoContent)

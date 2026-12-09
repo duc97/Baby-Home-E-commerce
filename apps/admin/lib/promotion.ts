@@ -1,4 +1,5 @@
 // Shapes of the promotion admin API (backend/libs/proto/order/v1/admin.proto, protojson).
+// lib/wire.ts checks these against the types generated from the proto.
 export type Voucher = {
   id: string;
   code: string;

@@ -281,7 +281,7 @@ func browser(access, csrfToken string, csrfHeader bool) http.Header {
 	return h
 }
 
-const addChildMutation = `mutation($input: ChildInput!) { addChild(input: $input) { id nickname } }`
+const addChildMutation = `mutation($input: ChildInput!) { addChild(input: $input) { child { id nickname } userErrors { code } } }`
 
 var childVars = map[string]any{"input": map[string]any{"nickname": "Bé Sóc", "birthMonth": "2026-03"}}
 
@@ -484,7 +484,7 @@ func TestNoRegisteredDocumentHoldsMoreThanOneMutation(t *testing.T) {
 	}
 }
 
-const setConsentMutation = `mutation($p: ConsentPurpose!, $g: Boolean!, $v: String!) { setConsent(purpose: $p, granted: $g, policyVersion: $v) { consent { purpose granted policyVersion } childrenDeleted } }`
+const setConsentMutation = `mutation($p: ConsentPurpose!, $g: Boolean!, $v: String!) { setConsent(purpose: $p, granted: $g, policyVersion: $v) { consent { purpose granted policyVersion } childrenDeleted userErrors { code } } }`
 
 // The second mutation, through the real serve: a browser's cookie needs the CSRF token (no line of
 // RequireCSRF is special-cased for it), the answer reaches the shopper, and an old policy version is POLICY_OUTDATED.
@@ -505,8 +505,9 @@ func TestSetConsentEndToEnd(t *testing.T) {
 	if resp.StatusCode != 200 || len(r.Errors) != 0 || !strings.Contains(string(r.Data["setConsent"]), `"childrenDeleted":1`) || g.user.last().caller != "u-1" {
 		t.Errorf("with the token: %d %+v %s", resp.StatusCode, r.Errors, r.Data["setConsent"])
 	}
-	if _, r := g.do(t, setConsentMutation, vars("2025-01-01"), bearer(access)); r.code() != "POLICY_OUTDATED" {
-		t.Errorf("an old version: %+v", r.Errors)
+	if _, r := g.do(t, setConsentMutation, vars("2025-01-01"), bearer(access)); len(r.Errors) != 0 ||
+		!strings.Contains(string(r.Data["setConsent"]), `"consent":null`) || !strings.Contains(string(r.Data["setConsent"]), `"userErrors":[{"code":"POLICY_OUTDATED"}]`) {
+		t.Errorf("an old version: %+v %s, want the user error POLICY_OUTDATED", r.Errors, r.Data["setConsent"])
 	}
 	// And the viewer reads the answers back, with null for what was never answered.
 	_, r = g.do(t, `{ viewer { consents { purpose granted policyVersion updatedAt } } }`, nil, bearer(access))

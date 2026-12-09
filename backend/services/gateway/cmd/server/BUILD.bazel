@@ -31,6 +31,7 @@ go_library(
         "//backend/services/gateway/internal/order",
         "//backend/services/gateway/internal/ratelimit",
         "//backend/services/gateway/internal/session",
+        "//backend/services/gateway/internal/staffapi",
         "//backend/services/gateway/internal/trusted",
         "//backend/services/gateway/internal/user",
         "//backend/services/gateway/internal/webhook",

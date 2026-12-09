@@ -200,7 +200,7 @@ func TestTheExportBodyIsNotInTheLog(t *testing.T) {
 
 const (
 	requestDeletionMutation = `mutation { requestAccountDeletionOtp { requestId } }`
-	deleteMutation          = `mutation($id: String!, $otp: String!) { deleteAccount(requestId: $id, otp: $otp) { ok } }`
+	deleteMutation          = `mutation($id: String!, $otp: String!) { deleteAccount(requestId: $id, otp: $otp) { ok userErrors { code } } }`
 )
 
 var deleteVars = map[string]any{"id": strings.Repeat("ab", 16), "otp": "123456"}
@@ -237,14 +237,26 @@ func TestAccountDeletionMutationsEndToEnd(t *testing.T) {
 		}
 		return e
 	}
+	// What the shopper can act on is a user error (backend-plan.md §3.3), and nothing was deleted.
+	for name, tc := range map[string]struct {
+		err  error
+		code string
+	}{
+		"a role is held":     {withReason(connect.CodeFailedPrecondition, "ROLE_HELD"), "ROLE_HELD"},
+		"a wrong code":       {withReason(connect.CodeUnauthenticated, "INVALID_OTP"), "INVALID_OTP"},
+		"an unknown request": {connect.NewError(connect.CodeNotFound, nil), "OTP_EXPIRED"},
+	} {
+		g.user.acctErr = tc.err
+		_, r := g.do(t, deleteMutation, deleteVars, bearer(access))
+		if want := `{"ok":false,"userErrors":[{"code":"` + tc.code + `"}]}`; len(r.Errors) != 0 || string(r.Data["deleteAccount"]) != want {
+			t.Errorf("%s: %+v %s, want %s", name, r.Errors, r.Data["deleteAccount"], want)
+		}
+	}
 	for name, tc := range map[string]struct {
 		err    error
 		code   string
 		reason any
 	}{
-		"a role is held":      {withReason(connect.CodeFailedPrecondition, "ROLE_HELD"), "ROLE_HELD", nil},
-		"a wrong code":        {withReason(connect.CodeUnauthenticated, "INVALID_OTP"), "INVALID_OTP", nil},
-		"an unknown request":  {connect.NewError(connect.CodeNotFound, nil), "OTP_EXPIRED", nil},
 		"too many codes":      {connect.NewError(connect.CodeResourceExhausted, nil), "RATE_LIMITED", nil},
 		"the session is gone": {connect.NewError(connect.CodeUnauthenticated, nil), "UNAUTHENTICATED", "TOKEN_EXPIRED"},
 	} {

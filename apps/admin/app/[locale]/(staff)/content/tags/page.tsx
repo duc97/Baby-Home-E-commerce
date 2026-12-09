@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { api } from "@/lib/api";
 import { filled, type Tag } from "@/lib/content";
 import { Btn, Card, ErrorText, Field, useAction, useLoad } from "@/components/ui";
+import type { CreateTagRequestJson } from "@/lib/gen/content/v1/admin_pb";
 
 export default function TagsPage() {
   const t = useTranslations("tags");
@@ -45,7 +46,7 @@ export default function TagsPage() {
               await api("POST", "content/tags", {
                 slug: s.slug.trim(),
                 names: filled({ vi: s.vi, en: s.en }),
-              });
+              } satisfies CreateTagRequestJson);
               setS({ slug: "", vi: "", en: "" });
               list.reload();
             });

@@ -9,6 +9,14 @@ import (
 	"strconv"
 )
 
+// A refusal the shopper can act on. A machine code to translate, never text to show.
+type AccountUserError struct {
+	Code AccountUserErrorCode `json:"code"`
+	// The argument that caused it, when one did.
+	Field   []string `json:"field,omitempty"`
+	Message string   `json:"message"`
+}
+
 type Address struct {
 	ID            string `json:"id"`
 	Label         string `json:"label"`
@@ -29,6 +37,12 @@ type AddressInput struct {
 	ProvinceCode  string `json:"provinceCode"`
 	WardCode      string `json:"wardCode"`
 	StreetLine    string `json:"streetLine"`
+}
+
+// Exactly one of `address` and a user error.
+type AddressPayload struct {
+	Address    *Address            `json:"address,omitempty"`
+	UserErrors []*AccountUserError `json:"userErrors"`
 }
 
 type Article struct {
@@ -157,6 +171,12 @@ type ChildInput struct {
 	Gender     *Gender `json:"gender,omitempty"`
 }
 
+// Exactly one of `child` and a user error.
+type ChildPayload struct {
+	Child      *Child              `json:"child,omitempty"`
+	UserErrors []*AccountUserError `json:"userErrors"`
+}
+
 // The answer in force for one purpose.
 type Consent struct {
 	Purpose ConsentPurpose `json:"purpose"`
@@ -211,7 +231,9 @@ type CreateReviewPayload struct {
 }
 
 type DeleteAccountPayload struct {
-	Ok bool `json:"ok"`
+	// True when the account was deleted; false with a user error.
+	Ok         bool                `json:"ok"`
+	UserErrors []*AccountUserError `json:"userErrors"`
 }
 
 // A province or a ward from the official list in force.
@@ -253,7 +275,7 @@ type MergeNote struct {
 	Outcome MergeOutcome `json:"outcome"`
 }
 
-// Every mutation acts for the signed-in shopper and takes no user id. Without a signed-in shopper: UNAUTHENTICATED. From a browser (cookie) each needs the X-CSRF-Token header, or the answer is 403 FORBIDDEN with extensions.reason CSRF. A child or address that is not the shopper's is NOT_FOUND, like one that does not exist. Over the limit (10 children, 20 addresses): LIMIT_REACHED. Bad input: BAD_USER_INPUT. A consent call or a sign-in that names a policy version that is not the current one: POLICY_OUTDATED. addChild and updateChild without the CHILD_DATA consent granted: CONSENT_REQUIRED.
+// Every mutation acts for the signed-in shopper and takes no user id. A refusal the shopper can act on is a `userErrors` entry (AccountUserErrorCode) and the payload's other fields are null; the `errors` array is kept for what the client cannot fix by asking again differently: no signed-in shopper is UNAUTHENTICATED, a browser (cookie) call without the X-CSRF-Token header is 403 FORBIDDEN with extensions.reason CSRF, input that breaks the documented rules is BAD_USER_INPUT (check it before sending), too many attempts is RATE_LIMITED.
 type Mutation struct {
 }
 
@@ -265,6 +287,13 @@ type NotificationPreference struct {
 type NotificationPreferenceInput struct {
 	Topic   NotificationTopic `json:"topic"`
 	Enabled bool              `json:"enabled"`
+}
+
+type NotificationPreferencesPayload struct {
+	// All three topics as they now stand.
+	Preferences []*NotificationPreference `json:"preferences"`
+	// Always empty today: nothing here is a refusal the shopper can act on. Kept so every mutation reads the same.
+	UserErrors []*AccountUserError `json:"userErrors"`
 }
 
 type Order struct {
@@ -418,9 +447,23 @@ type RatingSummary struct {
 	Count int `json:"count"`
 }
 
+// Exactly one of `removedAddressId` and a user error.
+type RemoveAddressPayload struct {
+	RemovedAddressID *string             `json:"removedAddressId,omitempty"`
+	UserErrors       []*AccountUserError `json:"userErrors"`
+}
+
+// Exactly one of `removedChildId` and a user error.
+type RemoveChildPayload struct {
+	RemovedChildID *string             `json:"removedChildId,omitempty"`
+	UserErrors     []*AccountUserError `json:"userErrors"`
+}
+
+// Exactly one of `requestId` and a user error.
 type RequestAccountDeletionOtpPayload struct {
 	// Opaque id of the request: send it back with the code.
-	RequestID string `json:"requestId"`
+	RequestID  *string             `json:"requestId,omitempty"`
+	UserErrors []*AccountUserError `json:"userErrors"`
 }
 
 // A published review. It never says who the shopper is beyond the name they chose, nor which order it came from.
@@ -446,11 +489,13 @@ type ReviewUserError struct {
 	Message string              `json:"message"`
 }
 
+// Exactly one of `consent` and a user error.
 type SetConsentPayload struct {
 	// The answer now in force; the same one when the call changed nothing.
-	Consent *Consent `json:"consent"`
+	Consent *Consent `json:"consent,omitempty"`
 	// Children deleted because CHILD_DATA was withdrawn; 0 otherwise.
-	ChildrenDeleted int `json:"childrenDeleted"`
+	ChildrenDeleted int                 `json:"childrenDeleted"`
+	UserErrors      []*AccountUserError `json:"userErrors"`
 }
 
 type Shipment struct {
@@ -495,6 +540,92 @@ type Viewer struct {
 	// The shopper's orders, newest first. `first` is 1-50.
 	Orders  *OrderConnection `json:"orders"`
 	Loyalty *Loyalty         `json:"loyalty"`
+}
+
+type WishlistPayload struct {
+	// The product the call was about.
+	ProductID string `json:"productId"`
+	// Whether it is in the wishlist now.
+	InWishlist bool                 `json:"inWishlist"`
+	UserErrors []*WishlistUserError `json:"userErrors"`
+}
+
+// A refusal the shopper can act on. A machine code to translate, never text to show.
+type WishlistUserError struct {
+	Code    WishlistUserErrorCode `json:"code"`
+	Message string                `json:"message"`
+}
+
+type AccountUserErrorCode string
+
+const (
+	// The id names no child or address of the shopper's: the list on screen is stale (deleted in another tab). Reload it.
+	AccountUserErrorCodeNotFound AccountUserErrorCode = "NOT_FOUND"
+	// 10 children or 20 addresses already.
+	AccountUserErrorCodeLimitReached AccountUserErrorCode = "LIMIT_REACHED"
+	// Child profiles need the CHILD_DATA consent: ask for it first.
+	AccountUserErrorCodeConsentRequired AccountUserErrorCode = "CONSENT_REQUIRED"
+	// The policy version sent is not the current one: show the current policy and ask again.
+	AccountUserErrorCodePolicyOutdated AccountUserErrorCode = "POLICY_OUTDATED"
+	// The account holds a staff role: it must be revoked before the account can be deleted.
+	AccountUserErrorCodeRoleHeld AccountUserErrorCode = "ROLE_HELD"
+	// The code is wrong.
+	AccountUserErrorCodeInvalidOtp AccountUserErrorCode = "INVALID_OTP"
+	// The code or its request has expired: ask for a new one.
+	AccountUserErrorCodeOtpExpired AccountUserErrorCode = "OTP_EXPIRED"
+)
+
+var AllAccountUserErrorCode = []AccountUserErrorCode{
+	AccountUserErrorCodeNotFound,
+	AccountUserErrorCodeLimitReached,
+	AccountUserErrorCodeConsentRequired,
+	AccountUserErrorCodePolicyOutdated,
+	AccountUserErrorCodeRoleHeld,
+	AccountUserErrorCodeInvalidOtp,
+	AccountUserErrorCodeOtpExpired,
+}
+
+func (e AccountUserErrorCode) IsValid() bool {
+	switch e {
+	case AccountUserErrorCodeNotFound, AccountUserErrorCodeLimitReached, AccountUserErrorCodeConsentRequired, AccountUserErrorCodePolicyOutdated, AccountUserErrorCodeRoleHeld, AccountUserErrorCodeInvalidOtp, AccountUserErrorCodeOtpExpired:
+		return true
+	}
+	return false
+}
+
+func (e AccountUserErrorCode) String() string {
+	return string(e)
+}
+
+func (e *AccountUserErrorCode) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = AccountUserErrorCode(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid AccountUserErrorCode", str)
+	}
+	return nil
+}
+
+func (e AccountUserErrorCode) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *AccountUserErrorCode) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e AccountUserErrorCode) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 type ArticleBlockType string
@@ -1301,6 +1432,60 @@ func (e *ReviewUserErrorCode) UnmarshalJSON(b []byte) error {
 }
 
 func (e ReviewUserErrorCode) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type WishlistUserErrorCode string
+
+const (
+	// The wishlist already holds 200 products.
+	WishlistUserErrorCodeLimitReached WishlistUserErrorCode = "LIMIT_REACHED"
+)
+
+var AllWishlistUserErrorCode = []WishlistUserErrorCode{
+	WishlistUserErrorCodeLimitReached,
+}
+
+func (e WishlistUserErrorCode) IsValid() bool {
+	switch e {
+	case WishlistUserErrorCodeLimitReached:
+		return true
+	}
+	return false
+}
+
+func (e WishlistUserErrorCode) String() string {
+	return string(e)
+}
+
+func (e *WishlistUserErrorCode) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = WishlistUserErrorCode(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid WishlistUserErrorCode", str)
+	}
+	return nil
+}
+
+func (e WishlistUserErrorCode) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *WishlistUserErrorCode) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e WishlistUserErrorCode) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

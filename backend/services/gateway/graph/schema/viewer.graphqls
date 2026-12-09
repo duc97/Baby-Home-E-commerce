@@ -32,11 +32,13 @@ type Consent {
   updatedAt: String
 }
 
+"Exactly one of `consent` and a user error."
 type SetConsentPayload {
   "The answer now in force; the same one when the call changed nothing."
-  consent: Consent!
+  consent: Consent
   "Children deleted because CHILD_DATA was withdrawn; 0 otherwise."
   childrenDeleted: Int!
+  userErrors: [AccountUserError!]!
 }
 
 enum Gender {
@@ -115,33 +117,95 @@ extend type Query {
   wards(provinceCode: String!): [Division!]!
 }
 
-"Every mutation acts for the signed-in shopper and takes no user id. Without a signed-in shopper: UNAUTHENTICATED. From a browser (cookie) each needs the X-CSRF-Token header, or the answer is 403 FORBIDDEN with extensions.reason CSRF. A child or address that is not the shopper's is NOT_FOUND, like one that does not exist. Over the limit (10 children, 20 addresses): LIMIT_REACHED. Bad input: BAD_USER_INPUT. A consent call or a sign-in that names a policy version that is not the current one: POLICY_OUTDATED. addChild and updateChild without the CHILD_DATA consent granted: CONSENT_REQUIRED."
+"Every mutation acts for the signed-in shopper and takes no user id. A refusal the shopper can act on is a `userErrors` entry (AccountUserErrorCode) and the payload's other fields are null; the `errors` array is kept for what the client cannot fix by asking again differently: no signed-in shopper is UNAUTHENTICATED, a browser (cookie) call without the X-CSRF-Token header is 403 FORBIDDEN with extensions.reason CSRF, input that breaks the documented rules is BAD_USER_INPUT (check it before sending), too many attempts is RATE_LIMITED."
 type Mutation {
-  addChild(input: ChildInput!): Child!
-  updateChild(id: ID!, input: ChildInput!): Child!
-  removeChild(id: ID!): Boolean!
-  "The first address becomes the default."
-  addAddress(input: AddressInput!): Address!
+  "Needs the CHILD_DATA consent granted (CONSENT_REQUIRED); at most 10 children (LIMIT_REACHED)."
+  addChild(input: ChildInput!): ChildPayload!
+  "CONSENT_REQUIRED as addChild."
+  updateChild(id: ID!, input: ChildInput!): ChildPayload!
+  removeChild(id: ID!): RemoveChildPayload!
+  "The first address becomes the default. At most 20 addresses (LIMIT_REACHED)."
+  addAddress(input: AddressInput!): AddressPayload!
   "Keeps the default flag."
-  updateAddress(id: ID!, input: AddressInput!): Address!
+  updateAddress(id: ID!, input: AddressInput!): AddressPayload!
   "When it was the default, the oldest remaining address becomes it."
-  removeAddress(id: ID!): Boolean!
-  setDefaultAddress(id: ID!): Address!
+  removeAddress(id: ID!): RemoveAddressPayload!
+  setDefaultAddress(id: ID!): AddressPayload!
   "Sets the given topics (each at most once) and returns all three."
-  updateNotificationPreferences(preferences: [NotificationPreferenceInput!]!): [NotificationPreference!]!
+  updateNotificationPreferences(preferences: [NotificationPreferenceInput!]!): NotificationPreferencesPayload!
   "Records the answer for one purpose against the policy version the shopper was shown (POLICY_OUTDATED when it is not the current one). Answering what is already in force changes nothing. Withdrawing CHILD_DATA deletes the child profiles, and `childrenDeleted` says how many: ask the shopper to confirm first."
   setConsent(purpose: ConsentPurpose!, granted: Boolean!, policyVersion: String!): SetConsentPayload!
-  "Step 1 of deleting the account: sends a code to the shopper's own phone (the call names none). ROLE_HELD when the account holds a role; RATE_LIMITED after too many codes; UNAUTHENTICATED (reason TOKEN_EXPIRED) when the session was ended, which is also what an access token without a session gets."
+  "Step 1 of deleting the account: sends a code to the shopper's own phone (the call names none). ROLE_HELD when the account holds a role. RATE_LIMITED (errors) after too many codes; UNAUTHENTICATED (reason TOKEN_EXPIRED) when the session was ended, which is also what an access token without a session gets."
   requestAccountDeletionOtp: RequestAccountDeletionOtpPayload!
   "Step 2: deletes the account for good when the code of that request is right (INVALID_OTP, OTP_EXPIRED, ROLE_HELD). Deletes the child profiles, addresses, passkeys and sessions and clears the personal data of the account; the consent history is kept as evidence. The access token still works for up to 15 minutes but the account answers UNAUTHENTICATED: the client then calls POST /api/v1/auth/logout to clear the cookies. Ask the shopper to confirm first: there is no undo."
   deleteAccount(requestId: String!, otp: String!): DeleteAccountPayload!
 }
 
+enum AccountUserErrorCode {
+  "The id names no child or address of the shopper's: the list on screen is stale (deleted in another tab). Reload it."
+  NOT_FOUND
+  "10 children or 20 addresses already."
+  LIMIT_REACHED
+  "Child profiles need the CHILD_DATA consent: ask for it first."
+  CONSENT_REQUIRED
+  "The policy version sent is not the current one: show the current policy and ask again."
+  POLICY_OUTDATED
+  "The account holds a staff role: it must be revoked before the account can be deleted."
+  ROLE_HELD
+  "The code is wrong."
+  INVALID_OTP
+  "The code or its request has expired: ask for a new one."
+  OTP_EXPIRED
+}
+
+"A refusal the shopper can act on. A machine code to translate, never text to show."
+type AccountUserError {
+  code: AccountUserErrorCode!
+  "The argument that caused it, when one did."
+  field: [String!]
+  message: String!
+}
+
+"Exactly one of `child` and a user error."
+type ChildPayload {
+  child: Child
+  userErrors: [AccountUserError!]!
+}
+
+"Exactly one of `removedChildId` and a user error."
+type RemoveChildPayload {
+  removedChildId: ID
+  userErrors: [AccountUserError!]!
+}
+
+"Exactly one of `address` and a user error."
+type AddressPayload {
+  address: Address
+  userErrors: [AccountUserError!]!
+}
+
+"Exactly one of `removedAddressId` and a user error."
+type RemoveAddressPayload {
+  removedAddressId: ID
+  userErrors: [AccountUserError!]!
+}
+
+type NotificationPreferencesPayload {
+  "All three topics as they now stand."
+  preferences: [NotificationPreference!]!
+  "Always empty today: nothing here is a refusal the shopper can act on. Kept so every mutation reads the same."
+  userErrors: [AccountUserError!]!
+}
+
+"Exactly one of `requestId` and a user error."
 type RequestAccountDeletionOtpPayload {
   "Opaque id of the request: send it back with the code."
-  requestId: String!
+  requestId: String
+  userErrors: [AccountUserError!]!
 }
 
 type DeleteAccountPayload {
+  "True when the account was deleted; false with a user error."
   ok: Boolean!
+  userErrors: [AccountUserError!]!
 }

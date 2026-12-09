@@ -74,7 +74,18 @@
   },
   "home": {
     "title": "Nhà Bé admin",
-    "body": "Pick a section on the left. Order management is not here yet."
+    "todo": "To do",
+    "staffApprovals": "Staff requests waiting for approval",
+    "voucherApprovals": "Vouchers waiting for approval",
+    "outOfStock": "Products with a SKU out of stock",
+    "moreThan": "{count}+",
+    "nothing": "Nothing is waiting.",
+    "shortcuts": "Shortcuts",
+    "newProduct": "New product",
+    "newVoucher": "New voucher",
+    "newFlashSale": "New flash sale",
+    "newArticle": "New article",
+    "noOrders": "There is no order management yet."
   },
   "staff": {
     "title": "Staff",
@@ -101,16 +112,37 @@
   },
   "products": {
     "title": "Products",
-    "noListHint": "The staff API has no product list or search yet: open a product by its id, or from the ones opened in this browser.",
-    "openById": "Product id",
-    "open": "Open",
     "new": "New product",
-    "recent": "Recently opened",
-    "noRecent": "None yet."
+    "search": "Search by name, SKU code, barcode or product id",
+    "find": "Search",
+    "clear": "Clear",
+    "statusFilter": "Status",
+    "statusDefault": "Draft and live",
+    "statusAll": "All",
+    "results": "{count} results",
+    "resultsMore": "{count}+ results",
+    "name": "Name",
+    "price": "Selling price",
+    "onSchedule": "Promo",
+    "skus": "SKUs (live/total)",
+    "stock": "Stock",
+    "outOfStock": "{count} SKUs out",
+    "updated": "Updated",
+    "matched": "SKU match",
+    "none": "No products.",
+    "more": "Load more",
+    "brand": "Brand",
+    "anyBrand": "Any brand",
+    "category": "Category",
+    "anyCategory": "Any category",
+    "outOfStockOnly": "Only products with a SKU out of stock",
+    "export": "Export CSV",
+    "archiveSelected": "Archive {count} selected",
+    "confirmArchive": "Archive {count} products? Shoppers will no longer see them."
   },
   "product": {
-    "brandId": "Brand id",
-    "categoryId": "Category id",
+    "brandId": "Brand",
+    "categoryId": "Category",
     "audience": "Audience",
     "ageMin": "Age from (months)",
     "ageMax": "Age to (months, 32767 = no limit)",
@@ -164,7 +196,12 @@
     "addSku": "Add a SKU",
     "priceVnd": "Price (VND)",
     "compareAtPriceVnd": "Compare-at (VND, 0 = none)",
-    "weightGrams": "Weight (g)"
+    "weightGrams": "Weight (g)",
+    "status_DRAFT": "Draft",
+    "status_ACTIVE": "Live",
+    "status_ARCHIVED": "Archived",
+    "confirmStatus": "Move this live product to “{status}”? Shoppers will no longer see it.",
+    "choose": "Choose…"
   },
   "prices": {
     "confirmLarge": "The price changes from {old} to {new}, more than 50% higher. Apply it?",
@@ -355,5 +392,10 @@
     "sessionsTitle": "Sessions",
     "sessionsHint": "Signing out everywhere ends all your sessions, on other machines too. Revoking a key or a role also ends sessions.",
     "logoutAll": "Sign out everywhere"
+  },
+  "skuPicker": {
+    "search": "Find a SKU by code, barcode or product name",
+    "none": "No SKU found.",
+    "change": "Change SKU"
   }
 }

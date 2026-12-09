@@ -41,6 +41,12 @@ type DirectiveRoot struct {
 }
 
 type ComplexityRoot struct {
+	AccountUserError struct {
+		Code    func(childComplexity int) int
+		Field   func(childComplexity int) int
+		Message func(childComplexity int) int
+	}
+
 	Address struct {
 		ID            func(childComplexity int) int
 		IsDefault     func(childComplexity int) int
@@ -50,6 +56,11 @@ type ComplexityRoot struct {
 		RecipientName func(childComplexity int) int
 		StreetLine    func(childComplexity int) int
 		WardCode      func(childComplexity int) int
+	}
+
+	AddressPayload struct {
+		Address    func(childComplexity int) int
+		UserErrors func(childComplexity int) int
 	}
 
 	Article struct {
@@ -143,6 +154,11 @@ type ComplexityRoot struct {
 		Nickname   func(childComplexity int) int
 	}
 
+	ChildPayload struct {
+		Child      func(childComplexity int) int
+		UserErrors func(childComplexity int) int
+	}
+
 	Consent struct {
 		Granted       func(childComplexity int) int
 		PolicyVersion func(childComplexity int) int
@@ -162,7 +178,8 @@ type ComplexityRoot struct {
 	}
 
 	DeleteAccountPayload struct {
-		Ok func(childComplexity int) int
+		Ok         func(childComplexity int) int
+		UserErrors func(childComplexity int) int
 	}
 
 	Division struct {
@@ -215,6 +232,11 @@ type ComplexityRoot struct {
 	NotificationPreference struct {
 		Enabled func(childComplexity int) int
 		Topic   func(childComplexity int) int
+	}
+
+	NotificationPreferencesPayload struct {
+		Preferences func(childComplexity int) int
+		UserErrors  func(childComplexity int) int
 	}
 
 	Order struct {
@@ -325,8 +347,19 @@ type ComplexityRoot struct {
 		Count   func(childComplexity int) int
 	}
 
+	RemoveAddressPayload struct {
+		RemovedAddressID func(childComplexity int) int
+		UserErrors       func(childComplexity int) int
+	}
+
+	RemoveChildPayload struct {
+		RemovedChildID func(childComplexity int) int
+		UserErrors     func(childComplexity int) int
+	}
+
 	RequestAccountDeletionOtpPayload struct {
-		RequestID func(childComplexity int) int
+		RequestID  func(childComplexity int) int
+		UserErrors func(childComplexity int) int
 	}
 
 	Review struct {
@@ -350,6 +383,7 @@ type ComplexityRoot struct {
 	SetConsentPayload struct {
 		ChildrenDeleted func(childComplexity int) int
 		Consent         func(childComplexity int) int
+		UserErrors      func(childComplexity int) int
 	}
 
 	Shipment struct {
@@ -380,6 +414,17 @@ type ComplexityRoot struct {
 		Phone                   func(childComplexity int) int
 		Wishlist                func(childComplexity int, locale model.Locale) int
 	}
+
+	WishlistPayload struct {
+		InWishlist func(childComplexity int) int
+		ProductID  func(childComplexity int) int
+		UserErrors func(childComplexity int) int
+	}
+
+	WishlistUserError struct {
+		Code    func(childComplexity int) int
+		Message func(childComplexity int) int
+	}
 }
 
 // endregion ***************************** api!.gotpl *****************************
@@ -390,14 +435,14 @@ type CartLineResolver interface {
 	Product(ctx context.Context, obj *model.CartLine, locale model.Locale) (*model.Product, error)
 }
 type MutationResolver interface {
-	AddChild(ctx context.Context, input model.ChildInput) (*model.Child, error)
-	UpdateChild(ctx context.Context, id string, input model.ChildInput) (*model.Child, error)
-	RemoveChild(ctx context.Context, id string) (bool, error)
-	AddAddress(ctx context.Context, input model.AddressInput) (*model.Address, error)
-	UpdateAddress(ctx context.Context, id string, input model.AddressInput) (*model.Address, error)
-	RemoveAddress(ctx context.Context, id string) (bool, error)
-	SetDefaultAddress(ctx context.Context, id string) (*model.Address, error)
-	UpdateNotificationPreferences(ctx context.Context, preferences []*model.NotificationPreferenceInput) ([]*model.NotificationPreference, error)
+	AddChild(ctx context.Context, input model.ChildInput) (*model.ChildPayload, error)
+	UpdateChild(ctx context.Context, id string, input model.ChildInput) (*model.ChildPayload, error)
+	RemoveChild(ctx context.Context, id string) (*model.RemoveChildPayload, error)
+	AddAddress(ctx context.Context, input model.AddressInput) (*model.AddressPayload, error)
+	UpdateAddress(ctx context.Context, id string, input model.AddressInput) (*model.AddressPayload, error)
+	RemoveAddress(ctx context.Context, id string) (*model.RemoveAddressPayload, error)
+	SetDefaultAddress(ctx context.Context, id string) (*model.AddressPayload, error)
+	UpdateNotificationPreferences(ctx context.Context, preferences []*model.NotificationPreferenceInput) (*model.NotificationPreferencesPayload, error)
 	SetConsent(ctx context.Context, purpose model.ConsentPurpose, granted bool, policyVersion string) (*model.SetConsentPayload, error)
 	RequestAccountDeletionOtp(ctx context.Context) (*model.RequestAccountDeletionOtpPayload, error)
 	DeleteAccount(ctx context.Context, requestID string, otp string) (*model.DeleteAccountPayload, error)
@@ -405,8 +450,8 @@ type MutationResolver interface {
 	AddToCart(ctx context.Context, skuID string, qty int, expectedUnitPrice int64) (*model.CartPayload, error)
 	SetCartItemQty(ctx context.Context, skuID string, qty int, expectedUnitPrice int64) (*model.CartPayload, error)
 	RemoveCartItem(ctx context.Context, skuID string) (*model.CartPayload, error)
-	AddToWishlist(ctx context.Context, productID string) (bool, error)
-	RemoveFromWishlist(ctx context.Context, productID string) (bool, error)
+	AddToWishlist(ctx context.Context, productID string) (*model.WishlistPayload, error)
+	RemoveFromWishlist(ctx context.Context, productID string) (*model.WishlistPayload, error)
 	CreateOrder(ctx context.Context, input model.CreateOrderInput) (*model.CreateOrderPayload, error)
 	CreateReview(ctx context.Context, input model.CreateReviewInput) (*model.CreateReviewPayload, error)
 }
@@ -462,6 +507,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	_ = ec
 	switch typeName + "." + field {
 
+	case "AccountUserError.code":
+		if e.ComplexityRoot.AccountUserError.Code == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountUserError.Code(childComplexity), true
+	case "AccountUserError.field":
+		if e.ComplexityRoot.AccountUserError.Field == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountUserError.Field(childComplexity), true
+	case "AccountUserError.message":
+		if e.ComplexityRoot.AccountUserError.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountUserError.Message(childComplexity), true
+
 	case "Address.id":
 		if e.ComplexityRoot.Address.ID == nil {
 			break
@@ -510,6 +574,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Address.WardCode(childComplexity), true
+
+	case "AddressPayload.address":
+		if e.ComplexityRoot.AddressPayload.Address == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AddressPayload.Address(childComplexity), true
+	case "AddressPayload.userErrors":
+		if e.ComplexityRoot.AddressPayload.UserErrors == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AddressPayload.UserErrors(childComplexity), true
 
 	case "Article.author":
 		if e.ComplexityRoot.Article.Author == nil {
@@ -841,6 +918,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Child.Nickname(childComplexity), true
 
+	case "ChildPayload.child":
+		if e.ComplexityRoot.ChildPayload.Child == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ChildPayload.Child(childComplexity), true
+	case "ChildPayload.userErrors":
+		if e.ComplexityRoot.ChildPayload.UserErrors == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ChildPayload.UserErrors(childComplexity), true
+
 	case "Consent.granted":
 		if e.ComplexityRoot.Consent.Granted == nil {
 			break
@@ -904,6 +994,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeleteAccountPayload.Ok(childComplexity), true
+	case "DeleteAccountPayload.userErrors":
+		if e.ComplexityRoot.DeleteAccountPayload.UserErrors == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeleteAccountPayload.UserErrors(childComplexity), true
 
 	case "Division.code":
 		if e.ComplexityRoot.Division.Code == nil {
@@ -1187,6 +1283,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.NotificationPreference.Topic(childComplexity), true
+
+	case "NotificationPreferencesPayload.preferences":
+		if e.ComplexityRoot.NotificationPreferencesPayload.Preferences == nil {
+			break
+		}
+
+		return e.ComplexityRoot.NotificationPreferencesPayload.Preferences(childComplexity), true
+	case "NotificationPreferencesPayload.userErrors":
+		if e.ComplexityRoot.NotificationPreferencesPayload.UserErrors == nil {
+			break
+		}
+
+		return e.ComplexityRoot.NotificationPreferencesPayload.UserErrors(childComplexity), true
 
 	case "Order.cancelReason":
 		if e.ComplexityRoot.Order.CancelReason == nil {
@@ -1690,12 +1799,44 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RatingSummary.Count(childComplexity), true
 
+	case "RemoveAddressPayload.removedAddressId":
+		if e.ComplexityRoot.RemoveAddressPayload.RemovedAddressID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RemoveAddressPayload.RemovedAddressID(childComplexity), true
+	case "RemoveAddressPayload.userErrors":
+		if e.ComplexityRoot.RemoveAddressPayload.UserErrors == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RemoveAddressPayload.UserErrors(childComplexity), true
+
+	case "RemoveChildPayload.removedChildId":
+		if e.ComplexityRoot.RemoveChildPayload.RemovedChildID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RemoveChildPayload.RemovedChildID(childComplexity), true
+	case "RemoveChildPayload.userErrors":
+		if e.ComplexityRoot.RemoveChildPayload.UserErrors == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RemoveChildPayload.UserErrors(childComplexity), true
+
 	case "RequestAccountDeletionOtpPayload.requestId":
 		if e.ComplexityRoot.RequestAccountDeletionOtpPayload.RequestID == nil {
 			break
 		}
 
 		return e.ComplexityRoot.RequestAccountDeletionOtpPayload.RequestID(childComplexity), true
+	case "RequestAccountDeletionOtpPayload.userErrors":
+		if e.ComplexityRoot.RequestAccountDeletionOtpPayload.UserErrors == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RequestAccountDeletionOtpPayload.UserErrors(childComplexity), true
 
 	case "Review.body":
 		if e.ComplexityRoot.Review.Body == nil {
@@ -1766,6 +1907,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SetConsentPayload.Consent(childComplexity), true
+	case "SetConsentPayload.userErrors":
+		if e.ComplexityRoot.SetConsentPayload.UserErrors == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SetConsentPayload.UserErrors(childComplexity), true
 
 	case "Shipment.carrier":
 		if e.ComplexityRoot.Shipment.Carrier == nil {
@@ -1905,6 +2052,38 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Viewer.Wishlist(childComplexity, args["locale"].(model.Locale)), true
 
+	case "WishlistPayload.inWishlist":
+		if e.ComplexityRoot.WishlistPayload.InWishlist == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WishlistPayload.InWishlist(childComplexity), true
+	case "WishlistPayload.productId":
+		if e.ComplexityRoot.WishlistPayload.ProductID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WishlistPayload.ProductID(childComplexity), true
+	case "WishlistPayload.userErrors":
+		if e.ComplexityRoot.WishlistPayload.UserErrors == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WishlistPayload.UserErrors(childComplexity), true
+
+	case "WishlistUserError.code":
+		if e.ComplexityRoot.WishlistUserError.Code == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WishlistUserError.Code(childComplexity), true
+	case "WishlistUserError.message":
+		if e.ComplexityRoot.WishlistUserError.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WishlistUserError.Message(childComplexity), true
+
 	}
 	return 0, false
 }
@@ -2020,6 +2199,18 @@ var parsedSchema = gqlparser.MustLoadSchema(sources...)
 // Each function is generated once per unique object type, deduplicating the
 // switch statements that were previously inlined in every fieldContext_* function.
 
+func (ec *executionContext) childFields_AccountUserError(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "code":
+		return ec.fieldContext_AccountUserError_code(ctx, field)
+	case "field":
+		return ec.fieldContext_AccountUserError_field(ctx, field)
+	case "message":
+		return ec.fieldContext_AccountUserError_message(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AccountUserError", field.Name)
+}
+
 func (ec *executionContext) childFields_Address(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -2040,6 +2231,16 @@ func (ec *executionContext) childFields_Address(ctx context.Context, field graph
 		return ec.fieldContext_Address_isDefault(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Address", field.Name)
+}
+
+func (ec *executionContext) childFields_AddressPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "address":
+		return ec.fieldContext_AddressPayload_address(ctx, field)
+	case "userErrors":
+		return ec.fieldContext_AddressPayload_userErrors(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AddressPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_Article(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -2224,6 +2425,16 @@ func (ec *executionContext) childFields_Child(ctx context.Context, field graphql
 	return nil, fmt.Errorf("no field named %q was found under type Child", field.Name)
 }
 
+func (ec *executionContext) childFields_ChildPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "child":
+		return ec.fieldContext_ChildPayload_child(ctx, field)
+	case "userErrors":
+		return ec.fieldContext_ChildPayload_userErrors(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ChildPayload", field.Name)
+}
+
 func (ec *executionContext) childFields_Consent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "purpose":
@@ -2264,6 +2475,8 @@ func (ec *executionContext) childFields_DeleteAccountPayload(ctx context.Context
 	switch field.Name {
 	case "ok":
 		return ec.fieldContext_DeleteAccountPayload_ok(ctx, field)
+	case "userErrors":
+		return ec.fieldContext_DeleteAccountPayload_userErrors(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DeleteAccountPayload", field.Name)
 }
@@ -2326,6 +2539,16 @@ func (ec *executionContext) childFields_NotificationPreference(ctx context.Conte
 		return ec.fieldContext_NotificationPreference_enabled(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type NotificationPreference", field.Name)
+}
+
+func (ec *executionContext) childFields_NotificationPreferencesPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "preferences":
+		return ec.fieldContext_NotificationPreferencesPayload_preferences(ctx, field)
+	case "userErrors":
+		return ec.fieldContext_NotificationPreferencesPayload_userErrors(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type NotificationPreferencesPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_Order(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -2518,10 +2741,32 @@ func (ec *executionContext) childFields_RatingSummary(ctx context.Context, field
 	return nil, fmt.Errorf("no field named %q was found under type RatingSummary", field.Name)
 }
 
+func (ec *executionContext) childFields_RemoveAddressPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "removedAddressId":
+		return ec.fieldContext_RemoveAddressPayload_removedAddressId(ctx, field)
+	case "userErrors":
+		return ec.fieldContext_RemoveAddressPayload_userErrors(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RemoveAddressPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_RemoveChildPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "removedChildId":
+		return ec.fieldContext_RemoveChildPayload_removedChildId(ctx, field)
+	case "userErrors":
+		return ec.fieldContext_RemoveChildPayload_userErrors(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RemoveChildPayload", field.Name)
+}
+
 func (ec *executionContext) childFields_RequestAccountDeletionOtpPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "requestId":
 		return ec.fieldContext_RequestAccountDeletionOtpPayload_requestId(ctx, field)
+	case "userErrors":
+		return ec.fieldContext_RequestAccountDeletionOtpPayload_userErrors(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RequestAccountDeletionOtpPayload", field.Name)
 }
@@ -2568,6 +2813,8 @@ func (ec *executionContext) childFields_SetConsentPayload(ctx context.Context, f
 		return ec.fieldContext_SetConsentPayload_consent(ctx, field)
 	case "childrenDeleted":
 		return ec.fieldContext_SetConsentPayload_childrenDeleted(ctx, field)
+	case "userErrors":
+		return ec.fieldContext_SetConsentPayload_userErrors(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SetConsentPayload", field.Name)
 }
@@ -2628,6 +2875,28 @@ func (ec *executionContext) childFields_Viewer(ctx context.Context, field graphq
 		return ec.fieldContext_Viewer_loyalty(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Viewer", field.Name)
+}
+
+func (ec *executionContext) childFields_WishlistPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "productId":
+		return ec.fieldContext_WishlistPayload_productId(ctx, field)
+	case "inWishlist":
+		return ec.fieldContext_WishlistPayload_inWishlist(ctx, field)
+	case "userErrors":
+		return ec.fieldContext_WishlistPayload_userErrors(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WishlistPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_WishlistUserError(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "code":
+		return ec.fieldContext_WishlistUserError_code(ctx, field)
+	case "message":
+		return ec.fieldContext_WishlistUserError_message(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WishlistUserError", field.Name)
 }
 
 func (ec *executionContext) childFields___Directive(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -3416,6 +3685,75 @@ func (ec *executionContext) field___Type_fields_args(ctx context.Context, rawArg
 
 // region    **************************** field.gotpl *****************************
 
+func (ec *executionContext) _AccountUserError_code(ctx context.Context, field graphql.CollectedField, obj *model.AccountUserError) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountUserError_code(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Code, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v model.AccountUserErrorCode) graphql.Marshaler {
+			return ec.marshalNAccountUserErrorCode2githubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAccountUserErrorCode(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountUserError_code(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountUserError", field, false, false, errors.New("field of type AccountUserErrorCode does not have child fields"))
+}
+
+func (ec *executionContext) _AccountUserError_field(ctx context.Context, field graphql.CollectedField, obj *model.AccountUserError) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountUserError_field(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Field, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalOString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AccountUserError_field(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountUserError", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _AccountUserError_message(ctx context.Context, field graphql.CollectedField, obj *model.AccountUserError) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountUserError_message(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Message, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountUserError_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountUserError", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
 func (ec *executionContext) _Address_id(ctx context.Context, field graphql.CollectedField, obj *model.Address) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -3598,6 +3936,70 @@ func (ec *executionContext) _Address_isDefault(ctx context.Context, field graphq
 }
 func (ec *executionContext) fieldContext_Address_isDefault(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Address", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _AddressPayload_address(ctx context.Context, field graphql.CollectedField, obj *model.AddressPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AddressPayload_address(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Address, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Address) graphql.Marshaler {
+			return ec.marshalOAddress2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAddress(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AddressPayload_address(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AddressPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Address(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AddressPayload_userErrors(ctx context.Context, field graphql.CollectedField, obj *model.AddressPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AddressPayload_userErrors(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserErrors, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.AccountUserError) graphql.Marshaler {
+			return ec.marshalNAccountUserError2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAccountUserErrorᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AddressPayload_userErrors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AddressPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccountUserError(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _Article_id(ctx context.Context, field graphql.CollectedField, obj *model.Article) (ret graphql.Marshaler) {
@@ -4916,6 +5318,70 @@ func (ec *executionContext) fieldContext_Child_gender(_ context.Context, field g
 	return graphql.NewScalarFieldContext("Child", field, false, false, errors.New("field of type Gender does not have child fields"))
 }
 
+func (ec *executionContext) _ChildPayload_child(ctx context.Context, field graphql.CollectedField, obj *model.ChildPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ChildPayload_child(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Child, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Child) graphql.Marshaler {
+			return ec.marshalOChild2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐChild(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ChildPayload_child(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ChildPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Child(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ChildPayload_userErrors(ctx context.Context, field graphql.CollectedField, obj *model.ChildPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ChildPayload_userErrors(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserErrors, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.AccountUserError) graphql.Marshaler {
+			return ec.marshalNAccountUserError2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAccountUserErrorᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ChildPayload_userErrors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ChildPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccountUserError(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Consent_purpose(ctx context.Context, field graphql.CollectedField, obj *model.Consent) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -5171,6 +5637,38 @@ func (ec *executionContext) _DeleteAccountPayload_ok(ctx context.Context, field 
 }
 func (ec *executionContext) fieldContext_DeleteAccountPayload_ok(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DeleteAccountPayload", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _DeleteAccountPayload_userErrors(ctx context.Context, field graphql.CollectedField, obj *model.DeleteAccountPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeleteAccountPayload_userErrors(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserErrors, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.AccountUserError) graphql.Marshaler {
+			return ec.marshalNAccountUserError2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAccountUserErrorᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeleteAccountPayload_userErrors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeleteAccountPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccountUserError(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _Division_code(ctx context.Context, field graphql.CollectedField, obj *model.Division) (ret graphql.Marshaler) {
@@ -5434,8 +5932,8 @@ func (ec *executionContext) _Mutation_addChild(ctx context.Context, field graphq
 			return ec.Resolvers.Mutation().AddChild(ctx, fc.Args["input"].(model.ChildInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *model.Child) graphql.Marshaler {
-			return ec.marshalNChild2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐChild(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *model.ChildPayload) graphql.Marshaler {
+			return ec.marshalNChildPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐChildPayload(ctx, selections, v)
 		},
 		true,
 		true,
@@ -5448,7 +5946,7 @@ func (ec *executionContext) fieldContext_Mutation_addChild(ctx context.Context, 
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_Child(ctx, field)
+			return ec.childFields_ChildPayload(ctx, field)
 		},
 	}
 	defer func() {
@@ -5478,8 +5976,8 @@ func (ec *executionContext) _Mutation_updateChild(ctx context.Context, field gra
 			return ec.Resolvers.Mutation().UpdateChild(ctx, fc.Args["id"].(string), fc.Args["input"].(model.ChildInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *model.Child) graphql.Marshaler {
-			return ec.marshalNChild2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐChild(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *model.ChildPayload) graphql.Marshaler {
+			return ec.marshalNChildPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐChildPayload(ctx, selections, v)
 		},
 		true,
 		true,
@@ -5492,7 +5990,7 @@ func (ec *executionContext) fieldContext_Mutation_updateChild(ctx context.Contex
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_Child(ctx, field)
+			return ec.childFields_ChildPayload(ctx, field)
 		},
 	}
 	defer func() {
@@ -5522,8 +6020,8 @@ func (ec *executionContext) _Mutation_removeChild(ctx context.Context, field gra
 			return ec.Resolvers.Mutation().RemoveChild(ctx, fc.Args["id"].(string))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *model.RemoveChildPayload) graphql.Marshaler {
+			return ec.marshalNRemoveChildPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐRemoveChildPayload(ctx, selections, v)
 		},
 		true,
 		true,
@@ -5536,7 +6034,7 @@ func (ec *executionContext) fieldContext_Mutation_removeChild(ctx context.Contex
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type Boolean does not have child fields")
+			return ec.childFields_RemoveChildPayload(ctx, field)
 		},
 	}
 	defer func() {
@@ -5566,8 +6064,8 @@ func (ec *executionContext) _Mutation_addAddress(ctx context.Context, field grap
 			return ec.Resolvers.Mutation().AddAddress(ctx, fc.Args["input"].(model.AddressInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *model.Address) graphql.Marshaler {
-			return ec.marshalNAddress2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAddress(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *model.AddressPayload) graphql.Marshaler {
+			return ec.marshalNAddressPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAddressPayload(ctx, selections, v)
 		},
 		true,
 		true,
@@ -5580,7 +6078,7 @@ func (ec *executionContext) fieldContext_Mutation_addAddress(ctx context.Context
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_Address(ctx, field)
+			return ec.childFields_AddressPayload(ctx, field)
 		},
 	}
 	defer func() {
@@ -5610,8 +6108,8 @@ func (ec *executionContext) _Mutation_updateAddress(ctx context.Context, field g
 			return ec.Resolvers.Mutation().UpdateAddress(ctx, fc.Args["id"].(string), fc.Args["input"].(model.AddressInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *model.Address) graphql.Marshaler {
-			return ec.marshalNAddress2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAddress(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *model.AddressPayload) graphql.Marshaler {
+			return ec.marshalNAddressPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAddressPayload(ctx, selections, v)
 		},
 		true,
 		true,
@@ -5624,7 +6122,7 @@ func (ec *executionContext) fieldContext_Mutation_updateAddress(ctx context.Cont
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_Address(ctx, field)
+			return ec.childFields_AddressPayload(ctx, field)
 		},
 	}
 	defer func() {
@@ -5654,8 +6152,8 @@ func (ec *executionContext) _Mutation_removeAddress(ctx context.Context, field g
 			return ec.Resolvers.Mutation().RemoveAddress(ctx, fc.Args["id"].(string))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *model.RemoveAddressPayload) graphql.Marshaler {
+			return ec.marshalNRemoveAddressPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐRemoveAddressPayload(ctx, selections, v)
 		},
 		true,
 		true,
@@ -5668,7 +6166,7 @@ func (ec *executionContext) fieldContext_Mutation_removeAddress(ctx context.Cont
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type Boolean does not have child fields")
+			return ec.childFields_RemoveAddressPayload(ctx, field)
 		},
 	}
 	defer func() {
@@ -5698,8 +6196,8 @@ func (ec *executionContext) _Mutation_setDefaultAddress(ctx context.Context, fie
 			return ec.Resolvers.Mutation().SetDefaultAddress(ctx, fc.Args["id"].(string))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *model.Address) graphql.Marshaler {
-			return ec.marshalNAddress2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAddress(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *model.AddressPayload) graphql.Marshaler {
+			return ec.marshalNAddressPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAddressPayload(ctx, selections, v)
 		},
 		true,
 		true,
@@ -5712,7 +6210,7 @@ func (ec *executionContext) fieldContext_Mutation_setDefaultAddress(ctx context.
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_Address(ctx, field)
+			return ec.childFields_AddressPayload(ctx, field)
 		},
 	}
 	defer func() {
@@ -5742,8 +6240,8 @@ func (ec *executionContext) _Mutation_updateNotificationPreferences(ctx context.
 			return ec.Resolvers.Mutation().UpdateNotificationPreferences(ctx, fc.Args["preferences"].([]*model.NotificationPreferenceInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*model.NotificationPreference) graphql.Marshaler {
-			return ec.marshalNNotificationPreference2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐNotificationPreferenceᚄ(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *model.NotificationPreferencesPayload) graphql.Marshaler {
+			return ec.marshalNNotificationPreferencesPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐNotificationPreferencesPayload(ctx, selections, v)
 		},
 		true,
 		true,
@@ -5756,7 +6254,7 @@ func (ec *executionContext) fieldContext_Mutation_updateNotificationPreferences(
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_NotificationPreference(ctx, field)
+			return ec.childFields_NotificationPreferencesPayload(ctx, field)
 		},
 	}
 	defer func() {
@@ -6082,8 +6580,8 @@ func (ec *executionContext) _Mutation_addToWishlist(ctx context.Context, field g
 			return ec.Resolvers.Mutation().AddToWishlist(ctx, fc.Args["productId"].(string))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *model.WishlistPayload) graphql.Marshaler {
+			return ec.marshalNWishlistPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐWishlistPayload(ctx, selections, v)
 		},
 		true,
 		true,
@@ -6096,7 +6594,7 @@ func (ec *executionContext) fieldContext_Mutation_addToWishlist(ctx context.Cont
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type Boolean does not have child fields")
+			return ec.childFields_WishlistPayload(ctx, field)
 		},
 	}
 	defer func() {
@@ -6126,8 +6624,8 @@ func (ec *executionContext) _Mutation_removeFromWishlist(ctx context.Context, fi
 			return ec.Resolvers.Mutation().RemoveFromWishlist(ctx, fc.Args["productId"].(string))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *model.WishlistPayload) graphql.Marshaler {
+			return ec.marshalNWishlistPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐWishlistPayload(ctx, selections, v)
 		},
 		true,
 		true,
@@ -6140,7 +6638,7 @@ func (ec *executionContext) fieldContext_Mutation_removeFromWishlist(ctx context
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type Boolean does not have child fields")
+			return ec.childFields_WishlistPayload(ctx, field)
 		},
 	}
 	defer func() {
@@ -6289,6 +6787,70 @@ func (ec *executionContext) _NotificationPreference_enabled(ctx context.Context,
 }
 func (ec *executionContext) fieldContext_NotificationPreference_enabled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("NotificationPreference", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _NotificationPreferencesPayload_preferences(ctx context.Context, field graphql.CollectedField, obj *model.NotificationPreferencesPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_NotificationPreferencesPayload_preferences(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Preferences, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.NotificationPreference) graphql.Marshaler {
+			return ec.marshalNNotificationPreference2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐNotificationPreferenceᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_NotificationPreferencesPayload_preferences(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "NotificationPreferencesPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_NotificationPreference(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _NotificationPreferencesPayload_userErrors(ctx context.Context, field graphql.CollectedField, obj *model.NotificationPreferencesPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_NotificationPreferencesPayload_userErrors(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserErrors, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.AccountUserError) graphql.Marshaler {
+			return ec.marshalNAccountUserError2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAccountUserErrorᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_NotificationPreferencesPayload_userErrors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "NotificationPreferencesPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccountUserError(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _Order_id(ctx context.Context, field graphql.CollectedField, obj *model.Order) (ret graphql.Marshaler) {
@@ -8404,6 +8966,116 @@ func (ec *executionContext) fieldContext_RatingSummary_count(_ context.Context, 
 	return graphql.NewScalarFieldContext("RatingSummary", field, false, false, errors.New("field of type Int does not have child fields"))
 }
 
+func (ec *executionContext) _RemoveAddressPayload_removedAddressId(ctx context.Context, field graphql.CollectedField, obj *model.RemoveAddressPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RemoveAddressPayload_removedAddressId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RemovedAddressID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RemoveAddressPayload_removedAddressId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RemoveAddressPayload", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _RemoveAddressPayload_userErrors(ctx context.Context, field graphql.CollectedField, obj *model.RemoveAddressPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RemoveAddressPayload_userErrors(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserErrors, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.AccountUserError) graphql.Marshaler {
+			return ec.marshalNAccountUserError2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAccountUserErrorᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RemoveAddressPayload_userErrors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RemoveAddressPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccountUserError(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RemoveChildPayload_removedChildId(ctx context.Context, field graphql.CollectedField, obj *model.RemoveChildPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RemoveChildPayload_removedChildId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RemovedChildID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RemoveChildPayload_removedChildId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RemoveChildPayload", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _RemoveChildPayload_userErrors(ctx context.Context, field graphql.CollectedField, obj *model.RemoveChildPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RemoveChildPayload_userErrors(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserErrors, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.AccountUserError) graphql.Marshaler {
+			return ec.marshalNAccountUserError2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAccountUserErrorᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RemoveChildPayload_userErrors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RemoveChildPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccountUserError(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _RequestAccountDeletionOtpPayload_requestId(ctx context.Context, field graphql.CollectedField, obj *model.RequestAccountDeletionOtpPayload) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -8416,15 +9088,47 @@ func (ec *executionContext) _RequestAccountDeletionOtpPayload_requestId(ctx cont
 			return obj.RequestID, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RequestAccountDeletionOtpPayload_requestId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RequestAccountDeletionOtpPayload", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _RequestAccountDeletionOtpPayload_userErrors(ctx context.Context, field graphql.CollectedField, obj *model.RequestAccountDeletionOtpPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RequestAccountDeletionOtpPayload_userErrors(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserErrors, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.AccountUserError) graphql.Marshaler {
+			return ec.marshalNAccountUserError2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAccountUserErrorᚄ(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_RequestAccountDeletionOtpPayload_requestId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("RequestAccountDeletionOtpPayload", field, false, false, errors.New("field of type String does not have child fields"))
+func (ec *executionContext) fieldContext_RequestAccountDeletionOtpPayload_userErrors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RequestAccountDeletionOtpPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccountUserError(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _Review_id(ctx context.Context, field graphql.CollectedField, obj *model.Review) (ret graphql.Marshaler) {
@@ -8665,10 +9369,10 @@ func (ec *executionContext) _SetConsentPayload_consent(ctx context.Context, fiel
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Consent) graphql.Marshaler {
-			return ec.marshalNConsent2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐConsent(ctx, selections, v)
+			return ec.marshalOConsent2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐConsent(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_SetConsentPayload_consent(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -8705,6 +9409,38 @@ func (ec *executionContext) _SetConsentPayload_childrenDeleted(ctx context.Conte
 }
 func (ec *executionContext) fieldContext_SetConsentPayload_childrenDeleted(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("SetConsentPayload", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _SetConsentPayload_userErrors(ctx context.Context, field graphql.CollectedField, obj *model.SetConsentPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SetConsentPayload_userErrors(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserErrors, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.AccountUserError) graphql.Marshaler {
+			return ec.marshalNAccountUserError2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAccountUserErrorᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SetConsentPayload_userErrors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "SetConsentPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccountUserError(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _Shipment_carrier(ctx context.Context, field graphql.CollectedField, obj *model.Shipment) (ret graphql.Marshaler) {
@@ -9282,6 +10018,130 @@ func (ec *executionContext) fieldContext_Viewer_loyalty(_ context.Context, field
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _WishlistPayload_productId(ctx context.Context, field graphql.CollectedField, obj *model.WishlistPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WishlistPayload_productId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ProductID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WishlistPayload_productId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WishlistPayload", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _WishlistPayload_inWishlist(ctx context.Context, field graphql.CollectedField, obj *model.WishlistPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WishlistPayload_inWishlist(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.InWishlist, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WishlistPayload_inWishlist(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WishlistPayload", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _WishlistPayload_userErrors(ctx context.Context, field graphql.CollectedField, obj *model.WishlistPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WishlistPayload_userErrors(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserErrors, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.WishlistUserError) graphql.Marshaler {
+			return ec.marshalNWishlistUserError2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐWishlistUserErrorᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WishlistPayload_userErrors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "WishlistPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_WishlistUserError(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _WishlistUserError_code(ctx context.Context, field graphql.CollectedField, obj *model.WishlistUserError) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WishlistUserError_code(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Code, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v model.WishlistUserErrorCode) graphql.Marshaler {
+			return ec.marshalNWishlistUserErrorCode2githubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐWishlistUserErrorCode(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WishlistUserError_code(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WishlistUserError", field, false, false, errors.New("field of type WishlistUserErrorCode does not have child fields"))
+}
+
+func (ec *executionContext) _WishlistUserError_message(ctx context.Context, field graphql.CollectedField, obj *model.WishlistUserError) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WishlistUserError_message(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Message, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WishlistUserError_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WishlistUserError", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
 func (ec *executionContext) ___Directive_name(ctx context.Context, field graphql.CollectedField, obj *introspection.Directive) (ret graphql.Marshaler) {
@@ -10773,6 +11633,54 @@ func (ec *executionContext) unmarshalInputProductFilter(ctx context.Context, obj
 
 // region    **************************** object.gotpl ****************************
 
+var accountUserErrorImplementors = []string{"AccountUserError"}
+
+func (ec *executionContext) _AccountUserError(ctx context.Context, sel ast.SelectionSet, obj *model.AccountUserError) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, accountUserErrorImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AccountUserError")
+		case "code":
+			out.Values[i] = ec._AccountUserError_code(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "field":
+			out.Values[i] = ec._AccountUserError_field(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "message":
+			out.Values[i] = ec._AccountUserError_message(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var addressImplementors = []string{"Address"}
 
 func (ec *executionContext) _Address(ctx context.Context, sel ast.SelectionSet, obj *model.Address) graphql.Marshaler {
@@ -10822,6 +11730,49 @@ func (ec *executionContext) _Address(ctx context.Context, sel ast.SelectionSet, 
 			}
 		case "isDefault":
 			out.Values[i] = ec._Address_isDefault(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var addressPayloadImplementors = []string{"AddressPayload"}
+
+func (ec *executionContext) _AddressPayload(ctx context.Context, sel ast.SelectionSet, obj *model.AddressPayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, addressPayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AddressPayload")
+		case "address":
+			out.Values[i] = ec._AddressPayload_address(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "userErrors":
+			out.Values[i] = ec._AddressPayload_userErrors(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -11568,6 +12519,49 @@ func (ec *executionContext) _Child(ctx context.Context, sel ast.SelectionSet, ob
 	return out
 }
 
+var childPayloadImplementors = []string{"ChildPayload"}
+
+func (ec *executionContext) _ChildPayload(ctx context.Context, sel ast.SelectionSet, obj *model.ChildPayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, childPayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ChildPayload")
+		case "child":
+			out.Values[i] = ec._ChildPayload_child(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "userErrors":
+			out.Values[i] = ec._ChildPayload_userErrors(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var consentImplementors = []string{"Consent"}
 
 func (ec *executionContext) _Consent(ctx context.Context, sel ast.SelectionSet, obj *model.Consent) graphql.Marshaler {
@@ -11726,6 +12720,11 @@ func (ec *executionContext) _DeleteAccountPayload(ctx context.Context, sel ast.S
 			out.Values[i] = graphql.MarshalString("DeleteAccountPayload")
 		case "ok":
 			out.Values[i] = ec._DeleteAccountPayload_ok(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "userErrors":
+			out.Values[i] = ec._DeleteAccountPayload_userErrors(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -12158,6 +13157,49 @@ func (ec *executionContext) _NotificationPreference(ctx context.Context, sel ast
 			}
 		case "enabled":
 			out.Values[i] = ec._NotificationPreference_enabled(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var notificationPreferencesPayloadImplementors = []string{"NotificationPreferencesPayload"}
+
+func (ec *executionContext) _NotificationPreferencesPayload(ctx context.Context, sel ast.SelectionSet, obj *model.NotificationPreferencesPayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, notificationPreferencesPayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("NotificationPreferencesPayload")
+		case "preferences":
+			out.Values[i] = ec._NotificationPreferencesPayload_preferences(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "userErrors":
+			out.Values[i] = ec._NotificationPreferencesPayload_userErrors(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -13277,6 +14319,92 @@ func (ec *executionContext) _RatingSummary(ctx context.Context, sel ast.Selectio
 	return out
 }
 
+var removeAddressPayloadImplementors = []string{"RemoveAddressPayload"}
+
+func (ec *executionContext) _RemoveAddressPayload(ctx context.Context, sel ast.SelectionSet, obj *model.RemoveAddressPayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, removeAddressPayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RemoveAddressPayload")
+		case "removedAddressId":
+			out.Values[i] = ec._RemoveAddressPayload_removedAddressId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "userErrors":
+			out.Values[i] = ec._RemoveAddressPayload_userErrors(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var removeChildPayloadImplementors = []string{"RemoveChildPayload"}
+
+func (ec *executionContext) _RemoveChildPayload(ctx context.Context, sel ast.SelectionSet, obj *model.RemoveChildPayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, removeChildPayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RemoveChildPayload")
+		case "removedChildId":
+			out.Values[i] = ec._RemoveChildPayload_removedChildId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "userErrors":
+			out.Values[i] = ec._RemoveChildPayload_userErrors(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var requestAccountDeletionOtpPayloadImplementors = []string{"RequestAccountDeletionOtpPayload"}
 
 func (ec *executionContext) _RequestAccountDeletionOtpPayload(ctx context.Context, sel ast.SelectionSet, obj *model.RequestAccountDeletionOtpPayload) graphql.Marshaler {
@@ -13291,6 +14419,11 @@ func (ec *executionContext) _RequestAccountDeletionOtpPayload(ctx context.Contex
 			out.Values[i] = graphql.MarshalString("RequestAccountDeletionOtpPayload")
 		case "requestId":
 			out.Values[i] = ec._RequestAccountDeletionOtpPayload_requestId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "userErrors":
+			out.Values[i] = ec._RequestAccountDeletionOtpPayload_userErrors(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -13473,11 +14606,16 @@ func (ec *executionContext) _SetConsentPayload(ctx context.Context, sel ast.Sele
 			out.Values[i] = graphql.MarshalString("SetConsentPayload")
 		case "consent":
 			out.Values[i] = ec._SetConsentPayload_consent(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "childrenDeleted":
 			out.Values[i] = ec._SetConsentPayload_childrenDeleted(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "userErrors":
+			out.Values[i] = ec._SetConsentPayload_userErrors(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -13932,6 +15070,97 @@ func (ec *executionContext) _Viewer(ctx context.Context, sel ast.SelectionSet, o
 	return out
 }
 
+var wishlistPayloadImplementors = []string{"WishlistPayload"}
+
+func (ec *executionContext) _WishlistPayload(ctx context.Context, sel ast.SelectionSet, obj *model.WishlistPayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, wishlistPayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("WishlistPayload")
+		case "productId":
+			out.Values[i] = ec._WishlistPayload_productId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "inWishlist":
+			out.Values[i] = ec._WishlistPayload_inWishlist(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "userErrors":
+			out.Values[i] = ec._WishlistPayload_userErrors(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var wishlistUserErrorImplementors = []string{"WishlistUserError"}
+
+func (ec *executionContext) _WishlistUserError(ctx context.Context, sel ast.SelectionSet, obj *model.WishlistUserError) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, wishlistUserErrorImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("WishlistUserError")
+		case "code":
+			out.Values[i] = ec._WishlistUserError_code(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "message":
+			out.Values[i] = ec._WishlistUserError_message(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var __DirectiveImplementors = []string{"__Directive"}
 
 func (ec *executionContext) ___Directive(ctx context.Context, sel ast.SelectionSet, obj *introspection.Directive) graphql.Marshaler {
@@ -14324,6 +15553,42 @@ func (ec *executionContext) ___Type(ctx context.Context, sel ast.SelectionSet, o
 
 // region    ***************************** type.gotpl *****************************
 
+func (ec *executionContext) marshalNAccountUserError2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAccountUserErrorᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.AccountUserError) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAccountUserError2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAccountUserError(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNAccountUserError2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAccountUserError(ctx context.Context, sel ast.SelectionSet, v *model.AccountUserError) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._AccountUserError(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNAccountUserErrorCode2githubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAccountUserErrorCode(ctx context.Context, v any) (model.AccountUserErrorCode, error) {
+	var res model.AccountUserErrorCode
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNAccountUserErrorCode2githubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAccountUserErrorCode(ctx context.Context, sel ast.SelectionSet, v model.AccountUserErrorCode) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNAddress2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAddressᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Address) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -14353,6 +15618,16 @@ func (ec *executionContext) marshalNAddress2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHom
 func (ec *executionContext) unmarshalNAddressInput2githubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAddressInput(ctx context.Context, v any) (model.AddressInput, error) {
 	res, err := ec.unmarshalInputAddressInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNAddressPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAddressPayload(ctx context.Context, sel ast.SelectionSet, v *model.AddressPayload) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._AddressPayload(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNArticle2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐArticleᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Article) graphql.Marshaler {
@@ -14610,6 +15885,16 @@ func (ec *executionContext) marshalNChild2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHome�
 func (ec *executionContext) unmarshalNChildInput2githubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐChildInput(ctx context.Context, v any) (model.ChildInput, error) {
 	res, err := ec.unmarshalInputChildInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNChildPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐChildPayload(ctx context.Context, sel ast.SelectionSet, v *model.ChildPayload) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._ChildPayload(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNConsent2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐConsentᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Consent) graphql.Marshaler {
@@ -14963,6 +16248,16 @@ func (ec *executionContext) unmarshalNNotificationPreferenceInput2ᚖgithubᚗco
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalNNotificationPreferencesPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐNotificationPreferencesPayload(ctx context.Context, sel ast.SelectionSet, v *model.NotificationPreferencesPayload) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._NotificationPreferencesPayload(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNNotificationTopic2githubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐNotificationTopic(ctx context.Context, v any) (model.NotificationTopic, error) {
 	var res model.NotificationTopic
 	err := res.UnmarshalGQL(v)
@@ -15182,6 +16477,26 @@ func (ec *executionContext) marshalNProductSort2githubᚗcomᚋduc97ᚋBabyᚑHo
 	return v
 }
 
+func (ec *executionContext) marshalNRemoveAddressPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐRemoveAddressPayload(ctx context.Context, sel ast.SelectionSet, v *model.RemoveAddressPayload) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RemoveAddressPayload(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNRemoveChildPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐRemoveChildPayload(ctx context.Context, sel ast.SelectionSet, v *model.RemoveChildPayload) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RemoveChildPayload(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNRequestAccountDeletionOtpPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐRequestAccountDeletionOtpPayload(ctx context.Context, sel ast.SelectionSet, v *model.RequestAccountDeletionOtpPayload) graphql.Marshaler {
 	if v == nil {
 		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
@@ -15314,6 +16629,52 @@ func (ec *executionContext) marshalNString2string(ctx context.Context, sel ast.S
 		}
 	}
 	return res
+}
+
+func (ec *executionContext) marshalNWishlistPayload2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐWishlistPayload(ctx context.Context, sel ast.SelectionSet, v *model.WishlistPayload) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._WishlistPayload(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNWishlistUserError2ᚕᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐWishlistUserErrorᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.WishlistUserError) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNWishlistUserError2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐWishlistUserError(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNWishlistUserError2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐWishlistUserError(ctx context.Context, sel ast.SelectionSet, v *model.WishlistUserError) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._WishlistUserError(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNWishlistUserErrorCode2githubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐWishlistUserErrorCode(ctx context.Context, v any) (model.WishlistUserErrorCode, error) {
+	var res model.WishlistUserErrorCode
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNWishlistUserErrorCode2githubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐWishlistUserErrorCode(ctx context.Context, sel ast.SelectionSet, v model.WishlistUserErrorCode) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) marshalN__Directive2githubᚗcomᚋ99designsᚋgqlgenᚋgraphqlᚋintrospectionᚐDirective(ctx context.Context, sel ast.SelectionSet, v introspection.Directive) graphql.Marshaler {
@@ -15456,6 +16817,13 @@ func (ec *executionContext) marshalN__TypeKind2string(ctx context.Context, sel a
 	return res
 }
 
+func (ec *executionContext) marshalOAddress2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐAddress(ctx context.Context, sel ast.SelectionSet, v *model.Address) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._Address(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalOArticle2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐArticle(ctx context.Context, sel ast.SelectionSet, v *model.Article) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
@@ -15540,6 +16908,20 @@ func (ec *executionContext) marshalOCategory2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHo
 		return graphql.Null
 	}
 	return ec._Category(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOChild2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐChild(ctx context.Context, sel ast.SelectionSet, v *model.Child) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._Child(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOConsent2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐConsent(ctx context.Context, sel ast.SelectionSet, v *model.Consent) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._Consent(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOGender2ᚖgithubᚗcomᚋduc97ᚋBabyᚑHomeᚑEᚑcommerceᚋbackendᚋservicesᚋgatewayᚋgraphᚋmodelᚐGender(ctx context.Context, v any) (*model.Gender, error) {

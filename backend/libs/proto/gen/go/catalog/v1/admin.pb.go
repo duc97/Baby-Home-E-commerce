@@ -23,6 +23,648 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ListAdminProductsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// DRAFT, ACTIVE, ARCHIVED; empty means DRAFT and ACTIVE.
+	Statuses []string `protobuf:"bytes,1,rep,name=statuses,proto3" json:"statuses,omitempty"`
+	// Empty for all. Else a product id, the start of a SKU code, an exact barcode, or part of a name (accent-insensitive).
+	Q string `protobuf:"bytes,2,opt,name=q,proto3" json:"q,omitempty"`
+	// From a previous response; empty for the first page.
+	PageToken string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// Optional filters. category_id includes its descendants.
+	BrandId    string `protobuf:"bytes,4,opt,name=brand_id,json=brandId,proto3" json:"brand_id,omitempty"`
+	CategoryId string `protobuf:"bytes,5,opt,name=category_id,json=categoryId,proto3" json:"category_id,omitempty"`
+	// Only products with an active SKU that has nothing left to sell.
+	OnlyOutOfStock bool `protobuf:"varint,6,opt,name=only_out_of_stock,json=onlyOutOfStock,proto3" json:"only_out_of_stock,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ListAdminProductsRequest) Reset() {
+	*x = ListAdminProductsRequest{}
+	mi := &file_catalog_v1_admin_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAdminProductsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAdminProductsRequest) ProtoMessage() {}
+
+func (x *ListAdminProductsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_admin_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAdminProductsRequest.ProtoReflect.Descriptor instead.
+func (*ListAdminProductsRequest) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ListAdminProductsRequest) GetStatuses() []string {
+	if x != nil {
+		return x.Statuses
+	}
+	return nil
+}
+
+func (x *ListAdminProductsRequest) GetQ() string {
+	if x != nil {
+		return x.Q
+	}
+	return ""
+}
+
+func (x *ListAdminProductsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+func (x *ListAdminProductsRequest) GetBrandId() string {
+	if x != nil {
+		return x.BrandId
+	}
+	return ""
+}
+
+func (x *ListAdminProductsRequest) GetCategoryId() string {
+	if x != nil {
+		return x.CategoryId
+	}
+	return ""
+}
+
+func (x *ListAdminProductsRequest) GetOnlyOutOfStock() bool {
+	if x != nil {
+		return x.OnlyOutOfStock
+	}
+	return false
+}
+
+type ListAdminProductsResponse struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Products []*AdminProductRow     `protobuf:"bytes,1,rep,name=products,proto3" json:"products,omitempty"`
+	// Empty at the end.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAdminProductsResponse) Reset() {
+	*x = ListAdminProductsResponse{}
+	mi := &file_catalog_v1_admin_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAdminProductsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAdminProductsResponse) ProtoMessage() {}
+
+func (x *ListAdminProductsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_admin_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAdminProductsResponse.ProtoReflect.Descriptor instead.
+func (*ListAdminProductsResponse) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ListAdminProductsResponse) GetProducts() []*AdminProductRow {
+	if x != nil {
+		return x.Products
+	}
+	return nil
+}
+
+func (x *ListAdminProductsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+type AdminProductRow struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Id     string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Status string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	// Vietnamese, or English when there is none.
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// Last change to the product itself (not to its stock).
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// What the product sells for now, a running schedule included; 0 until it has an active SKU.
+	SellingPriceVnd int64 `protobuf:"varint,5,opt,name=selling_price_vnd,json=sellingPriceVnd,proto3" json:"selling_price_vnd,omitempty"`
+	OnSchedule      bool  `protobuf:"varint,6,opt,name=on_schedule,json=onSchedule,proto3" json:"on_schedule,omitempty"`
+	ActiveSkus      int32 `protobuf:"varint,7,opt,name=active_skus,json=activeSkus,proto3" json:"active_skus,omitempty"`
+	TotalSkus       int32 `protobuf:"varint,8,opt,name=total_skus,json=totalSkus,proto3" json:"total_skus,omitempty"`
+	// Active SKUs with nothing left to sell (bundles excluded).
+	OutOfStockSkus int32 `protobuf:"varint,9,opt,name=out_of_stock_skus,json=outOfStockSkus,proto3" json:"out_of_stock_skus,omitempty"`
+	// on_hand - reserved over the SKUs, bundles excluded.
+	Available int32 `protobuf:"varint,10,opt,name=available,proto3" json:"available,omitempty"`
+	// Set when q matched a SKU code or barcode: the first such SKU.
+	MatchedSkuCode string `protobuf:"bytes,11,opt,name=matched_sku_code,json=matchedSkuCode,proto3" json:"matched_sku_code,omitempty"`
+	// The version a status change must name.
+	Version       int32 `protobuf:"varint,12,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminProductRow) Reset() {
+	*x = AdminProductRow{}
+	mi := &file_catalog_v1_admin_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminProductRow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminProductRow) ProtoMessage() {}
+
+func (x *AdminProductRow) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_admin_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminProductRow.ProtoReflect.Descriptor instead.
+func (*AdminProductRow) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *AdminProductRow) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AdminProductRow) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *AdminProductRow) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AdminProductRow) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+func (x *AdminProductRow) GetSellingPriceVnd() int64 {
+	if x != nil {
+		return x.SellingPriceVnd
+	}
+	return 0
+}
+
+func (x *AdminProductRow) GetOnSchedule() bool {
+	if x != nil {
+		return x.OnSchedule
+	}
+	return false
+}
+
+func (x *AdminProductRow) GetActiveSkus() int32 {
+	if x != nil {
+		return x.ActiveSkus
+	}
+	return 0
+}
+
+func (x *AdminProductRow) GetTotalSkus() int32 {
+	if x != nil {
+		return x.TotalSkus
+	}
+	return 0
+}
+
+func (x *AdminProductRow) GetOutOfStockSkus() int32 {
+	if x != nil {
+		return x.OutOfStockSkus
+	}
+	return 0
+}
+
+func (x *AdminProductRow) GetAvailable() int32 {
+	if x != nil {
+		return x.Available
+	}
+	return 0
+}
+
+func (x *AdminProductRow) GetMatchedSkuCode() string {
+	if x != nil {
+		return x.MatchedSkuCode
+	}
+	return ""
+}
+
+func (x *AdminProductRow) GetVersion() int32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+type ListAdminTaxonomyRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAdminTaxonomyRequest) Reset() {
+	*x = ListAdminTaxonomyRequest{}
+	mi := &file_catalog_v1_admin_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAdminTaxonomyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAdminTaxonomyRequest) ProtoMessage() {}
+
+func (x *ListAdminTaxonomyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_admin_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAdminTaxonomyRequest.ProtoReflect.Descriptor instead.
+func (*ListAdminTaxonomyRequest) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{3}
+}
+
+type ListAdminTaxonomyResponse struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Brands []*AdminBrand          `protobuf:"bytes,1,rep,name=brands,proto3" json:"brands,omitempty"`
+	// Parents before their children.
+	Categories    []*AdminCategory `protobuf:"bytes,2,rep,name=categories,proto3" json:"categories,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAdminTaxonomyResponse) Reset() {
+	*x = ListAdminTaxonomyResponse{}
+	mi := &file_catalog_v1_admin_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAdminTaxonomyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAdminTaxonomyResponse) ProtoMessage() {}
+
+func (x *ListAdminTaxonomyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_admin_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAdminTaxonomyResponse.ProtoReflect.Descriptor instead.
+func (*ListAdminTaxonomyResponse) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ListAdminTaxonomyResponse) GetBrands() []*AdminBrand {
+	if x != nil {
+		return x.Brands
+	}
+	return nil
+}
+
+func (x *ListAdminTaxonomyResponse) GetCategories() []*AdminCategory {
+	if x != nil {
+		return x.Categories
+	}
+	return nil
+}
+
+type AdminBrand struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminBrand) Reset() {
+	*x = AdminBrand{}
+	mi := &file_catalog_v1_admin_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminBrand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminBrand) ProtoMessage() {}
+
+func (x *AdminBrand) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_admin_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminBrand.ProtoReflect.Descriptor instead.
+func (*AdminBrand) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *AdminBrand) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AdminBrand) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type AdminCategory struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Vietnamese, or English when there is none.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// 1 for a root.
+	Depth         int32 `protobuf:"varint,3,opt,name=depth,proto3" json:"depth,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminCategory) Reset() {
+	*x = AdminCategory{}
+	mi := &file_catalog_v1_admin_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminCategory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminCategory) ProtoMessage() {}
+
+func (x *AdminCategory) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_admin_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminCategory.ProtoReflect.Descriptor instead.
+func (*AdminCategory) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *AdminCategory) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AdminCategory) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AdminCategory) GetDepth() int32 {
+	if x != nil {
+		return x.Depth
+	}
+	return 0
+}
+
+type ListAdminSkusRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Required.
+	Q             string `protobuf:"bytes,1,opt,name=q,proto3" json:"q,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAdminSkusRequest) Reset() {
+	*x = ListAdminSkusRequest{}
+	mi := &file_catalog_v1_admin_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAdminSkusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAdminSkusRequest) ProtoMessage() {}
+
+func (x *ListAdminSkusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_admin_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAdminSkusRequest.ProtoReflect.Descriptor instead.
+func (*ListAdminSkusRequest) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ListAdminSkusRequest) GetQ() string {
+	if x != nil {
+		return x.Q
+	}
+	return ""
+}
+
+// At most 20 SKUs, by code.
+type ListAdminSkusResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Skus          []*AdminSkuRow         `protobuf:"bytes,1,rep,name=skus,proto3" json:"skus,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAdminSkusResponse) Reset() {
+	*x = ListAdminSkusResponse{}
+	mi := &file_catalog_v1_admin_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAdminSkusResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAdminSkusResponse) ProtoMessage() {}
+
+func (x *ListAdminSkusResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_admin_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAdminSkusResponse.ProtoReflect.Descriptor instead.
+func (*ListAdminSkusResponse) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListAdminSkusResponse) GetSkus() []*AdminSkuRow {
+	if x != nil {
+		return x.Skus
+	}
+	return nil
+}
+
+type AdminSkuRow struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	SkuCode       string                 `protobuf:"bytes,2,opt,name=sku_code,json=skuCode,proto3" json:"sku_code,omitempty"`
+	ProductId     string                 `protobuf:"bytes,3,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	ProductName   string                 `protobuf:"bytes,4,opt,name=product_name,json=productName,proto3" json:"product_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminSkuRow) Reset() {
+	*x = AdminSkuRow{}
+	mi := &file_catalog_v1_admin_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminSkuRow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminSkuRow) ProtoMessage() {}
+
+func (x *AdminSkuRow) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_admin_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminSkuRow.ProtoReflect.Descriptor instead.
+func (*AdminSkuRow) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *AdminSkuRow) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AdminSkuRow) GetSkuCode() string {
+	if x != nil {
+		return x.SkuCode
+	}
+	return ""
+}
+
+func (x *AdminSkuRow) GetProductId() string {
+	if x != nil {
+		return x.ProductId
+	}
+	return ""
+}
+
+func (x *AdminSkuRow) GetProductName() string {
+	if x != nil {
+		return x.ProductName
+	}
+	return ""
+}
+
 type GetAdminProductRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -32,7 +674,7 @@ type GetAdminProductRequest struct {
 
 func (x *GetAdminProductRequest) Reset() {
 	*x = GetAdminProductRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[0]
+	mi := &file_catalog_v1_admin_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -44,7 +686,7 @@ func (x *GetAdminProductRequest) String() string {
 func (*GetAdminProductRequest) ProtoMessage() {}
 
 func (x *GetAdminProductRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[0]
+	mi := &file_catalog_v1_admin_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -57,7 +699,7 @@ func (x *GetAdminProductRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAdminProductRequest.ProtoReflect.Descriptor instead.
 func (*GetAdminProductRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{0}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetAdminProductRequest) GetId() string {
@@ -76,7 +718,7 @@ type GetAdminProductResponse struct {
 
 func (x *GetAdminProductResponse) Reset() {
 	*x = GetAdminProductResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[1]
+	mi := &file_catalog_v1_admin_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -88,7 +730,7 @@ func (x *GetAdminProductResponse) String() string {
 func (*GetAdminProductResponse) ProtoMessage() {}
 
 func (x *GetAdminProductResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[1]
+	mi := &file_catalog_v1_admin_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -101,7 +743,7 @@ func (x *GetAdminProductResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAdminProductResponse.ProtoReflect.Descriptor instead.
 func (*GetAdminProductResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{1}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetAdminProductResponse) GetProduct() *AdminProduct {
@@ -134,7 +776,7 @@ type ProductFields struct {
 
 func (x *ProductFields) Reset() {
 	*x = ProductFields{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[2]
+	mi := &file_catalog_v1_admin_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -146,7 +788,7 @@ func (x *ProductFields) String() string {
 func (*ProductFields) ProtoMessage() {}
 
 func (x *ProductFields) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[2]
+	mi := &file_catalog_v1_admin_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -159,7 +801,7 @@ func (x *ProductFields) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProductFields.ProtoReflect.Descriptor instead.
 func (*ProductFields) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{2}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ProductFields) GetBrandId() string {
@@ -245,7 +887,7 @@ type TranslationInput struct {
 
 func (x *TranslationInput) Reset() {
 	*x = TranslationInput{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[3]
+	mi := &file_catalog_v1_admin_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -257,7 +899,7 @@ func (x *TranslationInput) String() string {
 func (*TranslationInput) ProtoMessage() {}
 
 func (x *TranslationInput) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[3]
+	mi := &file_catalog_v1_admin_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -270,7 +912,7 @@ func (x *TranslationInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TranslationInput.ProtoReflect.Descriptor instead.
 func (*TranslationInput) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{3}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *TranslationInput) GetName() string {
@@ -304,7 +946,7 @@ type ValueInput struct {
 
 func (x *ValueInput) Reset() {
 	*x = ValueInput{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[4]
+	mi := &file_catalog_v1_admin_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -316,7 +958,7 @@ func (x *ValueInput) String() string {
 func (*ValueInput) ProtoMessage() {}
 
 func (x *ValueInput) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[4]
+	mi := &file_catalog_v1_admin_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -329,7 +971,7 @@ func (x *ValueInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValueInput.ProtoReflect.Descriptor instead.
 func (*ValueInput) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{4}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ValueInput) GetLabels() map[string]string {
@@ -350,7 +992,7 @@ type OptionInput struct {
 
 func (x *OptionInput) Reset() {
 	*x = OptionInput{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[5]
+	mi := &file_catalog_v1_admin_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -362,7 +1004,7 @@ func (x *OptionInput) String() string {
 func (*OptionInput) ProtoMessage() {}
 
 func (x *OptionInput) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[5]
+	mi := &file_catalog_v1_admin_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -375,7 +1017,7 @@ func (x *OptionInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OptionInput.ProtoReflect.Descriptor instead.
 func (*OptionInput) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{5}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *OptionInput) GetNames() map[string]string {
@@ -404,7 +1046,7 @@ type SkuDefaults struct {
 
 func (x *SkuDefaults) Reset() {
 	*x = SkuDefaults{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[6]
+	mi := &file_catalog_v1_admin_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -416,7 +1058,7 @@ func (x *SkuDefaults) String() string {
 func (*SkuDefaults) ProtoMessage() {}
 
 func (x *SkuDefaults) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[6]
+	mi := &file_catalog_v1_admin_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -429,7 +1071,7 @@ func (x *SkuDefaults) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SkuDefaults.ProtoReflect.Descriptor instead.
 func (*SkuDefaults) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{6}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SkuDefaults) GetPriceVnd() int64 {
@@ -466,7 +1108,7 @@ type CreateProductRequest struct {
 
 func (x *CreateProductRequest) Reset() {
 	*x = CreateProductRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[7]
+	mi := &file_catalog_v1_admin_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -478,7 +1120,7 @@ func (x *CreateProductRequest) String() string {
 func (*CreateProductRequest) ProtoMessage() {}
 
 func (x *CreateProductRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[7]
+	mi := &file_catalog_v1_admin_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -491,7 +1133,7 @@ func (x *CreateProductRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateProductRequest.ProtoReflect.Descriptor instead.
 func (*CreateProductRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{7}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CreateProductRequest) GetProduct() *ProductFields {
@@ -531,7 +1173,7 @@ type CreateProductResponse struct {
 
 func (x *CreateProductResponse) Reset() {
 	*x = CreateProductResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[8]
+	mi := &file_catalog_v1_admin_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -543,7 +1185,7 @@ func (x *CreateProductResponse) String() string {
 func (*CreateProductResponse) ProtoMessage() {}
 
 func (x *CreateProductResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[8]
+	mi := &file_catalog_v1_admin_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -556,7 +1198,7 @@ func (x *CreateProductResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateProductResponse.ProtoReflect.Descriptor instead.
 func (*CreateProductResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{8}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CreateProductResponse) GetProduct() *AdminProduct {
@@ -578,7 +1220,7 @@ type UpdateProductRequest struct {
 
 func (x *UpdateProductRequest) Reset() {
 	*x = UpdateProductRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[9]
+	mi := &file_catalog_v1_admin_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -590,7 +1232,7 @@ func (x *UpdateProductRequest) String() string {
 func (*UpdateProductRequest) ProtoMessage() {}
 
 func (x *UpdateProductRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[9]
+	mi := &file_catalog_v1_admin_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -603,7 +1245,7 @@ func (x *UpdateProductRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateProductRequest.ProtoReflect.Descriptor instead.
 func (*UpdateProductRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{9}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *UpdateProductRequest) GetId() string {
@@ -643,7 +1285,7 @@ type UpdateProductResponse struct {
 
 func (x *UpdateProductResponse) Reset() {
 	*x = UpdateProductResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[10]
+	mi := &file_catalog_v1_admin_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -655,7 +1297,7 @@ func (x *UpdateProductResponse) String() string {
 func (*UpdateProductResponse) ProtoMessage() {}
 
 func (x *UpdateProductResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[10]
+	mi := &file_catalog_v1_admin_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -668,7 +1310,7 @@ func (x *UpdateProductResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateProductResponse.ProtoReflect.Descriptor instead.
 func (*UpdateProductResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{10}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *UpdateProductResponse) GetProduct() *AdminProduct {
@@ -690,7 +1332,7 @@ type SetProductStatusRequest struct {
 
 func (x *SetProductStatusRequest) Reset() {
 	*x = SetProductStatusRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[11]
+	mi := &file_catalog_v1_admin_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -702,7 +1344,7 @@ func (x *SetProductStatusRequest) String() string {
 func (*SetProductStatusRequest) ProtoMessage() {}
 
 func (x *SetProductStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[11]
+	mi := &file_catalog_v1_admin_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -715,7 +1357,7 @@ func (x *SetProductStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProductStatusRequest.ProtoReflect.Descriptor instead.
 func (*SetProductStatusRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{11}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SetProductStatusRequest) GetId() string {
@@ -748,7 +1390,7 @@ type SetProductStatusResponse struct {
 
 func (x *SetProductStatusResponse) Reset() {
 	*x = SetProductStatusResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[12]
+	mi := &file_catalog_v1_admin_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -760,7 +1402,7 @@ func (x *SetProductStatusResponse) String() string {
 func (*SetProductStatusResponse) ProtoMessage() {}
 
 func (x *SetProductStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[12]
+	mi := &file_catalog_v1_admin_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -773,7 +1415,7 @@ func (x *SetProductStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProductStatusResponse.ProtoReflect.Descriptor instead.
 func (*SetProductStatusResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{12}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *SetProductStatusResponse) GetProduct() *AdminProduct {
@@ -795,7 +1437,7 @@ type AddOptionValueRequest struct {
 
 func (x *AddOptionValueRequest) Reset() {
 	*x = AddOptionValueRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[13]
+	mi := &file_catalog_v1_admin_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -807,7 +1449,7 @@ func (x *AddOptionValueRequest) String() string {
 func (*AddOptionValueRequest) ProtoMessage() {}
 
 func (x *AddOptionValueRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[13]
+	mi := &file_catalog_v1_admin_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -820,7 +1462,7 @@ func (x *AddOptionValueRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddOptionValueRequest.ProtoReflect.Descriptor instead.
 func (*AddOptionValueRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{13}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *AddOptionValueRequest) GetProductId() string {
@@ -860,7 +1502,7 @@ type AddOptionValueResponse struct {
 
 func (x *AddOptionValueResponse) Reset() {
 	*x = AddOptionValueResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[14]
+	mi := &file_catalog_v1_admin_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -872,7 +1514,7 @@ func (x *AddOptionValueResponse) String() string {
 func (*AddOptionValueResponse) ProtoMessage() {}
 
 func (x *AddOptionValueResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[14]
+	mi := &file_catalog_v1_admin_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -885,7 +1527,7 @@ func (x *AddOptionValueResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddOptionValueResponse.ProtoReflect.Descriptor instead.
 func (*AddOptionValueResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{14}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *AddOptionValueResponse) GetProduct() *AdminProduct {
@@ -914,7 +1556,7 @@ type AddSkuRequest struct {
 
 func (x *AddSkuRequest) Reset() {
 	*x = AddSkuRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[15]
+	mi := &file_catalog_v1_admin_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -926,7 +1568,7 @@ func (x *AddSkuRequest) String() string {
 func (*AddSkuRequest) ProtoMessage() {}
 
 func (x *AddSkuRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[15]
+	mi := &file_catalog_v1_admin_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -939,7 +1581,7 @@ func (x *AddSkuRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddSkuRequest.ProtoReflect.Descriptor instead.
 func (*AddSkuRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{15}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *AddSkuRequest) GetProductId() string {
@@ -1007,7 +1649,7 @@ type AddSkuResponse struct {
 
 func (x *AddSkuResponse) Reset() {
 	*x = AddSkuResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[16]
+	mi := &file_catalog_v1_admin_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1019,7 +1661,7 @@ func (x *AddSkuResponse) String() string {
 func (*AddSkuResponse) ProtoMessage() {}
 
 func (x *AddSkuResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[16]
+	mi := &file_catalog_v1_admin_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1032,7 +1674,7 @@ func (x *AddSkuResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddSkuResponse.ProtoReflect.Descriptor instead.
 func (*AddSkuResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{16}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *AddSkuResponse) GetProduct() *AdminProduct {
@@ -1062,7 +1704,7 @@ type UpdateSkuRequest struct {
 
 func (x *UpdateSkuRequest) Reset() {
 	*x = UpdateSkuRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[17]
+	mi := &file_catalog_v1_admin_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1074,7 +1716,7 @@ func (x *UpdateSkuRequest) String() string {
 func (*UpdateSkuRequest) ProtoMessage() {}
 
 func (x *UpdateSkuRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[17]
+	mi := &file_catalog_v1_admin_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1087,7 +1729,7 @@ func (x *UpdateSkuRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSkuRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSkuRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{17}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *UpdateSkuRequest) GetProductId() string {
@@ -1162,7 +1804,7 @@ type UpdateSkuResponse struct {
 
 func (x *UpdateSkuResponse) Reset() {
 	*x = UpdateSkuResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[18]
+	mi := &file_catalog_v1_admin_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1174,7 +1816,7 @@ func (x *UpdateSkuResponse) String() string {
 func (*UpdateSkuResponse) ProtoMessage() {}
 
 func (x *UpdateSkuResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[18]
+	mi := &file_catalog_v1_admin_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1187,7 +1829,7 @@ func (x *UpdateSkuResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSkuResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSkuResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{18}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *UpdateSkuResponse) GetProduct() *AdminProduct {
@@ -1230,7 +1872,7 @@ type AdminProduct struct {
 
 func (x *AdminProduct) Reset() {
 	*x = AdminProduct{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[19]
+	mi := &file_catalog_v1_admin_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1242,7 +1884,7 @@ func (x *AdminProduct) String() string {
 func (*AdminProduct) ProtoMessage() {}
 
 func (x *AdminProduct) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[19]
+	mi := &file_catalog_v1_admin_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1255,7 +1897,7 @@ func (x *AdminProduct) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminProduct.ProtoReflect.Descriptor instead.
 func (*AdminProduct) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{19}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *AdminProduct) GetId() string {
@@ -1413,7 +2055,7 @@ type AdminSchedule struct {
 
 func (x *AdminSchedule) Reset() {
 	*x = AdminSchedule{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[20]
+	mi := &file_catalog_v1_admin_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1425,7 +2067,7 @@ func (x *AdminSchedule) String() string {
 func (*AdminSchedule) ProtoMessage() {}
 
 func (x *AdminSchedule) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[20]
+	mi := &file_catalog_v1_admin_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1438,7 +2080,7 @@ func (x *AdminSchedule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminSchedule.ProtoReflect.Descriptor instead.
 func (*AdminSchedule) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{20}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *AdminSchedule) GetId() string {
@@ -1493,7 +2135,7 @@ type BundleComponent struct {
 
 func (x *BundleComponent) Reset() {
 	*x = BundleComponent{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[21]
+	mi := &file_catalog_v1_admin_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1505,7 +2147,7 @@ func (x *BundleComponent) String() string {
 func (*BundleComponent) ProtoMessage() {}
 
 func (x *BundleComponent) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[21]
+	mi := &file_catalog_v1_admin_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1518,7 +2160,7 @@ func (x *BundleComponent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BundleComponent.ProtoReflect.Descriptor instead.
 func (*BundleComponent) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{21}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *BundleComponent) GetSkuId() string {
@@ -1551,7 +2193,7 @@ type SetSkuPriceRequest struct {
 
 func (x *SetSkuPriceRequest) Reset() {
 	*x = SetSkuPriceRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[22]
+	mi := &file_catalog_v1_admin_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1563,7 +2205,7 @@ func (x *SetSkuPriceRequest) String() string {
 func (*SetSkuPriceRequest) ProtoMessage() {}
 
 func (x *SetSkuPriceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[22]
+	mi := &file_catalog_v1_admin_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1576,7 +2218,7 @@ func (x *SetSkuPriceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSkuPriceRequest.ProtoReflect.Descriptor instead.
 func (*SetSkuPriceRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{22}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *SetSkuPriceRequest) GetProductId() string {
@@ -1630,7 +2272,7 @@ type SetSkuPriceResponse struct {
 
 func (x *SetSkuPriceResponse) Reset() {
 	*x = SetSkuPriceResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[23]
+	mi := &file_catalog_v1_admin_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1642,7 +2284,7 @@ func (x *SetSkuPriceResponse) String() string {
 func (*SetSkuPriceResponse) ProtoMessage() {}
 
 func (x *SetSkuPriceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[23]
+	mi := &file_catalog_v1_admin_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1655,7 +2297,7 @@ func (x *SetSkuPriceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSkuPriceResponse.ProtoReflect.Descriptor instead.
 func (*SetSkuPriceResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{23}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SetSkuPriceResponse) GetProduct() *AdminProduct {
@@ -1673,7 +2315,7 @@ type ListPriceApprovalsRequest struct {
 
 func (x *ListPriceApprovalsRequest) Reset() {
 	*x = ListPriceApprovalsRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[24]
+	mi := &file_catalog_v1_admin_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1685,7 +2327,7 @@ func (x *ListPriceApprovalsRequest) String() string {
 func (*ListPriceApprovalsRequest) ProtoMessage() {}
 
 func (x *ListPriceApprovalsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[24]
+	mi := &file_catalog_v1_admin_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1698,7 +2340,7 @@ func (x *ListPriceApprovalsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPriceApprovalsRequest.ProtoReflect.Descriptor instead.
 func (*ListPriceApprovalsRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{24}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{34}
 }
 
 type ListPriceApprovalsResponse struct {
@@ -1710,7 +2352,7 @@ type ListPriceApprovalsResponse struct {
 
 func (x *ListPriceApprovalsResponse) Reset() {
 	*x = ListPriceApprovalsResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[25]
+	mi := &file_catalog_v1_admin_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1722,7 +2364,7 @@ func (x *ListPriceApprovalsResponse) String() string {
 func (*ListPriceApprovalsResponse) ProtoMessage() {}
 
 func (x *ListPriceApprovalsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[25]
+	mi := &file_catalog_v1_admin_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1735,7 +2377,7 @@ func (x *ListPriceApprovalsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPriceApprovalsResponse.ProtoReflect.Descriptor instead.
 func (*ListPriceApprovalsResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{25}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ListPriceApprovalsResponse) GetApprovals() []*PriceApproval {
@@ -1761,7 +2403,7 @@ type PriceApproval struct {
 
 func (x *PriceApproval) Reset() {
 	*x = PriceApproval{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[26]
+	mi := &file_catalog_v1_admin_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1773,7 +2415,7 @@ func (x *PriceApproval) String() string {
 func (*PriceApproval) ProtoMessage() {}
 
 func (x *PriceApproval) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[26]
+	mi := &file_catalog_v1_admin_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1786,7 +2428,7 @@ func (x *PriceApproval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PriceApproval.ProtoReflect.Descriptor instead.
 func (*PriceApproval) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{26}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *PriceApproval) GetId() string {
@@ -1854,7 +2496,7 @@ type ApprovePriceChangeRequest struct {
 
 func (x *ApprovePriceChangeRequest) Reset() {
 	*x = ApprovePriceChangeRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[27]
+	mi := &file_catalog_v1_admin_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1866,7 +2508,7 @@ func (x *ApprovePriceChangeRequest) String() string {
 func (*ApprovePriceChangeRequest) ProtoMessage() {}
 
 func (x *ApprovePriceChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[27]
+	mi := &file_catalog_v1_admin_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1879,7 +2521,7 @@ func (x *ApprovePriceChangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApprovePriceChangeRequest.ProtoReflect.Descriptor instead.
 func (*ApprovePriceChangeRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{27}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ApprovePriceChangeRequest) GetId() string {
@@ -1898,7 +2540,7 @@ type ApprovePriceChangeResponse struct {
 
 func (x *ApprovePriceChangeResponse) Reset() {
 	*x = ApprovePriceChangeResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[28]
+	mi := &file_catalog_v1_admin_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1910,7 +2552,7 @@ func (x *ApprovePriceChangeResponse) String() string {
 func (*ApprovePriceChangeResponse) ProtoMessage() {}
 
 func (x *ApprovePriceChangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[28]
+	mi := &file_catalog_v1_admin_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1923,7 +2565,7 @@ func (x *ApprovePriceChangeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApprovePriceChangeResponse.ProtoReflect.Descriptor instead.
 func (*ApprovePriceChangeResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{28}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ApprovePriceChangeResponse) GetProduct() *AdminProduct {
@@ -1942,7 +2584,7 @@ type RejectPriceChangeRequest struct {
 
 func (x *RejectPriceChangeRequest) Reset() {
 	*x = RejectPriceChangeRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[29]
+	mi := &file_catalog_v1_admin_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1954,7 +2596,7 @@ func (x *RejectPriceChangeRequest) String() string {
 func (*RejectPriceChangeRequest) ProtoMessage() {}
 
 func (x *RejectPriceChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[29]
+	mi := &file_catalog_v1_admin_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1967,7 +2609,7 @@ func (x *RejectPriceChangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RejectPriceChangeRequest.ProtoReflect.Descriptor instead.
 func (*RejectPriceChangeRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{29}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *RejectPriceChangeRequest) GetId() string {
@@ -1985,7 +2627,7 @@ type RejectPriceChangeResponse struct {
 
 func (x *RejectPriceChangeResponse) Reset() {
 	*x = RejectPriceChangeResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[30]
+	mi := &file_catalog_v1_admin_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1997,7 +2639,7 @@ func (x *RejectPriceChangeResponse) String() string {
 func (*RejectPriceChangeResponse) ProtoMessage() {}
 
 func (x *RejectPriceChangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[30]
+	mi := &file_catalog_v1_admin_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2010,7 +2652,7 @@ func (x *RejectPriceChangeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RejectPriceChangeResponse.ProtoReflect.Descriptor instead.
 func (*RejectPriceChangeResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{30}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{40}
 }
 
 type CreatePriceScheduleRequest struct {
@@ -2029,7 +2671,7 @@ type CreatePriceScheduleRequest struct {
 
 func (x *CreatePriceScheduleRequest) Reset() {
 	*x = CreatePriceScheduleRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[31]
+	mi := &file_catalog_v1_admin_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2041,7 +2683,7 @@ func (x *CreatePriceScheduleRequest) String() string {
 func (*CreatePriceScheduleRequest) ProtoMessage() {}
 
 func (x *CreatePriceScheduleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[31]
+	mi := &file_catalog_v1_admin_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2054,7 +2696,7 @@ func (x *CreatePriceScheduleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePriceScheduleRequest.ProtoReflect.Descriptor instead.
 func (*CreatePriceScheduleRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{31}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *CreatePriceScheduleRequest) GetProductId() string {
@@ -2108,7 +2750,7 @@ type CreatePriceScheduleResponse struct {
 
 func (x *CreatePriceScheduleResponse) Reset() {
 	*x = CreatePriceScheduleResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[32]
+	mi := &file_catalog_v1_admin_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2120,7 +2762,7 @@ func (x *CreatePriceScheduleResponse) String() string {
 func (*CreatePriceScheduleResponse) ProtoMessage() {}
 
 func (x *CreatePriceScheduleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[32]
+	mi := &file_catalog_v1_admin_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2133,7 +2775,7 @@ func (x *CreatePriceScheduleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePriceScheduleResponse.ProtoReflect.Descriptor instead.
 func (*CreatePriceScheduleResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{32}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *CreatePriceScheduleResponse) GetProduct() *AdminProduct {
@@ -2155,7 +2797,7 @@ type EndPriceScheduleRequest struct {
 
 func (x *EndPriceScheduleRequest) Reset() {
 	*x = EndPriceScheduleRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[33]
+	mi := &file_catalog_v1_admin_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2167,7 +2809,7 @@ func (x *EndPriceScheduleRequest) String() string {
 func (*EndPriceScheduleRequest) ProtoMessage() {}
 
 func (x *EndPriceScheduleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[33]
+	mi := &file_catalog_v1_admin_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2180,7 +2822,7 @@ func (x *EndPriceScheduleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndPriceScheduleRequest.ProtoReflect.Descriptor instead.
 func (*EndPriceScheduleRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{33}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *EndPriceScheduleRequest) GetProductId() string {
@@ -2220,7 +2862,7 @@ type EndPriceScheduleResponse struct {
 
 func (x *EndPriceScheduleResponse) Reset() {
 	*x = EndPriceScheduleResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[34]
+	mi := &file_catalog_v1_admin_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2232,7 +2874,7 @@ func (x *EndPriceScheduleResponse) String() string {
 func (*EndPriceScheduleResponse) ProtoMessage() {}
 
 func (x *EndPriceScheduleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[34]
+	mi := &file_catalog_v1_admin_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2245,7 +2887,7 @@ func (x *EndPriceScheduleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndPriceScheduleResponse.ProtoReflect.Descriptor instead.
 func (*EndPriceScheduleResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{34}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *EndPriceScheduleResponse) GetProduct() *AdminProduct {
@@ -2271,7 +2913,7 @@ type CreateBundleRequest struct {
 
 func (x *CreateBundleRequest) Reset() {
 	*x = CreateBundleRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[35]
+	mi := &file_catalog_v1_admin_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2283,7 +2925,7 @@ func (x *CreateBundleRequest) String() string {
 func (*CreateBundleRequest) ProtoMessage() {}
 
 func (x *CreateBundleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[35]
+	mi := &file_catalog_v1_admin_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2296,7 +2938,7 @@ func (x *CreateBundleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateBundleRequest.ProtoReflect.Descriptor instead.
 func (*CreateBundleRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{35}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *CreateBundleRequest) GetProductId() string {
@@ -2357,7 +2999,7 @@ type CreateBundleResponse struct {
 
 func (x *CreateBundleResponse) Reset() {
 	*x = CreateBundleResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[36]
+	mi := &file_catalog_v1_admin_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2369,7 +3011,7 @@ func (x *CreateBundleResponse) String() string {
 func (*CreateBundleResponse) ProtoMessage() {}
 
 func (x *CreateBundleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[36]
+	mi := &file_catalog_v1_admin_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2382,7 +3024,7 @@ func (x *CreateBundleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateBundleResponse.ProtoReflect.Descriptor instead.
 func (*CreateBundleResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{36}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *CreateBundleResponse) GetProduct() *AdminProduct {
@@ -2403,7 +3045,7 @@ type AdminTranslation struct {
 
 func (x *AdminTranslation) Reset() {
 	*x = AdminTranslation{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[37]
+	mi := &file_catalog_v1_admin_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2415,7 +3057,7 @@ func (x *AdminTranslation) String() string {
 func (*AdminTranslation) ProtoMessage() {}
 
 func (x *AdminTranslation) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[37]
+	mi := &file_catalog_v1_admin_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2428,7 +3070,7 @@ func (x *AdminTranslation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminTranslation.ProtoReflect.Descriptor instead.
 func (*AdminTranslation) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{37}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *AdminTranslation) GetName() string {
@@ -2462,7 +3104,7 @@ type AdminSlug struct {
 
 func (x *AdminSlug) Reset() {
 	*x = AdminSlug{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[38]
+	mi := &file_catalog_v1_admin_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2474,7 +3116,7 @@ func (x *AdminSlug) String() string {
 func (*AdminSlug) ProtoMessage() {}
 
 func (x *AdminSlug) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[38]
+	mi := &file_catalog_v1_admin_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2487,7 +3129,7 @@ func (x *AdminSlug) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminSlug.ProtoReflect.Descriptor instead.
 func (*AdminSlug) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{38}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *AdminSlug) GetLocale() string {
@@ -2516,7 +3158,7 @@ type AdminOption struct {
 
 func (x *AdminOption) Reset() {
 	*x = AdminOption{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[39]
+	mi := &file_catalog_v1_admin_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2528,7 +3170,7 @@ func (x *AdminOption) String() string {
 func (*AdminOption) ProtoMessage() {}
 
 func (x *AdminOption) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[39]
+	mi := &file_catalog_v1_admin_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2541,7 +3183,7 @@ func (x *AdminOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminOption.ProtoReflect.Descriptor instead.
 func (*AdminOption) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{39}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *AdminOption) GetId() string {
@@ -2583,7 +3225,7 @@ type AdminValue struct {
 
 func (x *AdminValue) Reset() {
 	*x = AdminValue{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[40]
+	mi := &file_catalog_v1_admin_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2595,7 +3237,7 @@ func (x *AdminValue) String() string {
 func (*AdminValue) ProtoMessage() {}
 
 func (x *AdminValue) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[40]
+	mi := &file_catalog_v1_admin_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2608,7 +3250,7 @@ func (x *AdminValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminValue.ProtoReflect.Descriptor instead.
 func (*AdminValue) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{40}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *AdminValue) GetId() string {
@@ -2655,7 +3297,7 @@ type AdminSku struct {
 
 func (x *AdminSku) Reset() {
 	*x = AdminSku{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[41]
+	mi := &file_catalog_v1_admin_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2667,7 +3309,7 @@ func (x *AdminSku) String() string {
 func (*AdminSku) ProtoMessage() {}
 
 func (x *AdminSku) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[41]
+	mi := &file_catalog_v1_admin_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2680,7 +3322,7 @@ func (x *AdminSku) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminSku.ProtoReflect.Descriptor instead.
 func (*AdminSku) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{41}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *AdminSku) GetId() string {
@@ -2776,7 +3418,7 @@ type GetProductStockRequest struct {
 
 func (x *GetProductStockRequest) Reset() {
 	*x = GetProductStockRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[42]
+	mi := &file_catalog_v1_admin_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2788,7 +3430,7 @@ func (x *GetProductStockRequest) String() string {
 func (*GetProductStockRequest) ProtoMessage() {}
 
 func (x *GetProductStockRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[42]
+	mi := &file_catalog_v1_admin_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2801,7 +3443,7 @@ func (x *GetProductStockRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProductStockRequest.ProtoReflect.Descriptor instead.
 func (*GetProductStockRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{42}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *GetProductStockRequest) GetProductId() string {
@@ -2826,7 +3468,7 @@ type ReceiptLine struct {
 
 func (x *ReceiptLine) Reset() {
 	*x = ReceiptLine{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[43]
+	mi := &file_catalog_v1_admin_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2838,7 +3480,7 @@ func (x *ReceiptLine) String() string {
 func (*ReceiptLine) ProtoMessage() {}
 
 func (x *ReceiptLine) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[43]
+	mi := &file_catalog_v1_admin_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2851,7 +3493,7 @@ func (x *ReceiptLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiptLine.ProtoReflect.Descriptor instead.
 func (*ReceiptLine) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{43}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ReceiptLine) GetSkuId() string {
@@ -2895,7 +3537,7 @@ type ReceiveStockRequest struct {
 
 func (x *ReceiveStockRequest) Reset() {
 	*x = ReceiveStockRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[44]
+	mi := &file_catalog_v1_admin_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2907,7 +3549,7 @@ func (x *ReceiveStockRequest) String() string {
 func (*ReceiveStockRequest) ProtoMessage() {}
 
 func (x *ReceiveStockRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[44]
+	mi := &file_catalog_v1_admin_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2920,7 +3562,7 @@ func (x *ReceiveStockRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiveStockRequest.ProtoReflect.Descriptor instead.
 func (*ReceiveStockRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{44}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ReceiveStockRequest) GetReceiptId() string {
@@ -2956,7 +3598,7 @@ type StockCount struct {
 
 func (x *StockCount) Reset() {
 	*x = StockCount{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[45]
+	mi := &file_catalog_v1_admin_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2968,7 +3610,7 @@ func (x *StockCount) String() string {
 func (*StockCount) ProtoMessage() {}
 
 func (x *StockCount) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[45]
+	mi := &file_catalog_v1_admin_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2981,7 +3623,7 @@ func (x *StockCount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StockCount.ProtoReflect.Descriptor instead.
 func (*StockCount) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{45}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *StockCount) GetLotId() string {
@@ -3016,7 +3658,7 @@ type AdjustStockRequest struct {
 
 func (x *AdjustStockRequest) Reset() {
 	*x = AdjustStockRequest{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[46]
+	mi := &file_catalog_v1_admin_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3028,7 +3670,7 @@ func (x *AdjustStockRequest) String() string {
 func (*AdjustStockRequest) ProtoMessage() {}
 
 func (x *AdjustStockRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[46]
+	mi := &file_catalog_v1_admin_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3041,7 +3683,7 @@ func (x *AdjustStockRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdjustStockRequest.ProtoReflect.Descriptor instead.
 func (*AdjustStockRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{46}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *AdjustStockRequest) GetAdjustmentId() string {
@@ -3078,7 +3720,7 @@ type StockLot struct {
 
 func (x *StockLot) Reset() {
 	*x = StockLot{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[47]
+	mi := &file_catalog_v1_admin_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3090,7 +3732,7 @@ func (x *StockLot) String() string {
 func (*StockLot) ProtoMessage() {}
 
 func (x *StockLot) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[47]
+	mi := &file_catalog_v1_admin_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3103,7 +3745,7 @@ func (x *StockLot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StockLot.ProtoReflect.Descriptor instead.
 func (*StockLot) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{47}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *StockLot) GetId() string {
@@ -3153,7 +3795,7 @@ type SkuStock struct {
 
 func (x *SkuStock) Reset() {
 	*x = SkuStock{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[48]
+	mi := &file_catalog_v1_admin_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3165,7 +3807,7 @@ func (x *SkuStock) String() string {
 func (*SkuStock) ProtoMessage() {}
 
 func (x *SkuStock) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[48]
+	mi := &file_catalog_v1_admin_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3178,7 +3820,7 @@ func (x *SkuStock) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SkuStock.ProtoReflect.Descriptor instead.
 func (*SkuStock) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{48}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *SkuStock) GetSkuId() string {
@@ -3219,7 +3861,7 @@ type GetProductStockResponse struct {
 
 func (x *GetProductStockResponse) Reset() {
 	*x = GetProductStockResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[49]
+	mi := &file_catalog_v1_admin_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3231,7 +3873,7 @@ func (x *GetProductStockResponse) String() string {
 func (*GetProductStockResponse) ProtoMessage() {}
 
 func (x *GetProductStockResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[49]
+	mi := &file_catalog_v1_admin_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3244,7 +3886,7 @@ func (x *GetProductStockResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProductStockResponse.ProtoReflect.Descriptor instead.
 func (*GetProductStockResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{49}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *GetProductStockResponse) GetSkus() []*SkuStock {
@@ -3263,7 +3905,7 @@ type ReceiveStockResponse struct {
 
 func (x *ReceiveStockResponse) Reset() {
 	*x = ReceiveStockResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[50]
+	mi := &file_catalog_v1_admin_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3275,7 +3917,7 @@ func (x *ReceiveStockResponse) String() string {
 func (*ReceiveStockResponse) ProtoMessage() {}
 
 func (x *ReceiveStockResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[50]
+	mi := &file_catalog_v1_admin_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3288,7 +3930,7 @@ func (x *ReceiveStockResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiveStockResponse.ProtoReflect.Descriptor instead.
 func (*ReceiveStockResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{50}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *ReceiveStockResponse) GetSkus() []*SkuStock {
@@ -3307,7 +3949,7 @@ type AdjustStockResponse struct {
 
 func (x *AdjustStockResponse) Reset() {
 	*x = AdjustStockResponse{}
-	mi := &file_catalog_v1_admin_proto_msgTypes[51]
+	mi := &file_catalog_v1_admin_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3319,7 +3961,7 @@ func (x *AdjustStockResponse) String() string {
 func (*AdjustStockResponse) ProtoMessage() {}
 
 func (x *AdjustStockResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_admin_proto_msgTypes[51]
+	mi := &file_catalog_v1_admin_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3332,7 +3974,7 @@ func (x *AdjustStockResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdjustStockResponse.ProtoReflect.Descriptor instead.
 func (*AdjustStockResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{51}
+	return file_catalog_v1_admin_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *AdjustStockResponse) GetSkus() []*SkuStock {
@@ -3347,7 +3989,61 @@ var File_catalog_v1_admin_proto protoreflect.FileDescriptor
 const file_catalog_v1_admin_proto_rawDesc = "" +
 	"\n" +
 	"\x16catalog/v1/admin.proto\x12\n" +
-	"catalog.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"(\n" +
+	"catalog.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xca\x01\n" +
+	"\x18ListAdminProductsRequest\x12\x1a\n" +
+	"\bstatuses\x18\x01 \x03(\tR\bstatuses\x12\f\n" +
+	"\x01q\x18\x02 \x01(\tR\x01q\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tR\tpageToken\x12\x19\n" +
+	"\bbrand_id\x18\x04 \x01(\tR\abrandId\x12\x1f\n" +
+	"\vcategory_id\x18\x05 \x01(\tR\n" +
+	"categoryId\x12)\n" +
+	"\x11only_out_of_stock\x18\x06 \x01(\bR\x0eonlyOutOfStock\"|\n" +
+	"\x19ListAdminProductsResponse\x127\n" +
+	"\bproducts\x18\x01 \x03(\v2\x1b.catalog.v1.AdminProductRowR\bproducts\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xa2\x03\n" +
+	"\x0fAdminProductRow\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x129\n" +
+	"\n" +
+	"updated_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12*\n" +
+	"\x11selling_price_vnd\x18\x05 \x01(\x03R\x0fsellingPriceVnd\x12\x1f\n" +
+	"\von_schedule\x18\x06 \x01(\bR\n" +
+	"onSchedule\x12\x1f\n" +
+	"\vactive_skus\x18\a \x01(\x05R\n" +
+	"activeSkus\x12\x1d\n" +
+	"\n" +
+	"total_skus\x18\b \x01(\x05R\ttotalSkus\x12)\n" +
+	"\x11out_of_stock_skus\x18\t \x01(\x05R\x0eoutOfStockSkus\x12\x1c\n" +
+	"\tavailable\x18\n" +
+	" \x01(\x05R\tavailable\x12(\n" +
+	"\x10matched_sku_code\x18\v \x01(\tR\x0ematchedSkuCode\x12\x18\n" +
+	"\aversion\x18\f \x01(\x05R\aversion\"\x1a\n" +
+	"\x18ListAdminTaxonomyRequest\"\x86\x01\n" +
+	"\x19ListAdminTaxonomyResponse\x12.\n" +
+	"\x06brands\x18\x01 \x03(\v2\x16.catalog.v1.AdminBrandR\x06brands\x129\n" +
+	"\n" +
+	"categories\x18\x02 \x03(\v2\x19.catalog.v1.AdminCategoryR\n" +
+	"categories\"0\n" +
+	"\n" +
+	"AdminBrand\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"I\n" +
+	"\rAdminCategory\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
+	"\x05depth\x18\x03 \x01(\x05R\x05depth\"$\n" +
+	"\x14ListAdminSkusRequest\x12\f\n" +
+	"\x01q\x18\x01 \x01(\tR\x01q\"D\n" +
+	"\x15ListAdminSkusResponse\x12+\n" +
+	"\x04skus\x18\x01 \x03(\v2\x17.catalog.v1.AdminSkuRowR\x04skus\"z\n" +
+	"\vAdminSkuRow\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
+	"\bsku_code\x18\x02 \x01(\tR\askuCode\x12\x1d\n" +
+	"\n" +
+	"product_id\x18\x03 \x01(\tR\tproductId\x12!\n" +
+	"\fproduct_name\x18\x04 \x01(\tR\vproductName\"(\n" +
 	"\x16GetAdminProductRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"M\n" +
 	"\x17GetAdminProductResponse\x122\n" +
@@ -3662,9 +4358,12 @@ const file_catalog_v1_admin_proto_rawDesc = "" +
 	"\x14ReceiveStockResponse\x12(\n" +
 	"\x04skus\x18\x01 \x03(\v2\x14.catalog.v1.SkuStockR\x04skus\"?\n" +
 	"\x13AdjustStockResponse\x12(\n" +
-	"\x04skus\x18\x01 \x03(\v2\x14.catalog.v1.SkuStockR\x04skus2\xf5\v\n" +
+	"\x04skus\x18\x01 \x03(\v2\x14.catalog.v1.SkuStockR\x04skus2\x8f\x0e\n" +
 	"\x13CatalogAdminService\x12Z\n" +
-	"\x0fGetAdminProduct\x12\".catalog.v1.GetAdminProductRequest\x1a#.catalog.v1.GetAdminProductResponse\x12T\n" +
+	"\x0fGetAdminProduct\x12\".catalog.v1.GetAdminProductRequest\x1a#.catalog.v1.GetAdminProductResponse\x12`\n" +
+	"\x11ListAdminProducts\x12$.catalog.v1.ListAdminProductsRequest\x1a%.catalog.v1.ListAdminProductsResponse\x12T\n" +
+	"\rListAdminSkus\x12 .catalog.v1.ListAdminSkusRequest\x1a!.catalog.v1.ListAdminSkusResponse\x12`\n" +
+	"\x11ListAdminTaxonomy\x12$.catalog.v1.ListAdminTaxonomyRequest\x1a%.catalog.v1.ListAdminTaxonomyResponse\x12T\n" +
 	"\rCreateProduct\x12 .catalog.v1.CreateProductRequest\x1a!.catalog.v1.CreateProductResponse\x12T\n" +
 	"\rUpdateProduct\x12 .catalog.v1.UpdateProductRequest\x1a!.catalog.v1.UpdateProductResponse\x12]\n" +
 	"\x10SetProductStatus\x12#.catalog.v1.SetProductStatusRequest\x1a$.catalog.v1.SetProductStatusResponse\x12W\n" +
@@ -3698,164 +4397,185 @@ func file_catalog_v1_admin_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_admin_proto_rawDescData
 }
 
-var file_catalog_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 61)
+var file_catalog_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 71)
 var file_catalog_v1_admin_proto_goTypes = []any{
-	(*GetAdminProductRequest)(nil),      // 0: catalog.v1.GetAdminProductRequest
-	(*GetAdminProductResponse)(nil),     // 1: catalog.v1.GetAdminProductResponse
-	(*ProductFields)(nil),               // 2: catalog.v1.ProductFields
-	(*TranslationInput)(nil),            // 3: catalog.v1.TranslationInput
-	(*ValueInput)(nil),                  // 4: catalog.v1.ValueInput
-	(*OptionInput)(nil),                 // 5: catalog.v1.OptionInput
-	(*SkuDefaults)(nil),                 // 6: catalog.v1.SkuDefaults
-	(*CreateProductRequest)(nil),        // 7: catalog.v1.CreateProductRequest
-	(*CreateProductResponse)(nil),       // 8: catalog.v1.CreateProductResponse
-	(*UpdateProductRequest)(nil),        // 9: catalog.v1.UpdateProductRequest
-	(*UpdateProductResponse)(nil),       // 10: catalog.v1.UpdateProductResponse
-	(*SetProductStatusRequest)(nil),     // 11: catalog.v1.SetProductStatusRequest
-	(*SetProductStatusResponse)(nil),    // 12: catalog.v1.SetProductStatusResponse
-	(*AddOptionValueRequest)(nil),       // 13: catalog.v1.AddOptionValueRequest
-	(*AddOptionValueResponse)(nil),      // 14: catalog.v1.AddOptionValueResponse
-	(*AddSkuRequest)(nil),               // 15: catalog.v1.AddSkuRequest
-	(*AddSkuResponse)(nil),              // 16: catalog.v1.AddSkuResponse
-	(*UpdateSkuRequest)(nil),            // 17: catalog.v1.UpdateSkuRequest
-	(*UpdateSkuResponse)(nil),           // 18: catalog.v1.UpdateSkuResponse
-	(*AdminProduct)(nil),                // 19: catalog.v1.AdminProduct
-	(*AdminSchedule)(nil),               // 20: catalog.v1.AdminSchedule
-	(*BundleComponent)(nil),             // 21: catalog.v1.BundleComponent
-	(*SetSkuPriceRequest)(nil),          // 22: catalog.v1.SetSkuPriceRequest
-	(*SetSkuPriceResponse)(nil),         // 23: catalog.v1.SetSkuPriceResponse
-	(*ListPriceApprovalsRequest)(nil),   // 24: catalog.v1.ListPriceApprovalsRequest
-	(*ListPriceApprovalsResponse)(nil),  // 25: catalog.v1.ListPriceApprovalsResponse
-	(*PriceApproval)(nil),               // 26: catalog.v1.PriceApproval
-	(*ApprovePriceChangeRequest)(nil),   // 27: catalog.v1.ApprovePriceChangeRequest
-	(*ApprovePriceChangeResponse)(nil),  // 28: catalog.v1.ApprovePriceChangeResponse
-	(*RejectPriceChangeRequest)(nil),    // 29: catalog.v1.RejectPriceChangeRequest
-	(*RejectPriceChangeResponse)(nil),   // 30: catalog.v1.RejectPriceChangeResponse
-	(*CreatePriceScheduleRequest)(nil),  // 31: catalog.v1.CreatePriceScheduleRequest
-	(*CreatePriceScheduleResponse)(nil), // 32: catalog.v1.CreatePriceScheduleResponse
-	(*EndPriceScheduleRequest)(nil),     // 33: catalog.v1.EndPriceScheduleRequest
-	(*EndPriceScheduleResponse)(nil),    // 34: catalog.v1.EndPriceScheduleResponse
-	(*CreateBundleRequest)(nil),         // 35: catalog.v1.CreateBundleRequest
-	(*CreateBundleResponse)(nil),        // 36: catalog.v1.CreateBundleResponse
-	(*AdminTranslation)(nil),            // 37: catalog.v1.AdminTranslation
-	(*AdminSlug)(nil),                   // 38: catalog.v1.AdminSlug
-	(*AdminOption)(nil),                 // 39: catalog.v1.AdminOption
-	(*AdminValue)(nil),                  // 40: catalog.v1.AdminValue
-	(*AdminSku)(nil),                    // 41: catalog.v1.AdminSku
-	(*GetProductStockRequest)(nil),      // 42: catalog.v1.GetProductStockRequest
-	(*ReceiptLine)(nil),                 // 43: catalog.v1.ReceiptLine
-	(*ReceiveStockRequest)(nil),         // 44: catalog.v1.ReceiveStockRequest
-	(*StockCount)(nil),                  // 45: catalog.v1.StockCount
-	(*AdjustStockRequest)(nil),          // 46: catalog.v1.AdjustStockRequest
-	(*StockLot)(nil),                    // 47: catalog.v1.StockLot
-	(*SkuStock)(nil),                    // 48: catalog.v1.SkuStock
-	(*GetProductStockResponse)(nil),     // 49: catalog.v1.GetProductStockResponse
-	(*ReceiveStockResponse)(nil),        // 50: catalog.v1.ReceiveStockResponse
-	(*AdjustStockResponse)(nil),         // 51: catalog.v1.AdjustStockResponse
-	nil,                                 // 52: catalog.v1.ValueInput.LabelsEntry
-	nil,                                 // 53: catalog.v1.OptionInput.NamesEntry
-	nil,                                 // 54: catalog.v1.CreateProductRequest.TranslationsEntry
-	nil,                                 // 55: catalog.v1.UpdateProductRequest.TranslationsEntry
-	nil,                                 // 56: catalog.v1.AddOptionValueRequest.LabelsEntry
-	nil,                                 // 57: catalog.v1.AdminProduct.TranslationsEntry
-	nil,                                 // 58: catalog.v1.AdminOption.NamesEntry
-	nil,                                 // 59: catalog.v1.AdminValue.LabelsEntry
-	nil,                                 // 60: catalog.v1.AdminSku.VariantLabelsEntry
-	(*structpb.Struct)(nil),             // 61: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),       // 62: google.protobuf.Timestamp
+	(*ListAdminProductsRequest)(nil),    // 0: catalog.v1.ListAdminProductsRequest
+	(*ListAdminProductsResponse)(nil),   // 1: catalog.v1.ListAdminProductsResponse
+	(*AdminProductRow)(nil),             // 2: catalog.v1.AdminProductRow
+	(*ListAdminTaxonomyRequest)(nil),    // 3: catalog.v1.ListAdminTaxonomyRequest
+	(*ListAdminTaxonomyResponse)(nil),   // 4: catalog.v1.ListAdminTaxonomyResponse
+	(*AdminBrand)(nil),                  // 5: catalog.v1.AdminBrand
+	(*AdminCategory)(nil),               // 6: catalog.v1.AdminCategory
+	(*ListAdminSkusRequest)(nil),        // 7: catalog.v1.ListAdminSkusRequest
+	(*ListAdminSkusResponse)(nil),       // 8: catalog.v1.ListAdminSkusResponse
+	(*AdminSkuRow)(nil),                 // 9: catalog.v1.AdminSkuRow
+	(*GetAdminProductRequest)(nil),      // 10: catalog.v1.GetAdminProductRequest
+	(*GetAdminProductResponse)(nil),     // 11: catalog.v1.GetAdminProductResponse
+	(*ProductFields)(nil),               // 12: catalog.v1.ProductFields
+	(*TranslationInput)(nil),            // 13: catalog.v1.TranslationInput
+	(*ValueInput)(nil),                  // 14: catalog.v1.ValueInput
+	(*OptionInput)(nil),                 // 15: catalog.v1.OptionInput
+	(*SkuDefaults)(nil),                 // 16: catalog.v1.SkuDefaults
+	(*CreateProductRequest)(nil),        // 17: catalog.v1.CreateProductRequest
+	(*CreateProductResponse)(nil),       // 18: catalog.v1.CreateProductResponse
+	(*UpdateProductRequest)(nil),        // 19: catalog.v1.UpdateProductRequest
+	(*UpdateProductResponse)(nil),       // 20: catalog.v1.UpdateProductResponse
+	(*SetProductStatusRequest)(nil),     // 21: catalog.v1.SetProductStatusRequest
+	(*SetProductStatusResponse)(nil),    // 22: catalog.v1.SetProductStatusResponse
+	(*AddOptionValueRequest)(nil),       // 23: catalog.v1.AddOptionValueRequest
+	(*AddOptionValueResponse)(nil),      // 24: catalog.v1.AddOptionValueResponse
+	(*AddSkuRequest)(nil),               // 25: catalog.v1.AddSkuRequest
+	(*AddSkuResponse)(nil),              // 26: catalog.v1.AddSkuResponse
+	(*UpdateSkuRequest)(nil),            // 27: catalog.v1.UpdateSkuRequest
+	(*UpdateSkuResponse)(nil),           // 28: catalog.v1.UpdateSkuResponse
+	(*AdminProduct)(nil),                // 29: catalog.v1.AdminProduct
+	(*AdminSchedule)(nil),               // 30: catalog.v1.AdminSchedule
+	(*BundleComponent)(nil),             // 31: catalog.v1.BundleComponent
+	(*SetSkuPriceRequest)(nil),          // 32: catalog.v1.SetSkuPriceRequest
+	(*SetSkuPriceResponse)(nil),         // 33: catalog.v1.SetSkuPriceResponse
+	(*ListPriceApprovalsRequest)(nil),   // 34: catalog.v1.ListPriceApprovalsRequest
+	(*ListPriceApprovalsResponse)(nil),  // 35: catalog.v1.ListPriceApprovalsResponse
+	(*PriceApproval)(nil),               // 36: catalog.v1.PriceApproval
+	(*ApprovePriceChangeRequest)(nil),   // 37: catalog.v1.ApprovePriceChangeRequest
+	(*ApprovePriceChangeResponse)(nil),  // 38: catalog.v1.ApprovePriceChangeResponse
+	(*RejectPriceChangeRequest)(nil),    // 39: catalog.v1.RejectPriceChangeRequest
+	(*RejectPriceChangeResponse)(nil),   // 40: catalog.v1.RejectPriceChangeResponse
+	(*CreatePriceScheduleRequest)(nil),  // 41: catalog.v1.CreatePriceScheduleRequest
+	(*CreatePriceScheduleResponse)(nil), // 42: catalog.v1.CreatePriceScheduleResponse
+	(*EndPriceScheduleRequest)(nil),     // 43: catalog.v1.EndPriceScheduleRequest
+	(*EndPriceScheduleResponse)(nil),    // 44: catalog.v1.EndPriceScheduleResponse
+	(*CreateBundleRequest)(nil),         // 45: catalog.v1.CreateBundleRequest
+	(*CreateBundleResponse)(nil),        // 46: catalog.v1.CreateBundleResponse
+	(*AdminTranslation)(nil),            // 47: catalog.v1.AdminTranslation
+	(*AdminSlug)(nil),                   // 48: catalog.v1.AdminSlug
+	(*AdminOption)(nil),                 // 49: catalog.v1.AdminOption
+	(*AdminValue)(nil),                  // 50: catalog.v1.AdminValue
+	(*AdminSku)(nil),                    // 51: catalog.v1.AdminSku
+	(*GetProductStockRequest)(nil),      // 52: catalog.v1.GetProductStockRequest
+	(*ReceiptLine)(nil),                 // 53: catalog.v1.ReceiptLine
+	(*ReceiveStockRequest)(nil),         // 54: catalog.v1.ReceiveStockRequest
+	(*StockCount)(nil),                  // 55: catalog.v1.StockCount
+	(*AdjustStockRequest)(nil),          // 56: catalog.v1.AdjustStockRequest
+	(*StockLot)(nil),                    // 57: catalog.v1.StockLot
+	(*SkuStock)(nil),                    // 58: catalog.v1.SkuStock
+	(*GetProductStockResponse)(nil),     // 59: catalog.v1.GetProductStockResponse
+	(*ReceiveStockResponse)(nil),        // 60: catalog.v1.ReceiveStockResponse
+	(*AdjustStockResponse)(nil),         // 61: catalog.v1.AdjustStockResponse
+	nil,                                 // 62: catalog.v1.ValueInput.LabelsEntry
+	nil,                                 // 63: catalog.v1.OptionInput.NamesEntry
+	nil,                                 // 64: catalog.v1.CreateProductRequest.TranslationsEntry
+	nil,                                 // 65: catalog.v1.UpdateProductRequest.TranslationsEntry
+	nil,                                 // 66: catalog.v1.AddOptionValueRequest.LabelsEntry
+	nil,                                 // 67: catalog.v1.AdminProduct.TranslationsEntry
+	nil,                                 // 68: catalog.v1.AdminOption.NamesEntry
+	nil,                                 // 69: catalog.v1.AdminValue.LabelsEntry
+	nil,                                 // 70: catalog.v1.AdminSku.VariantLabelsEntry
+	(*timestamppb.Timestamp)(nil),       // 71: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),             // 72: google.protobuf.Struct
 }
 var file_catalog_v1_admin_proto_depIdxs = []int32{
-	19, // 0: catalog.v1.GetAdminProductResponse.product:type_name -> catalog.v1.AdminProduct
-	61, // 1: catalog.v1.ProductFields.attributes:type_name -> google.protobuf.Struct
-	52, // 2: catalog.v1.ValueInput.labels:type_name -> catalog.v1.ValueInput.LabelsEntry
-	53, // 3: catalog.v1.OptionInput.names:type_name -> catalog.v1.OptionInput.NamesEntry
-	4,  // 4: catalog.v1.OptionInput.values:type_name -> catalog.v1.ValueInput
-	2,  // 5: catalog.v1.CreateProductRequest.product:type_name -> catalog.v1.ProductFields
-	54, // 6: catalog.v1.CreateProductRequest.translations:type_name -> catalog.v1.CreateProductRequest.TranslationsEntry
-	5,  // 7: catalog.v1.CreateProductRequest.options:type_name -> catalog.v1.OptionInput
-	6,  // 8: catalog.v1.CreateProductRequest.sku_defaults:type_name -> catalog.v1.SkuDefaults
-	19, // 9: catalog.v1.CreateProductResponse.product:type_name -> catalog.v1.AdminProduct
-	2,  // 10: catalog.v1.UpdateProductRequest.product:type_name -> catalog.v1.ProductFields
-	55, // 11: catalog.v1.UpdateProductRequest.translations:type_name -> catalog.v1.UpdateProductRequest.TranslationsEntry
-	19, // 12: catalog.v1.UpdateProductResponse.product:type_name -> catalog.v1.AdminProduct
-	19, // 13: catalog.v1.SetProductStatusResponse.product:type_name -> catalog.v1.AdminProduct
-	56, // 14: catalog.v1.AddOptionValueRequest.labels:type_name -> catalog.v1.AddOptionValueRequest.LabelsEntry
-	19, // 15: catalog.v1.AddOptionValueResponse.product:type_name -> catalog.v1.AdminProduct
-	19, // 16: catalog.v1.AddSkuResponse.product:type_name -> catalog.v1.AdminProduct
-	19, // 17: catalog.v1.UpdateSkuResponse.product:type_name -> catalog.v1.AdminProduct
-	61, // 18: catalog.v1.AdminProduct.attributes:type_name -> google.protobuf.Struct
-	57, // 19: catalog.v1.AdminProduct.translations:type_name -> catalog.v1.AdminProduct.TranslationsEntry
-	39, // 20: catalog.v1.AdminProduct.options:type_name -> catalog.v1.AdminOption
-	41, // 21: catalog.v1.AdminProduct.skus:type_name -> catalog.v1.AdminSku
-	38, // 22: catalog.v1.AdminProduct.slug_history:type_name -> catalog.v1.AdminSlug
-	20, // 23: catalog.v1.AdminProduct.schedules:type_name -> catalog.v1.AdminSchedule
-	62, // 24: catalog.v1.AdminSchedule.starts_at:type_name -> google.protobuf.Timestamp
-	62, // 25: catalog.v1.AdminSchedule.ends_at:type_name -> google.protobuf.Timestamp
-	19, // 26: catalog.v1.SetSkuPriceResponse.product:type_name -> catalog.v1.AdminProduct
-	26, // 27: catalog.v1.ListPriceApprovalsResponse.approvals:type_name -> catalog.v1.PriceApproval
-	62, // 28: catalog.v1.PriceApproval.requested_at:type_name -> google.protobuf.Timestamp
-	62, // 29: catalog.v1.PriceApproval.expires_at:type_name -> google.protobuf.Timestamp
-	19, // 30: catalog.v1.ApprovePriceChangeResponse.product:type_name -> catalog.v1.AdminProduct
-	62, // 31: catalog.v1.CreatePriceScheduleRequest.starts_at:type_name -> google.protobuf.Timestamp
-	62, // 32: catalog.v1.CreatePriceScheduleRequest.ends_at:type_name -> google.protobuf.Timestamp
-	19, // 33: catalog.v1.CreatePriceScheduleResponse.product:type_name -> catalog.v1.AdminProduct
-	19, // 34: catalog.v1.EndPriceScheduleResponse.product:type_name -> catalog.v1.AdminProduct
-	21, // 35: catalog.v1.CreateBundleRequest.components:type_name -> catalog.v1.BundleComponent
-	19, // 36: catalog.v1.CreateBundleResponse.product:type_name -> catalog.v1.AdminProduct
-	58, // 37: catalog.v1.AdminOption.names:type_name -> catalog.v1.AdminOption.NamesEntry
-	40, // 38: catalog.v1.AdminOption.values:type_name -> catalog.v1.AdminValue
-	59, // 39: catalog.v1.AdminValue.labels:type_name -> catalog.v1.AdminValue.LabelsEntry
-	60, // 40: catalog.v1.AdminSku.variant_labels:type_name -> catalog.v1.AdminSku.VariantLabelsEntry
-	21, // 41: catalog.v1.AdminSku.components:type_name -> catalog.v1.BundleComponent
-	43, // 42: catalog.v1.ReceiveStockRequest.lines:type_name -> catalog.v1.ReceiptLine
-	45, // 43: catalog.v1.AdjustStockRequest.lines:type_name -> catalog.v1.StockCount
-	62, // 44: catalog.v1.StockLot.received_at:type_name -> google.protobuf.Timestamp
-	47, // 45: catalog.v1.SkuStock.lots:type_name -> catalog.v1.StockLot
-	48, // 46: catalog.v1.GetProductStockResponse.skus:type_name -> catalog.v1.SkuStock
-	48, // 47: catalog.v1.ReceiveStockResponse.skus:type_name -> catalog.v1.SkuStock
-	48, // 48: catalog.v1.AdjustStockResponse.skus:type_name -> catalog.v1.SkuStock
-	3,  // 49: catalog.v1.CreateProductRequest.TranslationsEntry.value:type_name -> catalog.v1.TranslationInput
-	3,  // 50: catalog.v1.UpdateProductRequest.TranslationsEntry.value:type_name -> catalog.v1.TranslationInput
-	37, // 51: catalog.v1.AdminProduct.TranslationsEntry.value:type_name -> catalog.v1.AdminTranslation
-	0,  // 52: catalog.v1.CatalogAdminService.GetAdminProduct:input_type -> catalog.v1.GetAdminProductRequest
-	7,  // 53: catalog.v1.CatalogAdminService.CreateProduct:input_type -> catalog.v1.CreateProductRequest
-	9,  // 54: catalog.v1.CatalogAdminService.UpdateProduct:input_type -> catalog.v1.UpdateProductRequest
-	11, // 55: catalog.v1.CatalogAdminService.SetProductStatus:input_type -> catalog.v1.SetProductStatusRequest
-	13, // 56: catalog.v1.CatalogAdminService.AddOptionValue:input_type -> catalog.v1.AddOptionValueRequest
-	15, // 57: catalog.v1.CatalogAdminService.AddSku:input_type -> catalog.v1.AddSkuRequest
-	17, // 58: catalog.v1.CatalogAdminService.UpdateSku:input_type -> catalog.v1.UpdateSkuRequest
-	22, // 59: catalog.v1.CatalogAdminService.SetSkuPrice:input_type -> catalog.v1.SetSkuPriceRequest
-	24, // 60: catalog.v1.CatalogAdminService.ListPriceApprovals:input_type -> catalog.v1.ListPriceApprovalsRequest
-	27, // 61: catalog.v1.CatalogAdminService.ApprovePriceChange:input_type -> catalog.v1.ApprovePriceChangeRequest
-	29, // 62: catalog.v1.CatalogAdminService.RejectPriceChange:input_type -> catalog.v1.RejectPriceChangeRequest
-	31, // 63: catalog.v1.CatalogAdminService.CreatePriceSchedule:input_type -> catalog.v1.CreatePriceScheduleRequest
-	33, // 64: catalog.v1.CatalogAdminService.EndPriceSchedule:input_type -> catalog.v1.EndPriceScheduleRequest
-	35, // 65: catalog.v1.CatalogAdminService.CreateBundle:input_type -> catalog.v1.CreateBundleRequest
-	42, // 66: catalog.v1.CatalogAdminService.GetProductStock:input_type -> catalog.v1.GetProductStockRequest
-	44, // 67: catalog.v1.CatalogAdminService.ReceiveStock:input_type -> catalog.v1.ReceiveStockRequest
-	46, // 68: catalog.v1.CatalogAdminService.AdjustStock:input_type -> catalog.v1.AdjustStockRequest
-	1,  // 69: catalog.v1.CatalogAdminService.GetAdminProduct:output_type -> catalog.v1.GetAdminProductResponse
-	8,  // 70: catalog.v1.CatalogAdminService.CreateProduct:output_type -> catalog.v1.CreateProductResponse
-	10, // 71: catalog.v1.CatalogAdminService.UpdateProduct:output_type -> catalog.v1.UpdateProductResponse
-	12, // 72: catalog.v1.CatalogAdminService.SetProductStatus:output_type -> catalog.v1.SetProductStatusResponse
-	14, // 73: catalog.v1.CatalogAdminService.AddOptionValue:output_type -> catalog.v1.AddOptionValueResponse
-	16, // 74: catalog.v1.CatalogAdminService.AddSku:output_type -> catalog.v1.AddSkuResponse
-	18, // 75: catalog.v1.CatalogAdminService.UpdateSku:output_type -> catalog.v1.UpdateSkuResponse
-	23, // 76: catalog.v1.CatalogAdminService.SetSkuPrice:output_type -> catalog.v1.SetSkuPriceResponse
-	25, // 77: catalog.v1.CatalogAdminService.ListPriceApprovals:output_type -> catalog.v1.ListPriceApprovalsResponse
-	28, // 78: catalog.v1.CatalogAdminService.ApprovePriceChange:output_type -> catalog.v1.ApprovePriceChangeResponse
-	30, // 79: catalog.v1.CatalogAdminService.RejectPriceChange:output_type -> catalog.v1.RejectPriceChangeResponse
-	32, // 80: catalog.v1.CatalogAdminService.CreatePriceSchedule:output_type -> catalog.v1.CreatePriceScheduleResponse
-	34, // 81: catalog.v1.CatalogAdminService.EndPriceSchedule:output_type -> catalog.v1.EndPriceScheduleResponse
-	36, // 82: catalog.v1.CatalogAdminService.CreateBundle:output_type -> catalog.v1.CreateBundleResponse
-	49, // 83: catalog.v1.CatalogAdminService.GetProductStock:output_type -> catalog.v1.GetProductStockResponse
-	50, // 84: catalog.v1.CatalogAdminService.ReceiveStock:output_type -> catalog.v1.ReceiveStockResponse
-	51, // 85: catalog.v1.CatalogAdminService.AdjustStock:output_type -> catalog.v1.AdjustStockResponse
-	69, // [69:86] is the sub-list for method output_type
-	52, // [52:69] is the sub-list for method input_type
-	52, // [52:52] is the sub-list for extension type_name
-	52, // [52:52] is the sub-list for extension extendee
-	0,  // [0:52] is the sub-list for field type_name
+	2,  // 0: catalog.v1.ListAdminProductsResponse.products:type_name -> catalog.v1.AdminProductRow
+	71, // 1: catalog.v1.AdminProductRow.updated_at:type_name -> google.protobuf.Timestamp
+	5,  // 2: catalog.v1.ListAdminTaxonomyResponse.brands:type_name -> catalog.v1.AdminBrand
+	6,  // 3: catalog.v1.ListAdminTaxonomyResponse.categories:type_name -> catalog.v1.AdminCategory
+	9,  // 4: catalog.v1.ListAdminSkusResponse.skus:type_name -> catalog.v1.AdminSkuRow
+	29, // 5: catalog.v1.GetAdminProductResponse.product:type_name -> catalog.v1.AdminProduct
+	72, // 6: catalog.v1.ProductFields.attributes:type_name -> google.protobuf.Struct
+	62, // 7: catalog.v1.ValueInput.labels:type_name -> catalog.v1.ValueInput.LabelsEntry
+	63, // 8: catalog.v1.OptionInput.names:type_name -> catalog.v1.OptionInput.NamesEntry
+	14, // 9: catalog.v1.OptionInput.values:type_name -> catalog.v1.ValueInput
+	12, // 10: catalog.v1.CreateProductRequest.product:type_name -> catalog.v1.ProductFields
+	64, // 11: catalog.v1.CreateProductRequest.translations:type_name -> catalog.v1.CreateProductRequest.TranslationsEntry
+	15, // 12: catalog.v1.CreateProductRequest.options:type_name -> catalog.v1.OptionInput
+	16, // 13: catalog.v1.CreateProductRequest.sku_defaults:type_name -> catalog.v1.SkuDefaults
+	29, // 14: catalog.v1.CreateProductResponse.product:type_name -> catalog.v1.AdminProduct
+	12, // 15: catalog.v1.UpdateProductRequest.product:type_name -> catalog.v1.ProductFields
+	65, // 16: catalog.v1.UpdateProductRequest.translations:type_name -> catalog.v1.UpdateProductRequest.TranslationsEntry
+	29, // 17: catalog.v1.UpdateProductResponse.product:type_name -> catalog.v1.AdminProduct
+	29, // 18: catalog.v1.SetProductStatusResponse.product:type_name -> catalog.v1.AdminProduct
+	66, // 19: catalog.v1.AddOptionValueRequest.labels:type_name -> catalog.v1.AddOptionValueRequest.LabelsEntry
+	29, // 20: catalog.v1.AddOptionValueResponse.product:type_name -> catalog.v1.AdminProduct
+	29, // 21: catalog.v1.AddSkuResponse.product:type_name -> catalog.v1.AdminProduct
+	29, // 22: catalog.v1.UpdateSkuResponse.product:type_name -> catalog.v1.AdminProduct
+	72, // 23: catalog.v1.AdminProduct.attributes:type_name -> google.protobuf.Struct
+	67, // 24: catalog.v1.AdminProduct.translations:type_name -> catalog.v1.AdminProduct.TranslationsEntry
+	49, // 25: catalog.v1.AdminProduct.options:type_name -> catalog.v1.AdminOption
+	51, // 26: catalog.v1.AdminProduct.skus:type_name -> catalog.v1.AdminSku
+	48, // 27: catalog.v1.AdminProduct.slug_history:type_name -> catalog.v1.AdminSlug
+	30, // 28: catalog.v1.AdminProduct.schedules:type_name -> catalog.v1.AdminSchedule
+	71, // 29: catalog.v1.AdminSchedule.starts_at:type_name -> google.protobuf.Timestamp
+	71, // 30: catalog.v1.AdminSchedule.ends_at:type_name -> google.protobuf.Timestamp
+	29, // 31: catalog.v1.SetSkuPriceResponse.product:type_name -> catalog.v1.AdminProduct
+	36, // 32: catalog.v1.ListPriceApprovalsResponse.approvals:type_name -> catalog.v1.PriceApproval
+	71, // 33: catalog.v1.PriceApproval.requested_at:type_name -> google.protobuf.Timestamp
+	71, // 34: catalog.v1.PriceApproval.expires_at:type_name -> google.protobuf.Timestamp
+	29, // 35: catalog.v1.ApprovePriceChangeResponse.product:type_name -> catalog.v1.AdminProduct
+	71, // 36: catalog.v1.CreatePriceScheduleRequest.starts_at:type_name -> google.protobuf.Timestamp
+	71, // 37: catalog.v1.CreatePriceScheduleRequest.ends_at:type_name -> google.protobuf.Timestamp
+	29, // 38: catalog.v1.CreatePriceScheduleResponse.product:type_name -> catalog.v1.AdminProduct
+	29, // 39: catalog.v1.EndPriceScheduleResponse.product:type_name -> catalog.v1.AdminProduct
+	31, // 40: catalog.v1.CreateBundleRequest.components:type_name -> catalog.v1.BundleComponent
+	29, // 41: catalog.v1.CreateBundleResponse.product:type_name -> catalog.v1.AdminProduct
+	68, // 42: catalog.v1.AdminOption.names:type_name -> catalog.v1.AdminOption.NamesEntry
+	50, // 43: catalog.v1.AdminOption.values:type_name -> catalog.v1.AdminValue
+	69, // 44: catalog.v1.AdminValue.labels:type_name -> catalog.v1.AdminValue.LabelsEntry
+	70, // 45: catalog.v1.AdminSku.variant_labels:type_name -> catalog.v1.AdminSku.VariantLabelsEntry
+	31, // 46: catalog.v1.AdminSku.components:type_name -> catalog.v1.BundleComponent
+	53, // 47: catalog.v1.ReceiveStockRequest.lines:type_name -> catalog.v1.ReceiptLine
+	55, // 48: catalog.v1.AdjustStockRequest.lines:type_name -> catalog.v1.StockCount
+	71, // 49: catalog.v1.StockLot.received_at:type_name -> google.protobuf.Timestamp
+	57, // 50: catalog.v1.SkuStock.lots:type_name -> catalog.v1.StockLot
+	58, // 51: catalog.v1.GetProductStockResponse.skus:type_name -> catalog.v1.SkuStock
+	58, // 52: catalog.v1.ReceiveStockResponse.skus:type_name -> catalog.v1.SkuStock
+	58, // 53: catalog.v1.AdjustStockResponse.skus:type_name -> catalog.v1.SkuStock
+	13, // 54: catalog.v1.CreateProductRequest.TranslationsEntry.value:type_name -> catalog.v1.TranslationInput
+	13, // 55: catalog.v1.UpdateProductRequest.TranslationsEntry.value:type_name -> catalog.v1.TranslationInput
+	47, // 56: catalog.v1.AdminProduct.TranslationsEntry.value:type_name -> catalog.v1.AdminTranslation
+	10, // 57: catalog.v1.CatalogAdminService.GetAdminProduct:input_type -> catalog.v1.GetAdminProductRequest
+	0,  // 58: catalog.v1.CatalogAdminService.ListAdminProducts:input_type -> catalog.v1.ListAdminProductsRequest
+	7,  // 59: catalog.v1.CatalogAdminService.ListAdminSkus:input_type -> catalog.v1.ListAdminSkusRequest
+	3,  // 60: catalog.v1.CatalogAdminService.ListAdminTaxonomy:input_type -> catalog.v1.ListAdminTaxonomyRequest
+	17, // 61: catalog.v1.CatalogAdminService.CreateProduct:input_type -> catalog.v1.CreateProductRequest
+	19, // 62: catalog.v1.CatalogAdminService.UpdateProduct:input_type -> catalog.v1.UpdateProductRequest
+	21, // 63: catalog.v1.CatalogAdminService.SetProductStatus:input_type -> catalog.v1.SetProductStatusRequest
+	23, // 64: catalog.v1.CatalogAdminService.AddOptionValue:input_type -> catalog.v1.AddOptionValueRequest
+	25, // 65: catalog.v1.CatalogAdminService.AddSku:input_type -> catalog.v1.AddSkuRequest
+	27, // 66: catalog.v1.CatalogAdminService.UpdateSku:input_type -> catalog.v1.UpdateSkuRequest
+	32, // 67: catalog.v1.CatalogAdminService.SetSkuPrice:input_type -> catalog.v1.SetSkuPriceRequest
+	34, // 68: catalog.v1.CatalogAdminService.ListPriceApprovals:input_type -> catalog.v1.ListPriceApprovalsRequest
+	37, // 69: catalog.v1.CatalogAdminService.ApprovePriceChange:input_type -> catalog.v1.ApprovePriceChangeRequest
+	39, // 70: catalog.v1.CatalogAdminService.RejectPriceChange:input_type -> catalog.v1.RejectPriceChangeRequest
+	41, // 71: catalog.v1.CatalogAdminService.CreatePriceSchedule:input_type -> catalog.v1.CreatePriceScheduleRequest
+	43, // 72: catalog.v1.CatalogAdminService.EndPriceSchedule:input_type -> catalog.v1.EndPriceScheduleRequest
+	45, // 73: catalog.v1.CatalogAdminService.CreateBundle:input_type -> catalog.v1.CreateBundleRequest
+	52, // 74: catalog.v1.CatalogAdminService.GetProductStock:input_type -> catalog.v1.GetProductStockRequest
+	54, // 75: catalog.v1.CatalogAdminService.ReceiveStock:input_type -> catalog.v1.ReceiveStockRequest
+	56, // 76: catalog.v1.CatalogAdminService.AdjustStock:input_type -> catalog.v1.AdjustStockRequest
+	11, // 77: catalog.v1.CatalogAdminService.GetAdminProduct:output_type -> catalog.v1.GetAdminProductResponse
+	1,  // 78: catalog.v1.CatalogAdminService.ListAdminProducts:output_type -> catalog.v1.ListAdminProductsResponse
+	8,  // 79: catalog.v1.CatalogAdminService.ListAdminSkus:output_type -> catalog.v1.ListAdminSkusResponse
+	4,  // 80: catalog.v1.CatalogAdminService.ListAdminTaxonomy:output_type -> catalog.v1.ListAdminTaxonomyResponse
+	18, // 81: catalog.v1.CatalogAdminService.CreateProduct:output_type -> catalog.v1.CreateProductResponse
+	20, // 82: catalog.v1.CatalogAdminService.UpdateProduct:output_type -> catalog.v1.UpdateProductResponse
+	22, // 83: catalog.v1.CatalogAdminService.SetProductStatus:output_type -> catalog.v1.SetProductStatusResponse
+	24, // 84: catalog.v1.CatalogAdminService.AddOptionValue:output_type -> catalog.v1.AddOptionValueResponse
+	26, // 85: catalog.v1.CatalogAdminService.AddSku:output_type -> catalog.v1.AddSkuResponse
+	28, // 86: catalog.v1.CatalogAdminService.UpdateSku:output_type -> catalog.v1.UpdateSkuResponse
+	33, // 87: catalog.v1.CatalogAdminService.SetSkuPrice:output_type -> catalog.v1.SetSkuPriceResponse
+	35, // 88: catalog.v1.CatalogAdminService.ListPriceApprovals:output_type -> catalog.v1.ListPriceApprovalsResponse
+	38, // 89: catalog.v1.CatalogAdminService.ApprovePriceChange:output_type -> catalog.v1.ApprovePriceChangeResponse
+	40, // 90: catalog.v1.CatalogAdminService.RejectPriceChange:output_type -> catalog.v1.RejectPriceChangeResponse
+	42, // 91: catalog.v1.CatalogAdminService.CreatePriceSchedule:output_type -> catalog.v1.CreatePriceScheduleResponse
+	44, // 92: catalog.v1.CatalogAdminService.EndPriceSchedule:output_type -> catalog.v1.EndPriceScheduleResponse
+	46, // 93: catalog.v1.CatalogAdminService.CreateBundle:output_type -> catalog.v1.CreateBundleResponse
+	59, // 94: catalog.v1.CatalogAdminService.GetProductStock:output_type -> catalog.v1.GetProductStockResponse
+	60, // 95: catalog.v1.CatalogAdminService.ReceiveStock:output_type -> catalog.v1.ReceiveStockResponse
+	61, // 96: catalog.v1.CatalogAdminService.AdjustStock:output_type -> catalog.v1.AdjustStockResponse
+	77, // [77:97] is the sub-list for method output_type
+	57, // [57:77] is the sub-list for method input_type
+	57, // [57:57] is the sub-list for extension type_name
+	57, // [57:57] is the sub-list for extension extendee
+	0,  // [0:57] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_admin_proto_init() }
@@ -3863,16 +4583,16 @@ func file_catalog_v1_admin_proto_init() {
 	if File_catalog_v1_admin_proto != nil {
 		return
 	}
-	file_catalog_v1_admin_proto_msgTypes[2].OneofWrappers = []any{}
-	file_catalog_v1_admin_proto_msgTypes[3].OneofWrappers = []any{}
-	file_catalog_v1_admin_proto_msgTypes[17].OneofWrappers = []any{}
+	file_catalog_v1_admin_proto_msgTypes[12].OneofWrappers = []any{}
+	file_catalog_v1_admin_proto_msgTypes[13].OneofWrappers = []any{}
+	file_catalog_v1_admin_proto_msgTypes[27].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_admin_proto_rawDesc), len(file_catalog_v1_admin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   61,
+			NumMessages:   71,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

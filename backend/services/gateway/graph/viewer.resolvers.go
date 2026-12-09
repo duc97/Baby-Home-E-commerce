@@ -12,67 +12,125 @@ import (
 )
 
 // AddChild is the resolver for the addChild field.
-func (r *mutationResolver) AddChild(ctx context.Context, input model.ChildInput) (*model.Child, error) {
+func (r *mutationResolver) AddChild(ctx context.Context, input model.ChildInput) (*model.ChildPayload, error) {
 	if err := signedIn(ctx); err != nil {
 		return nil, err
 	}
-	return r.Users.AddChild(ctx, input)
+	v, err := r.Users.AddChild(ctx, input)
+	if err != nil {
+		ue, err := accountRefusal(err)
+		if err != nil {
+			return nil, err
+		}
+		return &model.ChildPayload{UserErrors: ue}, nil
+	}
+	return &model.ChildPayload{Child: v, UserErrors: []*model.AccountUserError{}}, nil
 }
 
 // UpdateChild is the resolver for the updateChild field.
-func (r *mutationResolver) UpdateChild(ctx context.Context, id string, input model.ChildInput) (*model.Child, error) {
+func (r *mutationResolver) UpdateChild(ctx context.Context, id string, input model.ChildInput) (*model.ChildPayload, error) {
 	if err := signedIn(ctx); err != nil {
 		return nil, err
 	}
-	return r.Users.UpdateChild(ctx, id, input)
+	v, err := r.Users.UpdateChild(ctx, id, input)
+	if err != nil {
+		ue, err := accountRefusal(err)
+		if err != nil {
+			return nil, err
+		}
+		return &model.ChildPayload{UserErrors: ue}, nil
+	}
+	return &model.ChildPayload{Child: v, UserErrors: []*model.AccountUserError{}}, nil
 }
 
 // RemoveChild is the resolver for the removeChild field.
-func (r *mutationResolver) RemoveChild(ctx context.Context, id string) (bool, error) {
+func (r *mutationResolver) RemoveChild(ctx context.Context, id string) (*model.RemoveChildPayload, error) {
 	if err := signedIn(ctx); err != nil {
-		return false, err
+		return nil, err
 	}
-	return true, r.Users.RemoveChild(ctx, id)
+	if err := r.Users.RemoveChild(ctx, id); err != nil {
+		ue, err := accountRefusal(err)
+		if err != nil {
+			return nil, err
+		}
+		return &model.RemoveChildPayload{UserErrors: ue}, nil
+	}
+	return &model.RemoveChildPayload{RemovedChildID: &id, UserErrors: []*model.AccountUserError{}}, nil
 }
 
 // AddAddress is the resolver for the addAddress field.
-func (r *mutationResolver) AddAddress(ctx context.Context, input model.AddressInput) (*model.Address, error) {
+func (r *mutationResolver) AddAddress(ctx context.Context, input model.AddressInput) (*model.AddressPayload, error) {
 	if err := signedIn(ctx); err != nil {
 		return nil, err
 	}
-	return r.Users.AddAddress(ctx, input)
+	v, err := r.Users.AddAddress(ctx, input)
+	if err != nil {
+		ue, err := accountRefusal(err)
+		if err != nil {
+			return nil, err
+		}
+		return &model.AddressPayload{UserErrors: ue}, nil
+	}
+	return &model.AddressPayload{Address: v, UserErrors: []*model.AccountUserError{}}, nil
 }
 
 // UpdateAddress is the resolver for the updateAddress field.
-func (r *mutationResolver) UpdateAddress(ctx context.Context, id string, input model.AddressInput) (*model.Address, error) {
+func (r *mutationResolver) UpdateAddress(ctx context.Context, id string, input model.AddressInput) (*model.AddressPayload, error) {
 	if err := signedIn(ctx); err != nil {
 		return nil, err
 	}
-	return r.Users.UpdateAddress(ctx, id, input)
+	v, err := r.Users.UpdateAddress(ctx, id, input)
+	if err != nil {
+		ue, err := accountRefusal(err)
+		if err != nil {
+			return nil, err
+		}
+		return &model.AddressPayload{UserErrors: ue}, nil
+	}
+	return &model.AddressPayload{Address: v, UserErrors: []*model.AccountUserError{}}, nil
 }
 
 // RemoveAddress is the resolver for the removeAddress field.
-func (r *mutationResolver) RemoveAddress(ctx context.Context, id string) (bool, error) {
+func (r *mutationResolver) RemoveAddress(ctx context.Context, id string) (*model.RemoveAddressPayload, error) {
 	if err := signedIn(ctx); err != nil {
-		return false, err
+		return nil, err
 	}
-	return true, r.Users.RemoveAddress(ctx, id)
+	if err := r.Users.RemoveAddress(ctx, id); err != nil {
+		ue, err := accountRefusal(err)
+		if err != nil {
+			return nil, err
+		}
+		return &model.RemoveAddressPayload{UserErrors: ue}, nil
+	}
+	return &model.RemoveAddressPayload{RemovedAddressID: &id, UserErrors: []*model.AccountUserError{}}, nil
 }
 
 // SetDefaultAddress is the resolver for the setDefaultAddress field.
-func (r *mutationResolver) SetDefaultAddress(ctx context.Context, id string) (*model.Address, error) {
+func (r *mutationResolver) SetDefaultAddress(ctx context.Context, id string) (*model.AddressPayload, error) {
 	if err := signedIn(ctx); err != nil {
 		return nil, err
 	}
-	return r.Users.SetDefaultAddress(ctx, id)
+	v, err := r.Users.SetDefaultAddress(ctx, id)
+	if err != nil {
+		ue, err := accountRefusal(err)
+		if err != nil {
+			return nil, err
+		}
+		return &model.AddressPayload{UserErrors: ue}, nil
+	}
+	return &model.AddressPayload{Address: v, UserErrors: []*model.AccountUserError{}}, nil
 }
 
 // UpdateNotificationPreferences is the resolver for the updateNotificationPreferences field.
-func (r *mutationResolver) UpdateNotificationPreferences(ctx context.Context, preferences []*model.NotificationPreferenceInput) ([]*model.NotificationPreference, error) {
+func (r *mutationResolver) UpdateNotificationPreferences(ctx context.Context, preferences []*model.NotificationPreferenceInput) (*model.NotificationPreferencesPayload, error) {
 	if err := signedIn(ctx); err != nil {
 		return nil, err
 	}
-	return r.Users.UpdateNotificationPreferences(ctx, preferences)
+	prefs, err := r.Users.UpdateNotificationPreferences(ctx, preferences)
+	if err != nil {
+		return nil, err
+	}
+	return &model.NotificationPreferencesPayload{Preferences: prefs, UserErrors: []*model.AccountUserError{}}, nil
 }
 
 // SetConsent is the resolver for the setConsent field.
@@ -80,7 +138,16 @@ func (r *mutationResolver) SetConsent(ctx context.Context, purpose model.Consent
 	if err := signedIn(ctx); err != nil {
 		return nil, err
 	}
-	return r.Users.SetConsent(ctx, purpose, granted, policyVersion)
+	p, err := r.Users.SetConsent(ctx, purpose, granted, policyVersion)
+	if err != nil {
+		ue, err := accountRefusal(err)
+		if err != nil {
+			return nil, err
+		}
+		return &model.SetConsentPayload{UserErrors: ue}, nil
+	}
+	p.UserErrors = []*model.AccountUserError{}
+	return p, nil
 }
 
 // RequestAccountDeletionOtp is the resolver for the requestAccountDeletionOtp field.
@@ -88,11 +155,15 @@ func (r *mutationResolver) RequestAccountDeletionOtp(ctx context.Context) (*mode
 	if err := signedIn(ctx); err != nil {
 		return nil, err
 	}
-	id, err := r.Users.RequestAccountDeletionOtp(ctx)
+	v, err := r.Users.RequestAccountDeletionOtp(ctx)
 	if err != nil {
-		return nil, err
+		ue, err := accountRefusal(err)
+		if err != nil {
+			return nil, err
+		}
+		return &model.RequestAccountDeletionOtpPayload{UserErrors: ue}, nil
 	}
-	return &model.RequestAccountDeletionOtpPayload{RequestID: id}, nil
+	return &model.RequestAccountDeletionOtpPayload{RequestID: &v, UserErrors: []*model.AccountUserError{}}, nil
 }
 
 // DeleteAccount is the resolver for the deleteAccount field.
@@ -101,9 +172,13 @@ func (r *mutationResolver) DeleteAccount(ctx context.Context, requestID string, 
 		return nil, err
 	}
 	if err := r.Users.DeleteAccount(ctx, requestID, otp); err != nil {
-		return nil, err
+		ue, err := accountRefusal(err)
+		if err != nil {
+			return nil, err
+		}
+		return &model.DeleteAccountPayload{Ok: false, UserErrors: ue}, nil
 	}
-	return &model.DeleteAccountPayload{Ok: true}, nil
+	return &model.DeleteAccountPayload{Ok: true, UserErrors: []*model.AccountUserError{}}, nil
 }
 
 // Viewer is the resolver for the viewer field.

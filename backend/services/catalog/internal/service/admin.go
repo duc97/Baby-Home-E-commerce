@@ -34,6 +34,7 @@ const (
 	maxReceiptQty   = 100_000
 	maxLotOnHand    = 10_000_000
 	maxStockNote    = 500
+	maxSearchText   = 100
 )
 
 var (
@@ -49,6 +50,9 @@ var (
 // then is. model.ErrUnauthenticated for uuid.Nil, before anything is written.
 type AdminRepository interface {
 	GetAdminProduct(ctx context.Context, id string) (model.AdminProduct, error)
+	ListAdminProducts(ctx context.Context, f model.AdminProductFilter, token string) ([]model.ProductRow, string, error)
+	ListTaxonomy(ctx context.Context) ([]model.AdminBrand, []model.AdminCategory, error)
+	SearchAdminSkus(ctx context.Context, q string) ([]model.SkuHit, error)
 	CreateProduct(ctx context.Context, actor uuid.UUID, p model.NewProduct) (model.AdminProduct, error)
 	UpdateProduct(ctx context.Context, actor uuid.UUID, id string, version int32, f model.ProductFields, tr map[model.Locale]model.TranslationInput) (model.AdminProduct, error)
 	SetProductStatus(ctx context.Context, actor uuid.UUID, id string, version int32, to model.ProductStatus) (model.AdminProduct, error)
@@ -192,6 +196,46 @@ func translations(in map[model.Locale]model.TranslationInput, create bool) (map[
 		out[l] = t
 	}
 	return out, nil
+}
+
+// ListProducts is one page of the product list; no statuses means every status but ARCHIVED.
+func (a *Admin) ListProducts(ctx context.Context, f model.AdminProductFilter, token string) ([]model.ProductRow, string, error) {
+	if len(f.Statuses) == 0 {
+		f.Statuses = []string{string(model.ProductDraft), string(model.ProductActive)}
+	}
+	for _, s := range f.Statuses {
+		if !slices.Contains([]model.ProductStatus{model.ProductDraft, model.ProductActive, model.ProductArchived}, model.ProductStatus(s)) {
+			return nil, "", bad("status %q", s)
+		}
+	}
+	f.Q = strings.TrimSpace(f.Q)
+	if chars(f.Q) > maxSearchText || !utf8.ValidString(f.Q) || strings.ContainsRune(f.Q, 0) {
+		return nil, "", bad("q must be at most %d characters", maxSearchText)
+	}
+	for kind, v := range map[string]*string{"brand": &f.BrandID, "category": &f.CategoryID} {
+		if *v == "" {
+			continue
+		}
+		var err error
+		if *v, err = id(kind, *v); err != nil {
+			return nil, "", err
+		}
+	}
+	return a.repo.ListAdminProducts(ctx, f, token)
+}
+
+// Taxonomy returns every brand and category, for the pickers.
+func (a *Admin) Taxonomy(ctx context.Context) ([]model.AdminBrand, []model.AdminCategory, error) {
+	return a.repo.ListTaxonomy(ctx)
+}
+
+// FindSkus is the SKU picker's search.
+func (a *Admin) FindSkus(ctx context.Context, q string) ([]model.SkuHit, error) {
+	q, err := text("q", q, maxSearchText)
+	if err != nil {
+		return nil, err
+	}
+	return a.repo.SearchAdminSkus(ctx, q)
 }
 
 // GetProduct returns the product in any status.

@@ -42,6 +42,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/order"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/ratelimit"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/session"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/staffapi"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/trusted"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/user"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/webhook"
@@ -214,7 +215,7 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 	staff := http.NewServeMux() // never the same mux as api: the staff routes must not exist on the public port
 	auth.NewStaff(staffUsr, limiter, logger).Register(staff)
 	adminVerifier := authn.NewVerifier(verifyCtx, authn.VerifierConfig{URL: cfg.UserAdminJWKSURL, Audience: authn.AdminAudience, Logger: logging.Component(logger, "adminjwks")})
-	auth.NewStaffAdmin(staffUsr, authzUsr, staffCat, logger).WithPromotions(staffOrd, staffUsr).WithOrders(staffOrd).WithContent(staffCnt).WithReadLimits(limiter).Register(staff, auth.RequireStaff(adminVerifier))
+	staffapi.NewStaffAdmin(staffUsr, authzUsr, staffCat, logger).WithPromotions(staffOrd, staffUsr).WithOrders(staffOrd).WithContent(staffCnt).WithReadLimits(limiter).Register(staff, staffapi.RequireStaff(adminVerifier))
 
 	return server.Run(ctx, logger, server.Options{
 		ShutdownTimeout: cfg.ShutdownTimeout,
@@ -223,7 +224,7 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 	},
 		server.HTTP{Name: "api", Server: server.NewHTTPServer(telemetry.HTTP(serviceName, true, logging.Middleware(logger)(noStore(api))), logger), Listener: apiLn},
 		// WARNING: "staff-api" is the staff app's API; "admin" below is the ops listener, never routed.
-		server.HTTP{Name: "staff-api", Server: server.NewHTTPServer(telemetry.HTTP("gateway-staff", true, logging.Middleware(logger)(noStore(auth.StaffWrites(flagClient, staff)))), logger), Listener: staffLn},
+		server.HTTP{Name: "staff-api", Server: server.NewHTTPServer(telemetry.HTTP("gateway-staff", true, logging.Middleware(logger)(noStore(staffapi.StaffWrites(flagClient, staff)))), logger), Listener: staffLn},
 		server.HTTP{Name: "admin", Server: server.NewHTTPServer(admin.Handler(probes, level, logger), logger), Listener: adminLn},
 	)
 }

@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/rest"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/user"
 )
 
@@ -22,7 +23,7 @@ import (
 // so no CORS header is ever sent.
 const (
 	adminSessionCookie = "__Host-admin-session"
-	adminAccessCookie  = "__Host-admin-access"
+	AdminAccessCookie  = "__Host-admin-access" // read by staffapi.RequireStaff
 	maxAdminBody       = 64 << 10
 )
 
@@ -65,7 +66,7 @@ func (h *StaffHandler) Register(mux *http.ServeMux) {
 		"logout":          h.logout,
 	} {
 		mux.HandleFunc("POST /admin/api/v1/auth/"+path, func(w http.ResponseWriter, r *http.Request) {
-			if fetchSite(w, r, true) {
+			if rest.FetchSite(w, r, true) {
 				fn(w, r)
 			}
 		})
@@ -82,7 +83,7 @@ func (h *StaffHandler) registerBegin(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		EnrollCode string `json:"enrollCode"` // the access log redacts a key named enroll_code
 	}
-	if h.limited(w, r) || !decode(w, r, maxAdminBody, &b) {
+	if h.limited(w, r) || !rest.Decode(w, r, maxAdminBody, &b) {
 		return
 	}
 	id, opts, err := h.staff.BeginAdminRegistration(r.Context(), b.EnrollCode)
@@ -90,7 +91,7 @@ func (h *StaffHandler) registerBegin(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	ok(w, ceremony{id, opts})
+	rest.OK(w, ceremony{id, opts})
 }
 
 func (h *StaffHandler) registerFinish(w http.ResponseWriter, r *http.Request) {
@@ -99,18 +100,18 @@ func (h *StaffHandler) registerFinish(w http.ResponseWriter, r *http.Request) {
 		OTP        string          `json:"otp"`
 		Credential json.RawMessage `json:"credential"`
 	}
-	if !decode(w, r, maxAdminBody, &b) {
+	if !rest.Decode(w, r, maxAdminBody, &b) {
 		return
 	}
 	if err := h.staff.FinishAdminRegistration(r.Context(), b.Ceremony, b.OTP, b.Credential); err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	ok(w, map[string]any{})
+	rest.OK(w, map[string]any{})
 }
 
 func (h *StaffHandler) loginBegin(w http.ResponseWriter, r *http.Request) {
-	if h.limited(w, r) || !decode(w, r, maxEmptyBody, &struct{}{}) {
+	if h.limited(w, r) || !rest.Decode(w, r, maxEmptyBody, &struct{}{}) {
 		return
 	}
 	id, opts, err := h.staff.BeginAdminLogin(r.Context())
@@ -118,7 +119,7 @@ func (h *StaffHandler) loginBegin(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	ok(w, ceremony{id, opts})
+	rest.OK(w, ceremony{id, opts})
 }
 
 func (h *StaffHandler) loginFinish(w http.ResponseWriter, r *http.Request) {
@@ -126,7 +127,7 @@ func (h *StaffHandler) loginFinish(w http.ResponseWriter, r *http.Request) {
 		Ceremony   string          `json:"ceremony"`
 		Credential json.RawMessage `json:"credential"`
 	}
-	if !decode(w, r, maxAdminBody, &b) {
+	if !rest.Decode(w, r, maxAdminBody, &b) {
 		return
 	}
 	s, err := h.staff.FinishAdminLogin(r.Context(), b.Ceremony, b.Credential)
@@ -135,14 +136,14 @@ func (h *StaffHandler) loginFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setAdminCookie(w, adminSessionCookie, s.SessionToken, s.SessionExpires)
-	setAdminCookie(w, adminAccessCookie, s.AccessToken, s.AccessExpires)
-	ok(w, map[string]any{"roles": s.Roles, "accessExpiresAt": s.AccessExpires, "sessionExpiresAt": s.SessionExpires})
+	setAdminCookie(w, AdminAccessCookie, s.AccessToken, s.AccessExpires)
+	rest.OK(w, map[string]any{"roles": s.Roles, "accessExpiresAt": s.AccessExpires, "sessionExpiresAt": s.SessionExpires})
 }
 
 // refresh sets the access cookie only: the session token does not change, and the session cookie
 // keeps the lifetime it was given at login.
 func (h *StaffHandler) refresh(w http.ResponseWriter, r *http.Request) {
-	if !decode(w, r, maxEmptyBody, &struct{}{}) {
+	if !rest.Decode(w, r, maxEmptyBody, &struct{}{}) {
 		return
 	}
 	c, err := r.Cookie(adminSessionCookie)
@@ -158,14 +159,14 @@ func (h *StaffHandler) refresh(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	setAdminCookie(w, adminAccessCookie, s.AccessToken, s.AccessExpires)
-	ok(w, map[string]any{"roles": s.Roles, "accessExpiresAt": s.AccessExpires})
+	setAdminCookie(w, AdminAccessCookie, s.AccessToken, s.AccessExpires)
+	rest.OK(w, map[string]any{"roles": s.Roles, "accessExpiresAt": s.AccessExpires})
 }
 
 // logout revokes the session and clears the cookies; when user cannot be reached the revoke did
 // not happen, so the cookies stay for the client to try again.
 func (h *StaffHandler) logout(w http.ResponseWriter, r *http.Request) {
-	if !decode(w, r, maxEmptyBody, &struct{}{}) {
+	if !rest.Decode(w, r, maxEmptyBody, &struct{}{}) {
 		return
 	}
 	if c, err := r.Cookie(adminSessionCookie); err == nil && c.Value != "" {
@@ -175,7 +176,7 @@ func (h *StaffHandler) logout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	clearAdminCookies(w)
-	ok(w, map[string]any{})
+	rest.OK(w, map[string]any{})
 }
 
 // limited answers 429 itself when the caller's address spent its begin bucket.
@@ -187,7 +188,7 @@ func limited(w http.ResponseWriter, r *http.Request, limit AdminAuthLimiter) boo
 	wait := limit.AllowAdminAuth(r)
 	if wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-		fail(w, http.StatusTooManyRequests, "RATE_LIMITED", "Too many attempts. Try again later.")
+		rest.Fail(w, http.StatusTooManyRequests, "RATE_LIMITED", "Too many attempts. Try again later.")
 	}
 	return wait > 0
 }
@@ -198,7 +199,7 @@ func refused(err error) bool {
 }
 
 func adminRefused(w http.ResponseWriter) {
-	fail(w, http.StatusUnauthorized, "SIGN_IN_FAILED", "Sign-in failed.")
+	rest.Fail(w, http.StatusUnauthorized, "SIGN_IN_FAILED", "Sign-in failed.")
 }
 
 // fail gives every refusal the same 401, so nothing tells a probe which part was wrong; only a
@@ -208,16 +209,16 @@ func (h *StaffHandler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.As(err, &limited):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(limited.After.Seconds()))))
-		fail(w, http.StatusTooManyRequests, "RATE_LIMITED", "Too many attempts. Try again later.")
+		rest.Fail(w, http.StatusTooManyRequests, "RATE_LIMITED", "Too many attempts. Try again later.")
 	case errors.Is(err, user.ErrInvalid):
-		fail(w, http.StatusBadRequest, "INVALID_REQUEST", "The request is not valid.")
+		rest.Fail(w, http.StatusBadRequest, "INVALID_REQUEST", "The request is not valid.")
 	case refused(err):
 		adminRefused(w)
 	default:
 		if err != user.ErrUnavailable { // shed by the breaker or the bulkhead: nothing new to say
 			h.log.WarnContext(r.Context(), "user call failed", "code", connect.CodeOf(err).String()) // never the error text: it comes from a call that carried a credential
 		}
-		fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
+		rest.Fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
 	}
 }
 
@@ -230,7 +231,7 @@ func setAdminCookie(w http.ResponseWriter, name, value string, expires time.Time
 }
 
 func clearAdminCookies(w http.ResponseWriter) {
-	for _, name := range []string{adminSessionCookie, adminAccessCookie} {
+	for _, name := range []string{adminSessionCookie, AdminAccessCookie} {
 		http.SetCookie(w, &http.Cookie{Name: name, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 	}
 }

@@ -14,6 +14,7 @@ go_library(
         "20261111100000_autovacuum_churn_tables.sql",
         "20261208071636_pending_price_changes.sql",
         "20261208091057_void_pending_requests.sql",
+        "20261209085555_admin_product_list_indexes.sql",
     ],
     importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/migrations",
     visibility = ["//visibility:public"],

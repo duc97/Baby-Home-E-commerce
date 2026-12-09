@@ -15,6 +15,7 @@ import (
 
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging"
 	userv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/user/v1"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/rest"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/session"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/user"
 )
@@ -48,7 +49,7 @@ func NewExport(users Exporter, limit ExportLimiter, logger *slog.Logger) *Export
 func (x *Export) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet { // ServeMux also routes HEAD to a GET pattern, and the whole export would run
 		w.Header().Set("Allow", http.MethodGet)
-		fail(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Use GET.")
+		rest.Fail(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Use GET.")
 		return
 	}
 	if !sameOrigin(w, r) { // a cross-site page can make a browser GET this, never read it; it would only spend the user's limit
@@ -57,30 +58,30 @@ func (x *Export) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	id := session.From(r.Context())
 	switch {
 	case id.Unavailable:
-		fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
+		rest.Fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
 		return
 	case id.UserID == "":
-		fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in again.")
+		rest.Fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in again.")
 		return
 	}
 	if wait := x.limit.AllowExport(r.Context(), id.UserID); wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-		fail(w, http.StatusTooManyRequests, "RATE_LIMITED", "Too many exports. Try again later.")
+		rest.Fail(w, http.StatusTooManyRequests, "RATE_LIMITED", "Too many exports. Try again later.")
 		return
 	}
 	m, err := x.users.ExportMyData(r.Context())
 	switch {
 	case errors.Is(err, user.ErrWrongCode): // UNAUTHENTICATED: the session was ended or the account is closed
-		fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in again.")
+		rest.Fail(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Sign in again.")
 		return
 	case errors.Is(err, context.Canceled):
-		fail(w, 499, "CLIENT_CLOSED", "The request was cancelled.")
+		rest.Fail(w, 499, "CLIENT_CLOSED", "The request was cancelled.")
 		return
 	case err != nil:
 		if err != user.ErrUnavailable { // shed by the breaker or the bulkhead: nothing new to say
 			x.log.WarnContext(r.Context(), "export failed", "error", err)
 		}
-		fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
+		rest.Fail(w, http.StatusServiceUnavailable, "UNAVAILABLE", "Try again in a moment.")
 		return
 	}
 	raw, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(m)
@@ -90,7 +91,7 @@ func (x *Export) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		x.log.ErrorContext(r.Context(), "export not serialised", "error", err)
-		fail(w, http.StatusInternalServerError, "INTERNAL", "Something went wrong.")
+		rest.Fail(w, http.StatusInternalServerError, "INTERNAL", "Something went wrong.")
 		return
 	}
 	h := w.Header()

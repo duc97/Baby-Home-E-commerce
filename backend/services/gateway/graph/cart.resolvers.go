@@ -52,19 +52,29 @@ func (r *mutationResolver) RemoveCartItem(ctx context.Context, skuID string) (*m
 }
 
 // AddToWishlist is the resolver for the addToWishlist field.
-func (r *mutationResolver) AddToWishlist(ctx context.Context, productID string) (bool, error) {
+func (r *mutationResolver) AddToWishlist(ctx context.Context, productID string) (*model.WishlistPayload, error) {
 	if err := signedIn(ctx); err != nil {
-		return false, err
+		return nil, err
 	}
-	return true, r.Carts.AddWishlist(ctx, productID)
+	if err := r.Carts.AddWishlist(ctx, productID); err != nil {
+		ue, err := wishlistRefusal(err)
+		if err != nil {
+			return nil, err
+		}
+		return &model.WishlistPayload{ProductID: productID, InWishlist: false, UserErrors: ue}, nil
+	}
+	return &model.WishlistPayload{ProductID: productID, InWishlist: true, UserErrors: []*model.WishlistUserError{}}, nil
 }
 
 // RemoveFromWishlist is the resolver for the removeFromWishlist field.
-func (r *mutationResolver) RemoveFromWishlist(ctx context.Context, productID string) (bool, error) {
+func (r *mutationResolver) RemoveFromWishlist(ctx context.Context, productID string) (*model.WishlistPayload, error) {
 	if err := signedIn(ctx); err != nil {
-		return false, err
+		return nil, err
 	}
-	return true, r.Carts.RemoveWishlist(ctx, productID)
+	if err := r.Carts.RemoveWishlist(ctx, productID); err != nil { // nothing to refuse: removing is idempotent
+		return nil, err
+	}
+	return &model.WishlistPayload{ProductID: productID, InWishlist: false, UserErrors: []*model.WishlistUserError{}}, nil
 }
 
 // Cart is the resolver for the cart field.

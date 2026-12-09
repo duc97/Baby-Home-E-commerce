@@ -6,6 +6,8 @@ import { api } from "@/lib/api";
 import { newId, toTimestamp, vnd, when } from "@/lib/format";
 import type { FlashSale } from "@/lib/promotion";
 import { Btn, Card, ErrorText, Field, useAction, useLoad } from "@/components/ui";
+import { SkuPicker } from "@/components/product/SkuPicker";
+import type { CreateFlashSaleRequestJson } from "@/lib/gen/order/v1/admin_pb";
 
 type Item = { skuId: string; salePriceVnd: number; quota: number; perUserLimit: number };
 const emptyItem: Item = { skuId: "", salePriceVnd: 0, quota: 1, perUserLimit: 1 };
@@ -28,8 +30,12 @@ export default function FlashSalesPage() {
         name: s.name,
         startsAt: toTimestamp(s.startsAt),
         endsAt: toTimestamp(s.endsAt),
-        items: items.map((x) => ({ ...x, skuId: x.skuId.trim() })),
-      });
+        items: items.map((x) => ({
+          ...x,
+          skuId: x.skuId.trim(),
+          salePriceVnd: String(x.salePriceVnd),
+        })),
+      } satisfies CreateFlashSaleRequestJson);
       setId(newId());
       setS({ name: "", startsAt: "", endsAt: "" });
       setItems([{ ...emptyItem }]);
@@ -121,12 +127,7 @@ export default function FlashSalesPage() {
           {items.map((x, i) => (
             <div key={i} className="flex flex-wrap items-end gap-3">
               <Field label={t("skuId")}>
-                <input
-                  value={x.skuId}
-                  onChange={(e) => setItem(i, { skuId: e.target.value })}
-                  className="w-96 font-mono"
-                  required
-                />
+                <SkuPicker onChange={(skuId) => setItem(i, { skuId })} />
               </Field>
               {(["salePriceVnd", "quota", "perUserLimit"] as const).map((k) => (
                 <Field key={k} label={t(k)}>
