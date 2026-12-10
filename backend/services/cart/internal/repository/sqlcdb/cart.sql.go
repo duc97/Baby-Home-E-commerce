@@ -27,7 +27,7 @@ const deleteCart = `-- name: DeleteCart :exec
 DELETE FROM carts WHERE user_id = $1
 `
 
-// Account deletion (database-design.md §10): the cart (its lines go with it), the merge history and the wishlist.
+// Account deletion (database-design.html §10): the cart (its lines go with it), the merge history and the wishlist.
 func (q *Queries) DeleteCart(ctx context.Context, userID string) error {
 	_, err := q.db.Exec(ctx, deleteCart, userID)
 	return err
@@ -62,6 +62,16 @@ DELETE FROM wishlist_items WHERE user_id = $1
 
 func (q *Queries) DeleteWishlist(ctx context.Context, userID string) error {
 	_, err := q.db.Exec(ctx, deleteWishlist, userID)
+	return err
+}
+
+const deleteWishlistEvents = `-- name: DeleteWishlistEvents :exec
+DELETE FROM outbox WHERE aggregate_type = 'wishlist' AND aggregate_id = $1
+`
+
+// The cart.wishlist_changed events name the user: they go with the account, sent or not.
+func (q *Queries) DeleteWishlistEvents(ctx context.Context, aggregateID string) error {
+	_, err := q.db.Exec(ctx, deleteWishlistEvents, aggregateID)
 	return err
 }
 
@@ -153,7 +163,7 @@ func (q *Queries) MarkMerged(ctx context.Context, arg MarkMergedParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
-const removeWishlist = `-- name: RemoveWishlist :exec
+const removeWishlist = `-- name: RemoveWishlist :execrows
 DELETE FROM wishlist_items WHERE user_id = $1 AND product_id = $2
 `
 
@@ -162,9 +172,12 @@ type RemoveWishlistParams struct {
 	ProductID string
 }
 
-func (q *Queries) RemoveWishlist(ctx context.Context, arg RemoveWishlistParams) error {
-	_, err := q.db.Exec(ctx, removeWishlist, arg.UserID, arg.ProductID)
-	return err
+func (q *Queries) RemoveWishlist(ctx context.Context, arg RemoveWishlistParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeWishlist, arg.UserID, arg.ProductID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertLine = `-- name: UpsertLine :exec

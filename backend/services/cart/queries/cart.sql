@@ -27,14 +27,14 @@ FROM wishlist_items WHERE user_id = $1;
 -- name: AddWishlist :exec
 INSERT INTO wishlist_items (user_id, product_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;
 
--- name: RemoveWishlist :exec
+-- name: RemoveWishlist :execrows
 DELETE FROM wishlist_items WHERE user_id = $1 AND product_id = $2;
 
 -- Newest first.
 -- name: ListWishlist :many
 SELECT product_id FROM wishlist_items WHERE user_id = $1 ORDER BY created_at DESC, product_id LIMIT 200;
 
--- Account deletion (database-design.md §10): the cart (its lines go with it), the merge history and the wishlist.
+-- Account deletion (database-design.html §10): the cart (its lines go with it), the merge history and the wishlist.
 -- name: DeleteCart :exec
 DELETE FROM carts WHERE user_id = $1;
 
@@ -43,3 +43,7 @@ DELETE FROM merged_guest_carts WHERE user_id = $1;
 
 -- name: DeleteWishlist :exec
 DELETE FROM wishlist_items WHERE user_id = $1;
+
+-- The cart.wishlist_changed events name the user: they go with the account, sent or not.
+-- name: DeleteWishlistEvents :exec
+DELETE FROM outbox WHERE aggregate_type = 'wishlist' AND aggregate_id = $1;

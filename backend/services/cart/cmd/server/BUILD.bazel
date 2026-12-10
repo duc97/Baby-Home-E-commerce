@@ -18,6 +18,7 @@ go_library(
         "//backend/libs/go-common/health",
         "//backend/libs/go-common/logging",
         "//backend/libs/go-common/natsjs",
+        "//backend/libs/go-common/outbox",
         "//backend/libs/go-common/postgres",
         "//backend/libs/go-common/server",
         "//backend/libs/go-common/telemetry",

@@ -10,9 +10,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/postgres"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/postgres/pgtest"
+	eventsv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/cart/v1"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/cart/internal/model"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/cart/internal/repository"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/cart/migrations"
@@ -246,7 +248,48 @@ func TestCart(t *testing.T) {
 		}
 	})
 
-	// Account deletion (database-design.md §10): nothing of the user is left, and nobody else is touched.
+	// B8.6: tracking learns of favourites from these events, so each real change is one event and nothing else is.
+	t.Run("a wishlist change is one event, and a change that did not happen is none", func(t *testing.T) {
+		u := user(32)
+		for _, p := range []int{1, 2, 1} { // the second add of 1 changes nothing
+			if err := repo.AddWishlist(ctx, u, sku(3200+p)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, p := range []int{9, 1, 1} { // 9 was never there; 1 is removed once
+			if err := repo.RemoveWishlist(ctx, u, sku(3200+p)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := []struct {
+			product string
+			action  eventsv1.WishlistAction
+		}{{sku(3201), eventsv1.WishlistAction_WISHLIST_ACTION_ADDED}, {sku(3202), eventsv1.WishlistAction_WISHLIST_ACTION_ADDED}, {sku(3201), eventsv1.WishlistAction_WISHLIST_ACTION_REMOVED}}
+		got := wishlistEvents(ctx, t, pool, u)
+		if len(got) != len(want) {
+			t.Fatalf("%d events, want %d: %v", len(got), len(want), got)
+		}
+		for i, w := range want {
+			if got[i].GetUserId() != u || got[i].GetProductId() != w.product || got[i].GetAction() != w.action || got[i].GetEventId() == "" {
+				t.Errorf("event %d = %v, want %s %v for %s", i, got[i], w.product, w.action, u)
+			}
+		}
+
+		full := user(33) // a refused add leaves no event behind
+		for i := range model.MaxWishlist {
+			if err := repo.AddWishlist(ctx, full, sku(3300+i)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := repo.AddWishlist(ctx, full, sku(3300+model.MaxWishlist)); !errors.Is(err, model.ErrLimitReached) {
+			t.Fatalf("the add over the limit: %v", err)
+		}
+		if n := len(wishlistEvents(ctx, t, pool, full)); n != model.MaxWishlist {
+			t.Errorf("%d events for %d favourites", n, model.MaxWishlist)
+		}
+	})
+
+	// Account deletion (database-design.html §10): nothing of the user is left, and nobody else is touched.
 	t.Run("deleting a user's data leaves nothing that names them and spares the others", func(t *testing.T) {
 		gone, kept := user(40), user(41)
 		for _, u := range []string{gone, kept} {
@@ -301,4 +344,31 @@ func parallel(n int, fn func(i int) error, t *testing.T) {
 			t.Error(err)
 		}
 	}
+}
+
+// wishlistEvents are the cart.wishlist_changed events written for the user, oldest first.
+func wishlistEvents(ctx context.Context, t *testing.T, pool *pgxpool.Pool, userID string) []*eventsv1.WishlistChanged {
+	t.Helper()
+	rows, err := pool.Query(ctx, `SELECT event_type, payload FROM outbox WHERE aggregate_id = $1 ORDER BY id`, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []*eventsv1.WishlistChanged
+	for rows.Next() {
+		var typ string
+		var payload []byte
+		if err := rows.Scan(&typ, &payload); err != nil {
+			t.Fatal(err)
+		}
+		ev := &eventsv1.WishlistChanged{}
+		if typ != "cart.wishlist_changed" || proto.Unmarshal(payload, ev) != nil {
+			t.Fatalf("outbox row %q: not a WishlistChanged", typ)
+		}
+		out = append(out, ev)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

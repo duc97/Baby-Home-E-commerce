@@ -1,5 +1,5 @@
 // Command server is the cart service: server-side carts and wishlists. main only wires
-// go-common's pieces together; it holds no business logic (docs/backend-plan.md §10.1).
+// go-common's pieces together; it holds no business logic (docs/backend-plan.html §10.1).
 //
 //	server                     run
 //	server -print-env-example  print every CART_* variable (write it to .env.example)
@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -26,6 +27,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/health"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/natsjs"
+	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/outbox"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/postgres"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/server"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/telemetry"
@@ -116,7 +118,7 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		connect.WithInterceptors(serviceAuth, authn.ForwardedUser(shoppers)))
 	api.Handle(rpcPath, rpcHandler)
 
-	// user.deleted: a deleted account's data goes (B6.3). NATS being down only delays it.
+	// user.deleted: a deleted account's data goes (B6.3); the outbox relay sends cart.wishlist_changed (B8.6). NATS being down only delays both.
 	js, closeNATS, err := natsjs.Connect(cfg.NATSURL, serviceName, logging.Component(logger, "nats"))
 	if err != nil {
 		stopKeys()
@@ -126,9 +128,14 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		return err
 	}
 	eventsCtx, stopEvents := context.WithCancel(ctx)
-	eventsDone := make(chan struct{})
+	var events sync.WaitGroup
+	events.Add(2)
+	go func() { // cart.wishlist_changed: the outbox rows AddWishlist/RemoveWishlist wrote (B8.6)
+		defer events.Done()
+		(&outbox.Relay{Pool: pool, JS: js, Streams: []string{"CARTS"}, Logger: logging.Component(logger, "outbox")}).Run(eventsCtx)
+	}()
 	go func() {
-		defer close(eventsDone)
+		defer events.Done()
 		consume.Run(eventsCtx, js, pool, consume.Spec{
 			Stream: "USERS", Durable: serviceName + "-user-deleted", Subjects: []string{"user.deleted"},
 			Handler: consume.UserDeleted(store.DeleteUserData, time.Now),
@@ -142,7 +149,7 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		Cleanups: []func(context.Context) error{
 			func(context.Context) error { stopKeys(); pool.Close(); return nil },
 			func(context.Context) error { closeNATS(); return nil },
-			func(context.Context) error { stopEvents(); <-eventsDone; return nil }, // reverse order: the consumer stops first
+			func(context.Context) error { stopEvents(); events.Wait(); return nil }, // reverse order: the consumer and the relay stop first
 		},
 	},
 		server.HTTP{Name: "api", Server: server.NewHTTPServer(telemetry.HTTP(serviceName, false, logging.Middleware(logger)(api)), logger), Listener: apiLn},

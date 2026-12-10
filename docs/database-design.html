@@ -1642,6 +1642,13 @@ trả &quot;PASS&quot; (vẫn phải qua UPDATE flash_sale_items ở Postgres �
 <td>2 phút</td>
 <td><code>content.published</code></td>
 </tr>
+<tr>
+<td><code>CARTS</code></td>
+<td><code>cart.&gt;</code></td>
+<td>7 ngày</td>
+<td>2 phút</td>
+<td><code>cart.wishlist_changed</code> (<code>user_id</code>, <code>product_id</code>, thêm/bỏ — chỉ khi danh sách thật sự đổi)</td>
+</tr>
 </tbody>
 </table></div>
 <ul>
@@ -1817,7 +1824,7 @@ trả &quot;PASS&quot; (vẫn phải qua UPDATE flash_sale_items ở Postgres �
 </tr>
 </tbody>
 </table></div>
-<p><strong><code>user_id</code> còn lại sau khi xoá</strong> (có chủ ý, mỗi chỗ có lý do): <code>users.id</code> (hàng giữ, đã scrub), <code>user_consents.user_id</code>, <code>outbox</code> (<code>aggregate_id</code> và payload của <code>user.deleted</code>/<code>consent.changed</code> — và, ở database <code>order</code>, payload của <code>order.*</code>, vì từ B8.6 chúng mang <code>user_id</code> — tới khi relay gửi và job dọn xoá, 7 ngày), <code>admin_audit_log</code>, <code>user_roles.granted_by</code>, và ở catalog các cột actor (<code>sku_price_history.changed_by</code>, <code>inventory_movements.created_by</code>). Ngoài danh sách này mà tìm thấy id (hoặc số điện thoại) là lỗi: test quét của từng service (<code>backend/services/user/internal/testdb</code>) kiểm điều đó. Đăng ký lại cùng số điện thoại tạo <strong>tài khoản mới</strong> (id mới), không nối với hàng cũ.</p>
+<p><strong><code>user_id</code> còn lại sau khi xoá</strong> (có chủ ý, mỗi chỗ có lý do): <code>users.id</code> (hàng giữ, đã scrub), <code>user_consents.user_id</code>, <code>outbox</code> (<code>aggregate_id</code> và payload của <code>user.deleted</code>/<code>consent.changed</code> — ở database <code>cart</code> thì <strong>không</strong> còn: <code>DeleteUserData</code> xoá luôn dòng <code>cart.wishlist_changed</code> của user, đã gửi hay chưa — và, ở database <code>order</code>, payload của <code>order.*</code>, vì từ B8.6 chúng mang <code>user_id</code> — tới khi relay gửi và job dọn xoá, 7 ngày), <code>admin_audit_log</code>, <code>user_roles.granted_by</code>, và ở catalog các cột actor (<code>sku_price_history.changed_by</code>, <code>inventory_movements.created_by</code>). Ngoài danh sách này mà tìm thấy id (hoặc số điện thoại) là lỗi: test quét của từng service (<code>backend/services/user/internal/testdb</code>) kiểm điều đó. Đăng ký lại cùng số điện thoại tạo <strong>tài khoản mới</strong> (id mới), không nối với hàng cũ.</p>
 <p>Bảo vệ ở tầng lưu trữ: phân quyền theo role (§1), backup mã hoá (<code>backend-plan.html</code> §9.3), log không chứa các cột trên (<code>backend-plan.html</code> §8.1). <strong>Không mã hoá từng cột</strong> ở giai đoạn này: số điện thoại phải tra cứu được (đăng nhập) và đọc được để gửi SMS — mã hoá cột mà khoá nằm cùng máy chỉ thêm độ phức tạp, không thêm bảo vệ thật trước kẻ đã vào được máy.</p>
 <hr />
 <h2 id="11-khoi-luong-chia-bang-va-nhung-gi-co-y-chua-lam">11. Khối lượng, chia bảng, và những gì cố ý chưa làm<a class="anchor" href="#11-khoi-luong-chia-bang-va-nhung-gi-co-y-chua-lam" aria-hidden="true">#</a></h2>

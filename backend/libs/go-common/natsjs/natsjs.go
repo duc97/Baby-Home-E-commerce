@@ -1,5 +1,5 @@
 // Package natsjs connects a service to NATS JetStream and creates the streams of
-// docs/database-design.md §8. Services publish through the outbox relay (outbox.Relay) and never
+// docs/database-design.html §8. Services publish through the outbox relay (outbox.Relay) and never
 // call Publish after a commit themselves. NATS is not authenticated yet (B9): the dev stack binds
 // it to loopback, but any container on the compose network can publish.
 package natsjs
@@ -20,6 +20,7 @@ var streams = map[string][]string{
 	"PAYMENTS": {"payment.>"},
 	"USERS":    {"user.>", "consent.>"},
 	"CATALOG":  {"catalog.>"},
+	"CARTS":    {"cart.>"},
 	"CONTENT":  {"content.>"},
 }
 

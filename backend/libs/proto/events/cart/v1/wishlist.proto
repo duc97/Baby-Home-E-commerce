@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package events.cart.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// WishlistAction is what happened to the product on the shopper's wishlist.
+enum WishlistAction {
+  WISHLIST_ACTION_UNSPECIFIED = 0;
+  WISHLIST_ACTION_ADDED = 1;
+  WISHLIST_ACTION_REMOVED = 2;
+}
+
+// WishlistChanged is published (outbox event type "cart.wishlist_changed", aggregate "wishlist", aggregate id the user) in the
+// transaction that changes a favourite, and only when the list really changed: a product already there, a refused add and
+// a remove of a product that is not there publish nothing (B8.6, docs/backend-plan.html §5.8). Ids only.
+message WishlistChanged {
+  // UUIDv7, the id of the outbox row and the Nats-Msg-Id: a consumer drops a repeat by it.
+  string event_id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  string user_id = 3;
+  string product_id = 4;
+  WishlistAction action = 5;
+}

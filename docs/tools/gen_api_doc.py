@@ -88,7 +88,7 @@ def events():
     subj = {"OrderCreated": "order.created", "OrderConfirmed": "order.confirmed", "OrderCancelled": "order.cancelled", "OrderReturned": "order.returned", "OrderDelivered": "order.delivered",
             "FlashSaleEnded": "order.flash_sale_ended", "PaymentSucceeded": "payment.succeeded", "PaymentFailed": "payment.failed",
             "PaymentRefunded": "payment.refunded", "UserDeleted": "user.deleted", "RoleRevoked": "user.role_revoked",
-            "ConsentChanged": "consent.changed", "PriceChanged": "catalog.price_changed"}
+            "ConsentChanged": "consent.changed", "PriceChanged": "catalog.price_changed", "WishlistChanged": "cart.wishlist_changed"}
     out = []
     for f in sorted((BE / "libs/proto/events").glob("*/v1/*.proto")):
         for m in re.finditer(r"(?ms)^message (\w+) \{(.*?)^\}", f.read_text()):
@@ -99,7 +99,7 @@ def events():
     for f in BE.glob("services/*/internal/**/*.go"):
         t = f.read_text()
         if not f.name.endswith("_test.go") and "outbox.Append(" in t:
-            emitted |= set(re.findall(r'"((?:order|payment|user|consent|catalog|content)\.[a-z_]+)"', t))
+            emitted |= set(re.findall(r'"((?:order|payment|user|consent|catalog|content|cart)\.[a-z_]+)"', t))
     if set(subj.values()) != emitted:
         raise SystemExit(f"event subjects out of step with outbox.Append: no message {sorted(emitted - set(subj.values()))}, "
                          f"never published {sorted(set(subj.values()) - emitted)}")
@@ -291,7 +291,7 @@ def build():
 
     S('<section id="events"><h2>7. Event bất đồng bộ</h2>')
     S("<h3>7.1 NATS JetStream (event nghiệp vụ)</h3><p>Phát bằng <b>transactional outbox</b> (ghi cùng transaction với dữ liệu; relay một leader mỗi database gửi theo thứ tự id). Consumer durable tên <code>&lt;service&gt;-&lt;mục đích&gt;</code>, at-least-once, khử trùng bằng <code>processed_events</code>, quá 10 lần → <code>failed_events</code>. Payload Protobuf, <b>chỉ id + dữ liệu tối thiểu, không dữ liệu cá nhân</b>. <span class='warn'>NATS chưa xác thực tới B9.</span></p>")
-    S(table(["Stream", "Subject", "Giữ", "Dedup"], [["ORDERS", "order.>", "7 ngày", "2 phút"], ["PAYMENTS", "payment.>", "7 ngày", "2 phút"], ["USERS", "user.>, consent.>", "7 ngày", "2 phút"], ["CATALOG", "catalog.>", "7 ngày", "2 phút"], ["CONTENT", "content.>", "7 ngày", "2 phút"]]))
+    S(table(["Stream", "Subject", "Giữ", "Dedup"], [["ORDERS", "order.>", "7 ngày", "2 phút"], ["PAYMENTS", "payment.>", "7 ngày", "2 phút"], ["USERS", "user.>, consent.>", "7 ngày", "2 phút"], ["CATALOG", "catalog.>", "7 ngày", "2 phút"], ["CONTENT", "content.>", "7 ngày", "2 phút"], ["CARTS", "cart.>", "7 ngày", "2 phút"]]))
     S("<h4>Message đã định nghĩa (<code>proto/events/*</code>)</h4>")
     S(table(["Subject", "Message", "Miền", "Field"], [[code(sub), f"<b>{e(m)}</b>", e(pk), "<small>" + e(", ".join(f"{t} {n}" for t, n in fl)) + "</small>"] for sub, m, pk, fl in evs]))
     S("<h4>Ai nghe</h4>")
