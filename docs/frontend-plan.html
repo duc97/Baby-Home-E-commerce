@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frontend Plan — apps/storefront (+ apps/admin) · Nhà Bé</title>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+<div class="layout">
+<aside></aside>
+<main>
+<h1 id="frontend-plan-apps-storefront-apps-admin">Frontend Plan — <code>apps/storefront</code> (+ <code>apps/admin</code>)</h1>
+<p><strong>Trạng thái</strong>: đã chốt về mặt kế hoạch, <strong>chưa implement</strong>. <code>apps/storefront</code> hiện vẫn là prototype HTML/CSS/vanilla-JS tĩnh (6 trang, không build step, data hardcode, cart chỉ nằm trong <code>localStorage</code>).</p>
+<p><strong>Mục tiêu ràng buộc</strong>: e-commerce mẹ &amp; bé, SEO là kênh acquisition chính, định hướng scale tới hàng triệu người dùng, hỗ trợ đa ngôn ngữ, backend là Go microservices truy cập qua <code>backend/services/gateway</code>.</p>
+<hr />
+<h2 id="1-quyet-dinh-cong-nghe">1. Quyết định công nghệ<a class="anchor" href="#1-quyet-dinh-cong-nghe" aria-hidden="true">#</a></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Hạng mục</th>
+<th>Chọn</th>
+<th>Lý do chính</th>
+<th>Đã cân nhắc và loại</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Meta-framework</td>
+<td><strong>Next.js App Router</strong></td>
+<td>SSR + streaming cho SEO sản phẩm; React Server Components ship gần như 0 JS cho phần tĩnh; cùng framework với <code>apps/admin</code> → dùng chung <code>packages/ui</code> + <code>packages/api-client</code>; hệ sinh thái và nguồn nhân lực lớn nhất</td>
+<td><strong>Astro + React islands</strong> (perf lý thuyết tốt hơn nhưng site này tương tác dày đặc nên lợi thế giảm nhiều, lại tách 2 mental model với admin); <strong>Vite + React SPA</strong> (yếu SEO — bot mạng xã hội/Zalo không chạy JS, LCP chậm); <strong>giữ vanilla</strong> (không giải quyết được duplicate header/footer và thiếu SSR)</td>
+</tr>
+<tr>
+<td>Ngôn ngữ</td>
+<td><strong>TypeScript</strong></td>
+<td>Ranh giới FE-BE là chỗ dễ vỡ nhất: type generate từ GraphQL schema của <code>gateway</code> (xem <code>backend-plan.html</code> §1, §3) bắt lỗi đổi contract ngay lúc build thay vì lúc chạy; backend Go đã type mạnh; hệ sinh thái Tailwind/shadcn đều TS-first</td>
+<td>JS thuần — chỉ tiết kiệm thời gian học, đánh đổi bằng mất type-safety đúng ở lớp contract API</td>
+</tr>
+<tr>
+<td>Styling</td>
+<td><strong>Tailwind CSS, map vào token CSS variable hiện có</strong></td>
+<td>Zero-runtime → tương thích RSC/Streaming SSR (CSS-in-JS runtime sẽ ép biến nhiều thứ thành Client Component); tốc độ dựng UI khi surface phình to vì i18n + admin; hệ sinh thái (shadcn/ui, Headless UI) cho component <strong>đã đúng chuẩn a11y</strong>; ép nhất quán khi team lớn dần</td>
+<td><strong>CSS thuần global</strong> (rủi ro trùng class khi scale, chậm khi dựng UI mới); <strong>CSS Modules</strong> (giải quyết namespace nhưng không giải quyết velocity); <strong>vanilla-extract</strong> (type-safe token tốt nhưng hệ sinh thái nhỏ, thêm build plugin phải maintain)</td>
+</tr>
+<tr>
+<td>State phía client</td>
+<td><strong>Zustand</strong></td>
+<td>Đủ cho state UI cục bộ (cart badge, filter), nhẹ hơn Redux rất nhiều</td>
+<td>Redux Toolkit — overkill ở quy mô state này</td>
+</tr>
+<tr>
+<td>Data fetching</td>
+<td><strong>Server Components fetch</strong> cho catalog; <strong>TanStack Query</strong> cho client-side call</td>
+<td>Fetch trong Server Component tránh waterfall và có data sẵn trong HTML (tốt cho SEO); TanStack Query lo cache/retry/revalidate thay vì tự viết <code>useEffect + fetch + useState</code></td>
+<td>Tự viết fetch layer</td>
+</tr>
+<tr>
+<td>i18n</td>
+<td><strong>next-intl</strong></td>
+<td>Chuẩn hiện tại cho App Router, hoạt động đúng với Server Components</td>
+<td><code>next-i18next</code> — thiết kế cho Pages Router, không tối ưu với App Router</td>
+</tr>
+<tr>
+<td>Hosting</td>
+<td><strong>Self-host</strong> cùng hạ tầng với Go services (<code>output: 'standalone'</code>) — Docker Compose trên một máy trước, k8s sau (<code>backend-plan.html</code> §9)</td>
+<td>Cùng hạ tầng, cùng pipeline deploy với backend; không phụ thuộc nền tảng bên ngoài</td>
+<td>Vercel/Cloudflare — DX tốt hơn cho ISR/edge nhưng tách hạ tầng khỏi cụm backend. Đánh đổi: phải tự lo CDN, cache và image optimizer (mục 2.1–2.5)</td>
+</tr>
+<tr>
+<td>Build tooling</td>
+<td><strong>Bazel</strong> cho toàn repo (xem mục 8)</td>
+<td>Một dependency graph duy nhất cho Go + TS + proto + container image; affected-target detection chính xác thay vì CI path-filter</td>
+<td>Turborepo/Nx — chỉ phủ phần JS/TS, vẫn phải ghép thêm <code>go build</code> + <code>protoc</code> + <code>docker build</code> riêng</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Lưu ý quan trọng</strong>: bộ token trong <code>apps/storefront/assets/css/styles.css</code> (<code>--coral</code>, <code>--radius-lg</code>, <code>--shadow-md</code>...) <strong>giữ nguyên làm nguồn sự thật duy nhất</strong>, Tailwind chỉ trỏ vào đó qua <code>theme.extend</code>. Migrate được từng trang, không cần rewrite một lần.</p>
+<hr />
+<h2 id="2-chien-luoc-render-cache">2. Chiến lược render &amp; cache<a class="anchor" href="#2-chien-luoc-render-cache" aria-hidden="true">#</a></h2>
+<p><strong>Quyết định</strong>: <strong>SSR thuần + <code>Cache-Control</code> tường minh</strong>, KHÔNG dùng ISR. Cache chỉ nằm ở đúng hai tầng, cả hai đều dùng chung và nằm ngoài pod.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Loại trang</th>
+<th>Chiến lược</th>
+<th>Lý do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trang chủ, danh mục, chi tiết sản phẩm (công khai)</td>
+<td><strong>SSR + micro-caching ở CDN</strong> (<code>s-maxage=60, stale-while-revalidate=600</code>)</td>
+<td>CDN hấp thụ phần lớn traffic; giá hiển thị có thể cũ tới vài phút nhưng <strong>giá thật luôn được kiểm lại ở server</strong> lúc thêm giỏ và checkout (<code>backend-plan.html</code> §5.5)</td>
+</tr>
+<tr>
+<td>Bài cẩm nang, trang chính sách</td>
+<td><strong>SSR + CDN TTL dài</strong> (<code>s-maxage=3600</code>)</td>
+<td>Nội dung gần như tĩnh</td>
+</tr>
+<tr>
+<td>Cart, tài khoản, checkout</td>
+<td><strong>SSR, <code>no-store</code></strong> + Streaming SSR với <code>Suspense</code></td>
+<td>Dữ liệu riêng từng người, không bao giờ cache</td>
+</tr>
+<tr>
+<td>Chọn locale, redirect, A/B bucketing</td>
+<td><strong>Next.js Middleware</strong> (chạy trong pod, không phải edge PoP)</td>
+<td>Vẫn nằm trước render nên đủ nhanh, nhưng phải tính thêm 1 round-trip về cluster</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="2-1-cache-nam-o-dau">2.1. Cache nằm ở đâu<a class="anchor" href="#2-1-cache-nam-o-dau" aria-hidden="true">#</a></h3>
+<pre><code>Browser
+   │  ① HTTP cache trình duyệt — chỉ asset đã content-hash
+   ▼
+CDN  ←── NGOÀI cluster, tầng cache HTML duy nhất
+   │  ② HTML trang công khai + toàn bộ static asset
+   ▼
+─────────── biên k8s cluster ───────────
+Ingress (chỉ routing/TLS, không cache)
+   ▼
+Pod Next.js × N replica  ←── KHÔNG giữ cache HTML nào
+   ▼
+backend/services/gateway (pass-through, không cache nội dung domain)
+   ▼
+backend/services/catalog
+   │  ③ Redis ←── TRONG cluster, tầng cache DỮ LIỆU duy nhất
+   ▼
+Postgres (nguồn sự thật)
+</code></pre>
+<p><strong>Vì sao bỏ ISR</strong>: ISR lưu HTML trên filesystem của <em>từng pod</em>. Chạy nhiều replica thì mỗi pod một bản cache độc lập, và webhook revalidate cũng bị load-balance nên chỉ tới được một pod — các pod còn lại tiếp tục trả nội dung cũ. Chuyển sang SSR + <code>Cache-Control</code> thì CDN là tầng cache HTML duy nhất, mà CDN chỉ có một → toàn bộ lớp vấn đề này biến mất, không cần <code>cacheHandler</code> Redis để &quot;chữa&quot;.</p>
+<p>Cái giá phải trả: mỗi lần CDN miss là một lần render đầy đủ. Đó là lý do tầng ③ tồn tại — render vẫn nhanh vì dữ liệu lấy từ Redis, không phải Postgres. Với TTL 15s thì tỉ lệ miss rất thấp nên chi phí không đáng kể.</p>
+<blockquote>
+<p>Cập nhật từ <code>backend-plan.html</code> (sau review): TTL HTML của trang sản phẩm/danh mục tăng từ <code>s-maxage=15</code>/SWR 60s lên <code>s-maxage=60</code>/SWR 600s và bật Cloudflare Tiered Cache — với danh mục đuôi dài, TTL 15 giây không đạt được tỉ lệ trúng cache mà bảng dung lượng giả định, và mỗi lần trượt cache là một lần SSR tốn CPU (<code>backend-plan.html</code> §0). Con số cuối cùng chốt theo số đo ở backend B11.1.</p>
+<p>Cập nhật từ <code>backend-plan.html</code>: &quot;Redis&quot; ở tài liệu này nghĩa là một server nói giao thức Redis — <strong>Redis</strong> mặc định, đổi được sang <strong>Dragonfly</strong> mà không sửa code (<code>backend-plan.html</code> §4.4), và giai đoạn đầu chạy bằng Docker Compose trên một máy thay vì k8s — sơ đồ tầng cache ở trên giữ nguyên.</p>
+</blockquote>
+<p><strong>Quyền sở hữu cache dữ liệu</strong>: Redis là hạ tầng dùng chung, nhưng <strong>key thuộc quyền service sở hữu dữ liệu</strong>. <code>backend/services/catalog</code> cache dữ liệu catalog và tự xoá key ngay trong luồng ghi — nó là bên duy nhất biết chính xác khi nào dữ liệu cũ. Đặt cache ở <code>gateway</code> sẽ buộc gateway phải <em>đoán</em>, và ta lại quay về bài toán invalidation phức tạp.</p>
+<h3 id="2-2-chinh-sach-cache-cai-gi-duoc-cache-cache-bao-lau">2.2. Chính sách cache — cái gì được cache, cache bao lâu<a class="anchor" href="#2-2-chinh-sach-cache-cai-gi-duoc-cache-cache-bao-lau" aria-hidden="true">#</a></h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Nội dung</th>
+<th>Ở đâu</th>
+<th>TTL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>_next/static/*</code>, ảnh đã hash</td>
+<td>CDN + browser</td>
+<td>1 năm, <code>immutable</code></td>
+</tr>
+<tr>
+<td>HTML trang sản phẩm, danh mục</td>
+<td>CDN</td>
+<td><code>s-maxage=60</code>, SWR 600s</td>
+</tr>
+<tr>
+<td>HTML trang chủ</td>
+<td>CDN</td>
+<td><code>s-maxage=60</code>, SWR 300s</td>
+</tr>
+<tr>
+<td>HTML bài cẩm nang, chính sách</td>
+<td>CDN</td>
+<td><code>s-maxage=3600</code>, SWR 1 ngày</td>
+</tr>
+<tr>
+<td>HTML giỏ hàng, tài khoản, checkout</td>
+<td>không cache</td>
+<td><code>no-store</code></td>
+</tr>
+<tr>
+<td>Mô tả/thành phần/ảnh/thông số sản phẩm</td>
+<td>Redis</td>
+<td>vài phút – vài giờ</td>
+</tr>
+<tr>
+<td>Cây danh mục</td>
+<td>Redis</td>
+<td>vài phút</td>
+</tr>
+<tr>
+<td><strong>Giá, tồn kho</strong></td>
+<td>Redis</td>
+<td><strong>vài giây, hoặc không cache</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>⚠️ Dòng cuối là điểm dễ sai nhất: nếu cache giá lâu ở Redis thì micro-caching 15s ở CDN thành vô nghĩa — chỉ là đẩy dữ liệu cũ xuống một tầng thấp hơn.</p>
+<p><strong>Không phải cache, đừng để lẫn</strong>: giỏ hàng, session, đơn hàng là <strong>state</strong> — nguồn sự thật ở Postgres của <code>backend/services/cart</code> / <code>backend/services/order</code>, và luôn <code>no-store</code> ở CDN.</p>
+<h3 id="2-3-bao-ve-gia-thu-thuc-su-quan-trong">2.3. Bảo vệ giá — thứ thực sự quan trọng<a class="anchor" href="#2-3-bao-ve-gia-thu-thuc-su-quan-trong" aria-hidden="true">#</a></h3>
+<p><strong>Giá hiển thị ≠ giá tính tiền.</strong> Backend phải tính lại giá từ DB tại hai thời điểm: <strong>khi thêm vào giỏ</strong> (<code>backend/services/cart</code>) và <strong>khi đặt hàng</strong> (<code>backend/services/order</code>) — chi tiết ở <code>backend-plan.html</code> §5.5. Nếu lệch so với giá client gửi lên thì không âm thầm chấp nhận, mà trả lỗi có cấu trúc để frontend hiện thông báo rõ ràng (kiểu &quot;Giá sản phẩm vừa cập nhật từ 629.000₫ còn 599.000₫, mẹ kiểm tra lại giúp nhé&quot;).</p>
+<p>Đây mới là cơ chế bảo đảm không bán sai giá — không phải cache invalidation. Lý do: người dùng có thể mở tab từ sáng và bấm mua buổi chiều; không cơ chế cache nào cứu được tình huống đó, chỉ có kiểm tra lại ở server. Có bước này thì cache lệch vài chục giây hoàn toàn vô hại; không có bước này thì cache hoàn hảo tới đâu vẫn bán sai giá.</p>
+<h3 id="2-4-chua-can-lam-va-khi-nao-thi-can">2.4. Chưa cần làm, và khi nào thì cần<a class="anchor" href="#2-4-chua-can-lam-va-khi-nao-thi-can" aria-hidden="true">#</a></h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Chưa cần</th>
+<th>Khi nào thì thêm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Redis <code>cacheHandler</code> cho ISR</td>
+<td>Chỉ khi quay lại dùng ISR TTL dài + cần on-demand revalidation chính xác</td>
+</tr>
+<tr>
+<td>Purge CDN theo surrogate key / cache tag</td>
+<td>Khi TTL 15s trở nên quá tốn, hoặc cần cập nhật <em>tức thì</em> thay vì trong 15s</td>
+</tr>
+<tr>
+<td>Invalidation service tiêu thụ NATS</td>
+<td>Cùng lý do trên</td>
+</tr>
+<tr>
+<td>Tầng Varnish/ATS có request coalescing</td>
+<td>Khi CDN miss đủ nhiều để origin thành điểm nghẽn</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="2-5-hai-he-qua-khac-cua-self-host">2.5. Hai hệ quả khác của self-host<a class="anchor" href="#2-5-hai-he-qua-khac-cua-self-host" aria-hidden="true">#</a></h3>
+<ul>
+<li><strong>Không có Edge Runtime phân tán.</strong> Middleware chạy trong pod, không ở PoP gần user → dữ liệu geo phải lấy từ header do CDN đặt vào (ví dụ <code>CF-IPCountry</code>), không dùng được API geo của Vercel.</li>
+<li><strong>Không dùng image optimizer mặc định của <code>next/image</code></strong> (chạy sharp bằng CPU pod, tải cao sẽ ăn hết tài nguyên). Chạy <strong>imgproxy trong cluster</strong> và trỏ <code>next/image</code> vào đó qua custom loader.</li>
+</ul>
+<hr />
+<h2 id="3-da-ngon-ngu-i18n">3. Đa ngôn ngữ (i18n)<a class="anchor" href="#3-da-ngon-ngu-i18n" aria-hidden="true">#</a></h2>
+<p><strong>Quyết định</strong>: launch với <strong><code>vi</code> + <code>en</code></strong> ngay từ đầu. <code>vi</code> là locale mặc định (thị trường chính).</p>
+<ul>
+<li><strong>Routing bắt buộc có prefix locale</strong>: <code>/vi/san-pham/...</code>, <code>/en/products/...</code>. <strong>Không dùng cookie-only</strong> — mỗi ngôn ngữ cần được index riêng với <code>hreflang</code> đúng, và link chia sẻ phải mở đúng ngôn ngữ cho người nhận.</li>
+<li><strong>Prefix cho locale mặc định</strong>: dùng <code>localePrefix: 'always'</code> của <code>next-intl</code> (kể cả <code>vi</code> cũng có prefix <code>/vi/</code>). Lý do: chỉ một dạng URL duy nhất cho mỗi trang, không có cặp <code>/san-pham/x</code> và <code>/vi/san-pham/x</code> cùng tồn tại gây duplicate content; đổi lại URL tiếng Việt dài hơn một chút. Nếu ưu tiên URL gọn cho thị trường chính thì chuyển sang <code>'as-needed'</code>, nhưng khi đó phải set canonical cẩn thận.</li>
+<li>⚠️ <strong>Slug phải dịch theo locale và cần bản đồ ánh xạ giữa các locale</strong>: <code>/vi/san-pham/sua-cong-thuc-huu-co</code> ↔ <code>/en/products/organic-formula-milk</code>. Nút chuyển ngôn ngữ <strong>phải đưa người dùng tới đúng sản phẩm đó ở locale kia</strong>, không phải về trang chủ — đây là lỗi UX rất phổ biến ở site đa ngôn ngữ. Yêu cầu này bắt <code>backend/services/catalog</code> phải trả về slug của mọi locale cho cùng một product id.</li>
+<li><strong>Tiền tệ vẫn chỉ là VND cho cả 2 locale</strong> (chỉ khác cách format: <code>629.000₫</code> vs <code>629,000 ₫</code>). Ngôn ngữ ≠ tiền tệ — người dùng tiếng Anh ở Việt Nam vẫn thanh toán bằng VND. Chỉ mở đa tiền tệ khi thực sự bán xuyên biên giới, vì nó kéo theo tỉ giá, quy tắc làm tròn và cấu hình cổng thanh toán.</li>
+<li><strong>Khối lượng nội dung tăng gấp đôi</strong>: mọi tên/mô tả sản phẩm và mọi bài cẩm nang đều cần bản tiếng Anh. Đây là chi phí vận hành thật, cần có người phụ trách nội dung EN trước khi tới bước 4 của lộ trình.</li>
+<li><strong>Tách 2 loại nội dung dịch vì chúng sống ở 2 nơi khác nhau</strong>:
+<ul>
+<li>Chuỗi giao diện (nút, nhãn form, thông báo lỗi) → JSON theo locale, quản lý bằng <code>next-intl</code>.</li>
+<li>Nội dung động (tên/mô tả sản phẩm, bài viết) → <strong>bảng/cột đa ngôn ngữ trong DB của <code>backend/services/catalog</code> và <code>backend/services/content</code></strong>.</li>
+</ul>
+</li>
+<li>⚠️ <strong>Quyết định schema đa ngôn ngữ phải làm TRƯỚC khi catalog có dữ liệu thật.</strong> Thêm sau khi đã có hàng chục nghìn sản phẩm đồng nghĩa phải backfill bản dịch cho toàn bộ dữ liệu cũ.</li>
+<li><strong>Tên route bằng tiếng Anh, URL công khai dịch theo locale.</strong> Thư mục route trong code luôn là tiếng Anh (<code>app/[locale]/product/[slug]</code>), còn URL người dùng thấy được dịch qua cấu hình <code>pathnames</code> của <code>next-intl</code>: <code>/vi/san-pham/...</code> và <code>/en/products/...</code>. Đây là cách giữ code sạch tiếng Anh mà vẫn có URL thân thiện SEO cho từng thị trường.</li>
+<li><strong>Số/tiền tệ/ngày tháng</strong>: dùng <code>Intl</code> API qua <code>next-intl</code> theo locale. Hiện tại <code>assets/js/cart-store.js</code> hardcode <code>toLocaleString('vi-VN')</code> trong hàm <code>vnd()</code> — phải bỏ khi migrate, nếu không mỗi lần thêm locale/tiền tệ sẽ phải sửa rải rác từng chỗ gọi.</li>
+<li><strong>Không cần <code>generateStaticParams</code></strong> cho trang sản phẩm: route là SSR nên không prerender tổ hợp locale × slug lúc build. Chỉ dùng nó để sinh <code>sitemap.xml</code> cho cả hai locale.</li>
+</ul>
+<hr />
+<h2 id="4-performance-checklist">4. Performance checklist<a class="anchor" href="#4-performance-checklist" aria-hidden="true">#</a></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Hạng mục</th>
+<th>Hiện trạng</th>
+<th>Việc cần làm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ảnh</td>
+<td>Toàn bộ là placeholder <code>.ph</code> (striped div)</td>
+<td><code>next/image</code> (responsive srcset, AVIF/WebP, lazy-load) với <strong>custom loader trỏ vào imgproxy trong cluster</strong> (mục 2.1 điểm 4), không dùng optimizer mặc định. Không serve ảnh gốc chưa qua xử lý</td>
+</tr>
+<tr>
+<td>Font</td>
+<td>Google Fonts qua <code>&lt;link&gt;</code> — render-blocking, có nguy cơ layout shift</td>
+<td>font tự host trong <code>app/fonts</code> + <code>@font-face</code> (từ 2026-12-09: <code>next/font/google</code> tải font lúc build nên build Docker hỏng khi Google Fonts không với tới được; bỏ request bên thứ ba ở runtime)</td>
+</tr>
+<tr>
+<td>LCP</td>
+<td>Chưa đo được (chưa có ảnh thật)</td>
+<td>Mục tiêu &lt; 2.5s; ảnh hero cần <code>priority</code>/preload</td>
+</tr>
+<tr>
+<td>CLS</td>
+<td>Đang ổn vì placeholder có kích thước cố định</td>
+<td>Giữ kỷ luật: mọi ảnh thật phải có <code>width</code>/<code>height</code> hoặc <code>aspect-ratio</code> tường minh</td>
+</tr>
+<tr>
+<td>INP</td>
+<td>JS hiện nhẹ, handler đơn giản</td>
+<td>Mục tiêu &lt; 200ms; tránh logic nặng trong event handler, tránh re-render thừa khi lên React</td>
+</tr>
+<tr>
+<td>Đo lường</td>
+<td>Chưa có</td>
+<td>Gắn <code>web-vitals</code> bắn RUM data từ user thật — không đo thì không biết tối ưu có đúng hướng</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="5-ux-o-quy-mo-lon-resilience">5. UX ở quy mô lớn (resilience)<a class="anchor" href="#5-ux-o-quy-mo-lon-resilience" aria-hidden="true">#</a></h2>
+<p>Vấn đề UX lớn nhất ở scale không phải &quot;trang hơi chậm&quot; mà là <strong>hành vi khi hệ thống quá tải</strong> (flash sale, giờ cao điểm):</p>
+<ul>
+<li><strong>Optimistic UI</strong> cho thao tác giỏ hàng — cập nhật UI ngay, đồng bộ ngầm với <code>backend/services/cart</code>.</li>
+<li><strong>Checkout qua hàng đợi</strong>: <code>backend/services/order</code> nhận đơn → phát event qua NATS → trả về &quot;đơn đang được xử lý&quot;, thay vì bắt người dùng chờ cả chuỗi trừ kho/tính phí/gọi payment chạy xong. Đây là cách chống sập giờ cao điểm.</li>
+<li><strong>Graceful degradation</strong>: mỗi phần không thiết yếu (gợi ý sản phẩm, bài viết liên quan) nằm trong <code>Suspense</code> boundary riêng — một service phụ chậm/down không được làm hỏng luồng mua hàng chính.</li>
+<li><strong>Prefetch điều hướng</strong>: <code>&lt;Link&gt;</code> của Next.js prefetch sẵn trang trong viewport — giảm cảm giác chờ khi chuyển trang.</li>
+<li><strong>Cart của khách vãng lai</strong>: giữ pattern <code>localStorage</code> hiện tại làm guest cart, khi đăng nhập thì <strong>merge</strong> với cart phía server. Đây là UX chuẩn của mọi sàn lớn, tránh mất giỏ hàng khi đổi thiết bị.</li>
+</ul>
+<hr />
+<h2 id="6-no-ky-thuat-ux-can-xu-ly-khi-migrate">6. Nợ kỹ thuật &amp; UX cần xử lý khi migrate<a class="anchor" href="#6-no-ky-thuat-ux-can-xu-ly-khi-migrate" aria-hidden="true">#</a></h2>
+<p>Phát hiện từ chính bản prototype hiện tại:</p>
+<ul>
+<li><strong>Header/footer duplicate ở cả 6 file HTML</strong> — component hóa ngay ở bước migrate đầu tiên.</li>
+<li><strong>Contrast</strong>: các màu chữ mờ (<code>#A89086</code>, <code>#B4A196</code>) trên nền kem có khả năng không đạt WCAG AA cho text nhỏ — cần audit bằng Lighthouse/axe.</li>
+<li><strong>Focus state</strong>: toggle/checkbox custom (ẩn input bằng <code>opacity:0</code>) chưa có <code>:focus-visible</code> rõ ràng cho người dùng bàn phím.</li>
+<li><strong>Mobile nav</strong>: thiết kế gốc không có hamburger, chỉ <code>flex-wrap</code> — dưới ~380px logo + search + cart bị bóp chật.</li>
+<li><strong>Checkout form</strong>: chưa có validate (required/format) và trạng thái lỗi — bắt buộc phải có ở cả client lẫn server khi nối <code>backend/services/order</code>.</li>
+<li><strong>Product routing</strong>: mọi link &quot;xem chi tiết&quot; đang trỏ về một trang tĩnh duy nhất (<code>product.html</code>, cứng cho sản phẩm <code>p1</code>) — cần route động <code>app/[locale]/product/[slug]</code> (URL công khai <code>/vi/san-pham/...</code>) + structured data schema.org <code>Product</code>/<code>Offer</code> để có rich snippet.</li>
+<li><strong>Loading/empty state</strong>: data hiện là local nên hiển thị tức thời; khi gọi API thật cần skeleton để tránh giật layout.</li>
+<li><strong>Product data hardcode lặp ở từng file JS</strong> (<code>home.js</code>, <code>catalog.js</code>, <code>product.js</code>) — thay bằng fetch từ <code>gateway</code>.</li>
+</ul>
+<hr />
+<h2 id="7-lo-trinh">7. Lộ trình<a class="anchor" href="#7-lo-trinh" aria-hidden="true">#</a></h2>
+<p>Thứ tự này không tuỳ tiện: <strong>i18n đặt sớm</strong> vì retrofit locale prefix vào route tree đã lớn, và rút lại các chuỗi đã hardcode rải rác, đắt hơn nhiều so với làm đúng từ đầu.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Giai đoạn</th>
+<th>Nội dung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Dựng nền: Next.js + TypeScript + Tailwind + lint/format</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Dựng lại UI theo component, dùng mock data (chưa có backend)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Nền i18n: <code>next-intl</code>, routing <code>/[locale]/...</code>, rút hết chuỗi cứng</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Nối API thật qua <code>gateway</code>, loading/error state, cart guest → server</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Cache &amp; performance: <code>Cache-Control</code>, CDN, <code>next/font</code>, <code>next/image</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>SEO: metadata động, structured data, sitemap theo locale</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Chất lượng: a11y audit, e2e test, đo web-vitals thật</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Đóng gói &amp; deploy: standalone image, k8s manifest, health check</td>
+</tr>
+</tbody>
+</table></div>
+<p>👉 <strong>Từng bước chi tiết — việc cần làm, cách tự kiểm tra đã xong, và vì sao bước đó quan trọng — nằm ở <a href="./frontend-steps.html"><code>frontend-steps.html</code></a>.</strong></p>
+<hr />
+<h2 id="8-build-tooling-bazel">8. Build tooling — Bazel<a class="anchor" href="#8-build-tooling-bazel" aria-hidden="true">#</a></h2>
+<p>Bazel là build system cho <strong>toàn bộ repo</strong> (Go services, TS frontend, proto codegen, container image), thay cho phương án Turborepo + <code>go build</code> + <code>protoc</code> + <code>docker build</code> rời rạc.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Thành phần</th>
+<th>Chọn</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Khai báo dependency</td>
+<td><strong>bzlmod</strong> (<code>MODULE.bazel</code>)</td>
+<td>WORKSPACE đã deprecated, không dùng</td>
+</tr>
+<tr>
+<td>Pin version</td>
+<td><code>.bazelversion</code> + <strong>bazelisk</strong></td>
+<td>Mọi máy dev và CI dùng đúng một version</td>
+</tr>
+<tr>
+<td>Go</td>
+<td><code>rules_go</code> + <strong>Gazelle</strong></td>
+<td>Gazelle tự sinh/cập nhật BUILD file — <strong>không viết tay</strong></td>
+</tr>
+<tr>
+<td>Proto/gRPC</td>
+<td><code>rules_proto</code> + proto support của <code>rules_go</code></td>
+<td><code>backend/libs/proto</code> không cần script <code>protoc</code> thủ công</td>
+</tr>
+<tr>
+<td>TS/JS</td>
+<td><code>aspect_rules_js</code> + <code>rules_ts</code></td>
+<td>Đọc pnpm lockfile</td>
+</tr>
+<tr>
+<td>Container image</td>
+<td><code>rules_oci</code></td>
+<td>Thay <code>rules_docker</code> (đã archive); bỏ Dockerfile per-service</td>
+</tr>
+<tr>
+<td>Remote cache</td>
+<td>BuildBuddy / EngFlow / self-host <code>bazel-remote</code></td>
+<td>Bắt buộc có để CI không build lại từ đầu</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Hai hệ quả cấu trúc cần lưu ý:</strong></p>
+<ol>
+<li><strong>Một <code>go.mod</code> duy nhất trong <code>backend/</code></strong> (không phải ở gốc repo, vì phần còn lại của repo không phải code Go), không phải mỗi service một module như mô tả ban đầu trong <code>backend/services/README.md</code>. Gazelle + <code>go_deps</code> hoạt động trơn nhất với một module; và ranh giới giữa các service khi đó do <strong><code>visibility</code> trong BUILD file</strong> cưỡng chế — chặt hơn tách go.mod, vì Bazel sẽ fail build nếu <code>order</code> import vào <code>internal/</code> của <code>catalog</code>.</li>
+<li><strong>Next.js là điểm yếu của Bazel.</strong> Next mang theo bundler/cache/dev server riêng. Hướng đi: bọc <code>next build</code> thành <strong>một action thô</strong> do Bazel quản lý input/output (chấp nhận mất incrementality chi tiết bên trong Next), còn <strong>dev loop vẫn chạy <code>next dev</code> native ngoài Bazel</strong> vì HMR dưới Bazel rất khó chịu. Nếu ma sát quá lớn, escape hatch là để <code>apps/*</code> hoàn toàn ngoài Bazel và chỉ dùng Bazel cho phần Go + proto + image.</li>
+</ol>
+<p>CI thay đổi theo: bỏ path-filter, dùng <code>bazel query</code> để tính affected targets và chỉ build/test đúng phần đó.</p>
+<hr />
+<h2 id="9-chua-quyet">9. Chưa quyết<a class="anchor" href="#9-chua-quyet" aria-hidden="true">#</a></h2>
+<p>Đã chốt: <strong>hosting = self-host cùng hạ tầng Go services</strong> — Docker Compose một máy trước, k8s sau (mục 2.1, <code>backend-plan.html</code> §9), <strong>locale launch = <code>vi</code> + <code>en</code></strong> (mục 3).</p>
+<p>Còn lại — không chặn bước 1, có thể quyết muộn hơn mà không phải làm lại:</p>
+<ul>
+<li><strong>Storage cho ảnh + CDN đứng trước cluster</strong>: object storage nào (MinIO self-host trong cụm, hay S3/R2 bên ngoài), và CDN nào đặt trước ingress. Hướng xử lý resize đã rõ (imgproxy trong cluster, mục 2.1 điểm 4), chỉ còn chọn nơi lưu trữ.</li>
+<li><strong>Nguồn ảnh sản phẩm thật</strong> — hiện toàn bộ là placeholder <code>.ph</code>, chưa có asset nào. Không có ảnh thật thì không đo được LCP thật.</li>
+<li><strong>Ai phụ trách nội dung tiếng Anh</strong> — tên/mô tả sản phẩm và bài cẩm nang bản EN (mục 3), cần trước bước 4 của lộ trình.</li>
+</ul>
+
+</main>
+</div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

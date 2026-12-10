@@ -1,11 +1,21 @@
 # docs
 
-- [`frontend-plan.md`](./frontend-plan.md) — frontend **decisions and architecture**: technology choices (Next.js App Router + TypeScript + Tailwind), rendering & caching strategy (SSR + CDN micro-caching, no ISR), i18n architecture, performance/UX-at-scale checklist. Being implemented — status per step in `frontend-steps.md`.
-- [`frontend-steps.md`](./frontend-steps.md) — frontend **execution guide**: the same roadmap broken into small numbered steps, each with what to do, how to verify it's done, and why it matters. Written for someone new to frontend work.
-- [`backend-plan.md`](./backend-plan.md) — backend **decisions and architecture** for the Go services: capacity math for "millions of users" on self-hosted hardware, technology choices, service/data boundaries, checkout saga, inventory, idempotency, outbox, auth, reliability, observability, and infrastructure (Docker Compose on one machine now, Kubernetes later). Being implemented — status per step ("Đã làm") in `backend-steps.md`.
-- [`database-design.md`](./database-design.md) — **schema source of truth**: per-service PostgreSQL DDL (tables, constraints, indexes), SKU-level inventory, shared outbox/inbox tables, Redis/Dragonfly key design, NATS JetStream streams, Kafka topics, and where personal data lives + what happens to it on account deletion. Migrations are written from this document; catalog's schema is applied (`backend/services/catalog/schema/` is a verbatim copy of §1.1/§2.2), the other services' are not yet.
-- [`database-diagram.html`](./database-diagram.html) — interactive table-relationship diagram (open in a browser, works offline): one tab per database, FK lines, cross-database soft references, column details and search. **Generated — don't hand-edit**: run `python3 docs/tools/gen_db_diagram.py` from the repo root after changing any `CREATE TABLE` in `database-design.md` (stdlib only; it fails loudly if a declared cross-database reference no longer matches the schema).
-- [`tools/`](./tools/) — `gen_db_diagram.py` + `db_diagram_template.html`, the generator for the diagram above.
-- [`backend-steps.md`](./backend-steps.md) — backend **execution guide**: numbered steps B0–B12, each with what to do, a done-when check that actually proves it, why it matters, and what to study to understand it deeply.
-- [`admin-security-plan.md`](./admin-security-plan.md) — **admin security hardening plan** (draft, awaiting approval): threat model for the admin app sharing the storefront's origin, CSP/headers, per-action passkey step-up, two-person approval, hardware-key policy, sessions, alerts, Cloudflare Access; phases with verification and estimates.
-- `adr/` — Architecture Decision Records (not started yet). First ones worth writing once work begins: why microservices over a modular monolith for this project, gRPC + NATS for inter-service communication, database-per-service.
+Plans and designs are **HTML pages**: open them in a browser (they work offline from the file system). They share `assets/docs.css` and `assets/docs.js` (table of contents built from the page's headings, filter, light/dark theme, list of documents). To add a document, add a page next to the others and list it in `DOCS` in `assets/docs.js`.
+
+**Plans**
+- [`backend-plan.html`](./backend-plan.html) — backend decisions and architecture for the Go services: capacity math, technology, service/data boundaries, checkout saga, inventory, idempotency, outbox, auth, reliability, observability, infrastructure.
+- [`backend-steps.html`](./backend-steps.html) — backend execution guide: steps B0–B12, each with what to do, a done-when check, why it matters and what to study; status per step in "Đã làm".
+- [`frontend-plan.html`](./frontend-plan.html) — frontend decisions: Next.js App Router + TypeScript + Tailwind, rendering and caching (SSR + CDN micro-caching, no ISR), i18n, performance/UX checklist.
+- [`frontend-steps.html`](./frontend-steps.html) — frontend execution guide: the roadmap as small numbered steps with a verification each.
+- [`frontend-remaining-plan.html`](./frontend-remaining-plan.html) — what is left on the frontend.
+- [`checkout-e2e-plan.html`](./checkout-e2e-plan.html) — the whole buying flow end to end (draft).
+- [`admin-security-plan.html`](./admin-security-plan.html) — admin security hardening (draft, awaiting approval).
+- [`k8s-plan.html`](./k8s-plan.html) — Kubernetes plan (draft, awaiting approval), with per-phase checklists and a progress tracker saved in the browser.
+
+**Design and reference**
+- [`database-design.html`](./database-design.html) — **schema source of truth**: per-service PostgreSQL DDL, inventory, outbox/inbox, Redis keys, NATS streams, Kafka topics, personal data and account deletion.
+- [`database-diagram.html`](./database-diagram.html) — interactive table-relationship diagram. **Generated — don't hand-edit**: run `python3 docs/tools/gen_db_diagram.py` from the repo root after changing any `CREATE TABLE` in `database-design.html` (it reads the page's `sql` blocks and fails loudly if a declared cross-database reference no longer matches).
+- [`api-design.html`](./api-design.html) — API design, generated by `tools/gen_api_doc.py`.
+- [`api-changelog.html`](./api-changelog.html), [`HEALTH-CONTRACT.html`](./HEALTH-CONTRACT.html), [`capacity.html`](./capacity.html), [`deploy-docker.html`](./deploy-docker.html).
+- [`tools/`](./tools/) — the generators for the two generated pages.
+- `adr/` — Architecture Decision Records (not started yet).

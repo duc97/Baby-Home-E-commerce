@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API changelog · Nhà Bé</title>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+<div class="layout">
+<aside></aside>
+<main>
+<h1 id="api-changelog">API changelog</h1>
+<p>Mọi thay đổi <strong>breaking có chủ ý</strong> của API công khai, mới nhất ở trên. Một thay đổi breaking của
+GraphQL schema chỉ commit được khi cùng commit thêm một mục ở đây nêu tên thứ bị phá
+(<code>packages/api-client/scripts/check-schema.mjs</code>). Thêm field, thêm kiểu hay đánh <code>@deprecated</code>
+không phải ghi.</p>
+<p>Mỗi mục: ngày, phần, thứ bị phá, lý do, client phải làm gì.</p>
+<h2 id="2026-12-09-graphql-mutation-tai-khoan-va-wishlist-tra-payloa">2026-12-09 — GraphQL: mutation tài khoản và wishlist trả <code>…Payload { userErrors }</code><a class="anchor" href="#2026-12-09-graphql-mutation-tai-khoan-va-wishlist-tra-payloa" aria-hidden="true">#</a></h2>
+<p><strong>Phá:</strong></p>
+<ul>
+<li><code>Mutation.addAddress</code>, <code>Mutation.updateAddress</code>, <code>Mutation.setDefaultAddress</code>: <code>Address!</code> → <code>AddressPayload!</code></li>
+<li><code>Mutation.removeAddress</code>: <code>Boolean!</code> → <code>RemoveAddressPayload!</code></li>
+<li><code>Mutation.removeChild</code>: <code>Boolean!</code> → <code>RemoveChildPayload!</code></li>
+<li><code>Mutation.updateNotificationPreferences</code>: <code>[NotificationPreference!]!</code> → <code>NotificationPreferencesPayload!</code></li>
+<li><code>Mutation.addToWishlist</code>, <code>Mutation.removeFromWishlist</code>: <code>Boolean!</code> → <code>WishlistPayload!</code></li>
+<li><code>SetConsentPayload.consent</code>, <code>RequestAccountDeletionOtpPayload.requestId</code>: thành nullable (null khi có user error)</li>
+</ul>
+<p><strong>Lý do:</strong> một quy ước cho mọi mutation (<code>backend-plan.html</code> §3.3). Lời từ chối mà người dùng xử lý
+được (<code>NOT_FOUND</code> bản ghi của chính họ, <code>LIMIT_REACHED</code>, <code>CONSENT_REQUIRED</code>, <code>POLICY_OUTDATED</code>,
+<code>ROLE_HELD</code>, <code>INVALID_OTP</code>, <code>OTP_EXPIRED</code>) là dữ liệu trong <code>userErrors</code>, không còn ở <code>errors[]</code>.
+Chưa có app mobile phát hành nên đổi thẳng, không qua <code>@deprecated</code>.</p>
+<p><strong>Client:</strong> đọc kết quả trong payload và kiểm <code>userErrors</code> trước (storefront: <code>refused()</code> ở
+<code>app/[locale]/account/_components/shared.tsx</code>). Trusted documents đổi hash: deploy gateway trước
+storefront; tab mở từ trước deploy nhận <code>PERSISTED_QUERY_NOT_FOUND</code> tới khi tải lại.</p>
+
+</main>
+</div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

@@ -85,7 +85,7 @@ def allow_lists():
 
 
 def events():
-    subj = {"OrderCreated": "order.created", "OrderConfirmed": "order.confirmed", "OrderCancelled": "order.cancelled", "OrderReturned": "order.returned",
+    subj = {"OrderCreated": "order.created", "OrderConfirmed": "order.confirmed", "OrderCancelled": "order.cancelled", "OrderReturned": "order.returned", "OrderDelivered": "order.delivered",
             "FlashSaleEnded": "order.flash_sale_ended", "PaymentSucceeded": "payment.succeeded", "PaymentFailed": "payment.failed",
             "PaymentRefunded": "payment.refunded", "UserDeleted": "user.deleted", "RoleRevoked": "user.role_revoked",
             "ConsentChanged": "consent.changed", "PriceChanged": "catalog.price_changed"}
@@ -189,7 +189,7 @@ def build():
     s = []
     S = s.append
     S('<section id="overview"><h2>1. Tổng quan kiến trúc API</h2>')
-    S('<p>Hệ thống có <b>4 kiểu giao tiếp</b>, mỗi kiểu một việc (<code>backend-plan.md</code> §3.1). Mặt ngoài chỉ có một cổng là <b>gateway</b>; bên trong các service nói gRPC và event.</p>')
+    S('<p>Hệ thống có <b>4 kiểu giao tiếp</b>, mỗi kiểu một việc (<code>backend-plan.html</code> §3.1). Mặt ngoài chỉ có một cổng là <b>gateway</b>; bên trong các service nói gRPC và event.</p>')
     S('''<div class="flow"><div class="node ext">Storefront / App mobile<br><small>trình duyệt · cookie</small></div><div class="arr">→</div>
 <div class="node edge">Cloudflare + Envoy<br><small>TLS · DDoS · rate limit thô theo IP</small></div><div class="arr">→</div>
 <div class="node gw"><b>gateway</b> (BFF)<br><small>GraphQL · REST</small></div><div class="arr">→ gRPC →</div>
@@ -202,7 +202,7 @@ def build():
         [badge("GraphQL", "gql"), "Đọc/ghi dữ liệu nghiệp vụ mà màn hình cần (catalog, giỏ, đơn, tài khoản, bài viết)", "client → gateway <code>POST /api/graphql</code>", "<code>gateway/graph/schema/*.graphqls</code>", "✅ schema-first, có kiểm breaking"],
         [badge("REST", "rest"), "Việc REST làm tốt hơn: đăng nhập OTP/cookie, webhook thanh toán, tải file, CSP report; toàn bộ API quản trị", "client/bên thứ ba → gateway", "<i>chưa có OpenAPI</i>", "⚠️ thiếu đặc tả máy đọc"],
         [badge("gRPC", "grpc"), "Giao tiếp nội bộ giữa các service (Connect, h2c)", "gateway/service → service", "<code>backend/libs/proto/*/v1/*.proto</code>", "✅ buf lint + breaking"],
-        [badge("Event", "evt"), "Việc bất đồng bộ giữa service (NATS JetStream); hành vi người dùng (Kafka)", "service → service", "<code>proto/events/*</code> + <code>database-design.md</code> §8-9", "⚠️ chưa có AsyncAPI"],
+        [badge("Event", "evt"), "Việc bất đồng bộ giữa service (NATS JetStream); hành vi người dùng (Kafka)", "service → service", "<code>proto/events/*</code> + <code>database-design.html</code> §8-9", "⚠️ chưa có AsyncAPI"],
     ]))
     S("</section>")
 
@@ -302,8 +302,8 @@ def build():
         [code("order.confirmed / cancelled"), "notification (<code>notification-order</code>) — sự kiện cũ hơn 1 giờ bị bỏ qua"],
         [code("user.role_revoked"), "catalog, order (huỷ yêu cầu chờ duyệt của tài khoản đó)"],
         [code("catalog.price_changed"), "đã phát (outbox), chưa có consumer"]]))
-    S("<h3>7.2 Kafka (hành vi người dùng → bên AI)</h3><p>Chỉ <b>thu thập và giao</b> event cho dịch vụ gợi ý của bên khác; event nghiệp vụ nội bộ không đi qua Kafka. Đầu vào là REST <code>sendBeacon</code> theo lô (≤ 50 event hoặc 5 giây).</p>")
-    S(table(["Topic", "Khoá", "Partition", "Giữ", "Cleanup"], [[code("user-behavior.v1"), "anonymous_id", "6", "7 ngày", "delete"], [code("commerce-events.v1"), "anonymous_id", "6", "7 ngày", "delete"], [code("user-privacy.v1"), "mã ẩn danh", "3", "30 ngày", "delete"], [code("user-consent.v1"), "mã ẩn danh", "3", "vô hạn (mới nhất)", "compact"], [code("user-behavior.dlq"), "như gốc", "1", "14 ngày", "delete"]]))
+    S("<h3>7.2 Kafka (hành vi người dùng → bên AI)</h3><p>Chỉ <b>thu thập và ghi vào Kafka</b>; dịch vụ gợi ý của bên khác <b>tự đọc</b> (chỉ quyền READ) — hệ thống dừng ở việc ghi; event nghiệp vụ nội bộ không đi qua Kafka. Đầu vào là REST <code>sendBeacon</code> theo lô (≤ 50 event hoặc 5 giây).</p>")
+    S(table(["Topic", "Khoá", "Partition", "Giữ", "Cleanup"], [[code("user-behavior.v1"), "anonymous_id", "6", "7 ngày", "delete"], [code("commerce-events.v1"), "anonymous_id", "6", "7 ngày", "delete"], [code("user-privacy.v1"), "mã ẩn danh", "3", "30 ngày", "delete"], [code("user-consent.v1"), "mã ẩn danh", "3", "vô hạn (mới nhất)", "compact"], [code("user-profile.v1"), "mã ẩn danh", "3", "vô hạn (mới nhất)", "compact"], [code("catalog-items.v1"), "product_id", "3", "vô hạn (mới nhất)", "compact"]]))
     S("<p class='note'>Trạng thái: <code>go-common/kafka</code> đã có, nhưng service <code>tracking</code> (B8.5) chưa xây.</p></section>")
 
     S('<section id="errors"><h2>8. Danh mục mã lỗi</h2><h3>8.1 GraphQL — <code>userErrors</code> (dữ liệu, client xử lý)</h3>')
@@ -340,10 +340,10 @@ def build():
     S(table(["Hạng mục", "Hiện trạng", "Việc cần làm"], [
         ["OpenAPI 3.1 cho REST admin", "Contract = proto; type TS đã sinh và kiểm lúc biên dịch, nhưng chưa có file spec", "Sinh OpenAPI từ <code>*/v1/admin.proto</code> + bảng route; render bằng Redocly"],
         ["OpenAPI cho REST công khai", "8 endpoint, chưa có spec", "Viết tay <code>openapi.yaml</code> + contract test gọi handler thật; <code>oasdiff</code> kiểm breaking"],
-        ["AsyncAPI 3.0 cho NATS/Kafka", "Payload đã có ở proto; chưa có file nói subject nào, ai phát, ai nghe", "<code>asyncapi.yaml</code> tham chiếu proto; subject lấy từ <code>database-design.md</code> §8"],
+        ["AsyncAPI 3.0 cho NATS/Kafka", "Payload đã có ở proto; chưa có file nói subject nào, ai phát, ai nghe", "<code>asyncapi.yaml</code> tham chiếu proto; subject lấy từ <code>database-design.html</code> §8"],
         ["Error catalog tập trung", "Sinh tự động ở mục 8, nhưng nguồn còn rải rác", "Một file mã lỗi duy nhất + test mọi mã trong code đều có mặt"],
         ["Kiểm breaking trong CI", "Chạy ở pre-commit; <b>chưa có CI</b> (B9.4 hoãn)", "Chạy graphql-inspector, <code>buf breaking</code>, oasdiff trong CI"],
-        ["Changelog / chính sách deprecation", "✅ <code>docs/api-changelog.md</code>; pre-commit chặn breaking GraphQL không có mục changelog", "Mở rộng cùng quy tắc cho REST và proto khi có OpenAPI/CI"],
+        ["Changelog / chính sách deprecation", "✅ <code>docs/api-changelog.html</code>; pre-commit chặn breaking GraphQL không có mục changelog", "Mở rộng cùng quy tắc cho REST và proto khi có OpenAPI/CI"],
         ["Xác thực NATS", "Container nào trong mạng cũng publish được <code>user.deleted</code>", "Xác thực + quyền theo subject ở B9"]]))
     S("</section>")
 

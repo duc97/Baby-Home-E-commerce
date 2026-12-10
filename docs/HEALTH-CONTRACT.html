@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health Contract · Nhà Bé</title>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+<div class="layout">
+<aside></aside>
+<main>
+<h1 id="health-contract">Health Contract</h1>
+<p>What every Go service in this repo promises about its probe endpoints, and what callers may rely on.
+Implemented once in <code>backend/libs/go-common/health</code> and served by <code>backend/libs/go-common/admin</code>.</p>
+<h2 id="1-where">1. Where<a class="anchor" href="#1-where" aria-hidden="true">#</a></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Probes are served on the <strong>ops listener</strong> (<code>&lt;SVC&gt;_ADMIN_ADDR</code>, default <code>:9090</code>).</td>
+<td>Never on the public/API listener, so an edge proxy cannot expose them by accident.</td>
+</tr>
+<tr>
+<td>The ops listener is <strong>never routed by Envoy</strong> and is published on loopback only in Compose.</td>
+<td>It also carries <code>/admin/log-level</code>, which is unauthenticated.</td>
+</tr>
+<tr>
+<td>Method is <code>GET</code> (<code>HEAD</code> follows from it). Other methods are <code>405</code>.</td>
+<td>Go's <code>ServeMux</code> method patterns.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="2-endpoints">2. Endpoints<a class="anchor" href="#2-endpoints" aria-hidden="true">#</a></h2>
+<h3 id="get-livez-is-the-process-alive"><code>GET /livez</code> — &quot;is the process alive?&quot;<a class="anchor" href="#get-livez-is-the-process-alive" aria-hidden="true">#</a></h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Success</td>
+<td><code>200</code> <code>{&quot;status&quot;:&quot;ok&quot;}</code></td>
+</tr>
+<tr>
+<td>Failure</td>
+<td>None by design: if the process can answer, it is live.</td>
+</tr>
+<tr>
+<td>Dependencies</td>
+<td><strong>Never checked.</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p>Why: if liveness looked at the database, a slow database would make the orchestrator restart every
+instance at once and turn a small incident into an outage.</p>
+</blockquote>
+<h3 id="get-readyz-should-traffic-be-sent-here"><code>GET /readyz</code> — &quot;should traffic be sent here?&quot;<a class="anchor" href="#get-readyz-should-traffic-be-sent-here" aria-hidden="true">#</a></h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>State</th>
+<th>Status</th>
+<th>Body</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>All checks pass</td>
+<td><code>200</code></td>
+<td><code>{&quot;status&quot;:&quot;ok&quot;,&quot;checks&quot;:{&quot;postgres&quot;:&quot;ok&quot;}}</code></td>
+</tr>
+<tr>
+<td>Any check fails or times out</td>
+<td><code>503</code></td>
+<td><code>{&quot;status&quot;:&quot;fail&quot;,&quot;checks&quot;:{&quot;postgres&quot;:&quot;fail&quot;}}</code></td>
+</tr>
+<tr>
+<td>Shutting down (draining)</td>
+<td><code>503</code></td>
+<td><code>{&quot;status&quot;:&quot;draining&quot;}</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Guarantees:</p>
+<ul>
+<li>Checks run <strong>concurrently</strong>, each bounded by <code>&lt;SVC&gt;_READY_TIMEOUT</code> (default <code>2s</code>). A check that ignores
+its context is still cut off at the timeout.</li>
+<li>The body names a failing check but <strong>never its error</strong>. Errors go to the log (once per state change),
+not to whoever can reach the probe.</li>
+<li>Check names are stable identifiers (today: <code>postgres</code>). Adding a check is compatible; renaming one is not.</li>
+<li><code>gateway</code> registers <strong>no</strong> dependency checks: it must start and serve with its backends down
+(it degrades per request instead), so its <code>/readyz</code> only reflects process state and draining.</li>
+<li>Only <strong>hard</strong> dependencies belong in a check. Optional ones (cache, feature flags, JWKS) must not,
+otherwise their outage removes every instance from rotation.</li>
+</ul>
+<h2 id="3-response-format">3. Response format<a class="anchor" href="#3-response-format" aria-hidden="true">#</a></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Header</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Content-Type</code></td>
+<td><code>application/json</code></td>
+</tr>
+<tr>
+<td><code>Cache-Control</code></td>
+<td><code>no-store</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Bodies contain only the fields above. No version, hostname, config or error text.</p>
+<h2 id="4-shutdown-sequence">4. Shutdown sequence<a class="anchor" href="#4-shutdown-sequence" aria-hidden="true">#</a></h2>
+<ol>
+<li>Signal received → <code>/readyz</code> starts returning <code>503 draining</code> <strong>first</strong>.</li>
+<li>The service keeps serving for <code>&lt;SVC&gt;_DRAIN_DELAY</code> (default <code>0s</code>) so the load balancer's checks
+notice and stop routing.</li>
+<li>Listeners then close, bounded by <code>&lt;SVC&gt;_SHUTDOWN_TIMEOUT</code> (default <code>20s</code>).</li>
+</ol>
+<p><code>DRAIN_DELAY + SHUTDOWN_TIMEOUT</code> must stay below the container's stop grace period.</p>
+<h2 id="5-consumers">5. Consumers<a class="anchor" href="#5-consumers" aria-hidden="true">#</a></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Consumer</th>
+<th>Uses</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Docker <code>HEALTHCHECK</code></td>
+<td><code>/app/server -healthcheck</code> → <code>/readyz</code> on the container's own ops port</td>
+<td>Needs no secrets to run. Docker does <strong>not</strong> restart an <code>unhealthy</code> container; the service must exit on unrecoverable failure itself.</td>
+</tr>
+<tr>
+<td>Envoy (from B9)</td>
+<td><code>/readyz</code> per instance</td>
+<td>Removes a non-ready instance from rotation.</td>
+</tr>
+<tr>
+<td>Kubernetes (future)</td>
+<td><code>/livez</code> → liveness, <code>/readyz</code> → readiness</td>
+<td>Do not point liveness at <code>/readyz</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="6-changing-this-contract">6. Changing this contract<a class="anchor" href="#6-changing-this-contract" aria-hidden="true">#</a></h2>
+<ul>
+<li>Compatible: new check names, new optional fields in <code>checks</code>.</li>
+<li>Breaking (needs a note in <code>docs/backend-steps.html</code> and an Envoy/Compose review): changing status
+codes, paths, the ops port convention, or making <code>/livez</code> depend on anything.</li>
+</ul>
+
+</main>
+</div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

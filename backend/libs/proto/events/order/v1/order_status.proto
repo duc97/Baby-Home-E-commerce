@@ -6,7 +6,7 @@ import "google/protobuf/timestamp.proto";
 
 // OrderConfirmed and OrderCancelled are published (outbox event types "order.confirmed" and
 // "order.cancelled", aggregate "order") in the transaction that changes the order's status
-// (docs/database-design.md §8). Ids and a reason only; event_id as in OrderCreated.
+// (docs/database-design.html §8). Ids and a reason only; event_id as in OrderCreated.
 
 message OrderConfirmed {
   string event_id = 1;
@@ -25,6 +25,17 @@ message OrderCancelled {
 // OrderReturned is published (event type "order.returned") when an order's goods came back to the shop (B7.4b): catalog puts
 // the stock back and payment refunds a paid order.
 message OrderReturned {
+  string event_id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  string order_id = 3;
+  // DELIVERY_FAILED: never handed over (refused, unreachable) — says nothing about the goods. CUSTOMER_RETURN, the shopper
+  // sending back what they received, comes with returns (RETURN_REQUESTED, B7.4); a consumer must accept values it does not know.
+  string return_type = 4;
+}
+
+// OrderDelivered is published (event type "order.delivered") when the carrier or staff record the order as delivered.
+// Ids only: the lines are in order.created/order.confirmed's order.
+message OrderDelivered {
   string event_id = 1;
   google.protobuf.Timestamp occurred_at = 2;
   string order_id = 3;

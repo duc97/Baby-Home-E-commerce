@@ -1,0 +1,1977 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Database Design — RDBMS (PostgreSQL) &amp; NoSQL · Nhà Bé</title>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+<div class="layout">
+<aside></aside>
+<main>
+<h1 id="database-design-rdbms-postgresql-nosql">Database Design — RDBMS (PostgreSQL) &amp; NoSQL</h1>
+<p>Tài liệu này là <strong>nguồn sự thật cho schema</strong> của toàn bộ backend. <code>backend-plan.html</code> §4 ghi các <em>nguyên tắc</em> dữ liệu và §5 giải thích <em>vì sao</em> các luồng nghiệp vụ được thiết kế như vậy; ở đây là <em>thiết kế cụ thể</em>: bảng, cột, ràng buộc, index, <strong>các câu SQL giữ/nhả/chốt kho</strong>, key cache, stream, topic. Migration thật (<code>backend/services/&lt;svc&gt;/migrations/*.sql</code>) được viết từ tài liệu này; khi hai bên lệch nhau, sửa tài liệu trong cùng PR với migration.</p>
+<p><strong>Sơ đồ quan hệ giữa các bảng (tương tác, mở bằng trình duyệt): <a href="./database-diagram.html"><code>database-diagram.html</code></a></strong> — sinh tự động từ các khối <code>CREATE TABLE</code> trong tài liệu này bằng <code>python3 docs/tools/gen_db_diagram.py</code>; sửa schema ở đây thì chạy lại lệnh đó.</p>
+<p>Đọc cùng: <a href="./backend-plan.html"><code>backend-plan.html</code></a> (§2 ranh giới service, §4 dữ liệu, §5 luồng nghiệp vụ) và <a href="./backend-steps.html"><code>backend-steps.html</code></a> (thứ tự dựng). <strong>Mọi khối SQL ở đây đã chạy thử trên PostgreSQL 17</strong> — tạo bảng và các kiểm tra hành vi ghi ở từng mục.</p>
+<hr />
+<h2 id="0-chon-kho-du-lieu-nao-cho-viec-gi">0. Chọn kho dữ liệu nào cho việc gì<a class="anchor" href="#0-chon-kho-du-lieu-nao-cho-viec-gi" aria-hidden="true">#</a></h2>
+<p>&quot;RDBMS hay NoSQL&quot; không phải câu hỏi chọn một — mỗi loại dữ liệu có hình dạng và yêu cầu riêng, và hệ thống này dùng <strong>đúng loại cho đúng việc</strong>:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Loại dữ liệu</th>
+<th>Kho</th>
+<th>Vì sao</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Dữ liệu nghiệp vụ</strong> — sản phẩm, tồn kho, đơn, tiền, tài khoản</td>
+<td><strong>PostgreSQL</strong> (RDBMS), mỗi service một DB</td>
+<td>Cần transaction, ràng buộc (<code>CHECK</code>, <code>UNIQUE</code>, FK), truy vấn quan hệ. Đây là dữ liệu <strong>không được phép sai</strong></td>
+</tr>
+<tr>
+<td><strong>Dữ liệu bán cấu trúc</strong> — thuộc tính sản phẩm theo loại, nội dung bài viết</td>
+<td><strong><code>jsonb</code> trong PostgreSQL</strong></td>
+<td>Linh hoạt như document store nhưng vẫn nằm trong cùng transaction với dữ liệu quan hệ — không phải chạy thêm MongoDB</td>
+</tr>
+<tr>
+<td><strong>Cache, bộ đếm, dữ liệu tạm có TTL</strong> — cache sản phẩm, rate limit, OTP</td>
+<td><strong>Redis/Dragonfly</strong> (NoSQL key-value, §7)</td>
+<td>Đọc/ghi dưới 1 ms, TTL tự hết hạn, thao tác nguyên tử (<code>INCR</code>, Lua). <strong>Được phép mất</strong> — không có gì ở đây là nguồn sự thật</td>
+</tr>
+<tr>
+<td><strong>Event nghiệp vụ giữa service</strong></td>
+<td><strong>NATS JetStream</strong> (NoSQL log/stream, §8)</td>
+<td>Log bền, at-least-once, replay; nhẹ cho khối lượng nhỏ</td>
+</tr>
+<tr>
+<td><strong>Luồng hành vi người dùng cho AI</strong></td>
+<td><strong>Kafka</strong> (NoSQL log phân tán, §9)</td>
+<td>Khối lượng lớn nhất hệ thống, cần giữ nhiều ngày và replay, bên ngoài đọc</td>
+</tr>
+<tr>
+<td><strong>File nhị phân</strong> — ảnh sản phẩm, ảnh bài viết, file xuất dữ liệu</td>
+<td><strong>Object storage</strong> (R2/B2, <code>backend-plan.html</code> §13)</td>
+<td>DB chỉ lưu <strong>key</strong> của file (<code>products/&lt;product_id&gt;/&lt;image_id&gt;.webp</code>), không lưu URL đầy đủ và không lưu bytes</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Vì sao không có MongoDB/document DB riêng</strong>: mọi dữ liệu nghiệp vụ ở đây đều quan hệ chặt (đơn → dòng hàng → SKU → tồn kho → lô hàng; tiền phải cộng khớp). Phần linh hoạt thật sự (thuộc tính sản phẩm khác nhau theo danh mục, block nội dung bài viết) chỉ là một cột — <code>jsonb</code> giải quyết được mà không mất transaction, không thêm một hệ thống phải vận hành/backup (~0,5–1 GB RAM với self-host). Thêm document/search store chỉ khi có số đo chứng minh cần (Meilisearch cho tìm kiếm và facet — <code>backend-plan.html</code> §12).</p>
+<hr />
+<h2 id="1-quy-uoc-chung-ap-dung-moi-database">1. Quy ước chung (áp dụng mọi database)<a class="anchor" href="#1-quy-uoc-chung-ap-dung-moi-database" aria-hidden="true">#</a></h2>
+<p>Mở rộng từ <code>backend-plan.html</code> §4.2:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Quy ước</th>
+<th>Chi tiết</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Tên</strong></td>
+<td><code>snake_case</code>, bảng số nhiều (<code>orders</code>, <code>order_items</code>), khoá ngoại <code>&lt;bảng số ít&gt;_id</code>. Index: <code>&lt;bảng&gt;_&lt;cột&gt;_idx</code>, unique: <code>&lt;bảng&gt;_&lt;cột&gt;_key</code>, check: <code>&lt;bảng&gt;_&lt;ý nghĩa&gt;_check</code> — đặt tên tường minh để lỗi vi phạm ràng buộc đọc được trong log. ⚠️ Tên ràng buộc bảng không được trùng tên Postgres tự đặt cho <code>CHECK</code> của cột (<code>&lt;bảng&gt;_&lt;cột&gt;_check</code>) — đã gặp thật với <code>orders_total_check</code></td>
+</tr>
+<tr>
+<td><strong>Khoá chính</strong></td>
+<td><code>uuid</code>, <strong>UUIDv7 sinh ở app</strong> (không <code>DEFAULT gen_random_uuid()</code> — đó là v4). Riêng bảng tra cứu tĩnh dùng mã tự nhiên (<code>admin_divisions.code</code>)</td>
+</tr>
+<tr>
+<td><strong>Tiền</strong></td>
+<td><code>bigint</code> đơn vị đồng, luôn có <code>CHECK (x &gt;= 0)</code>. Không <code>numeric</code>, không <code>float</code>. Phần trăm lưu <strong>× 100</strong> (<code>1000</code> = 10%)</td>
+</tr>
+<tr>
+<td><strong>Thời gian</strong></td>
+<td><code>timestamptz</code>, UTC. Mọi bảng có <code>created_at timestamptz NOT NULL DEFAULT now()</code>; bảng có cập nhật có <code>updated_at</code> (app tự set — không dùng trigger, để câu <code>UPDATE</code> đọc là biết hết nó làm gì)</td>
+</tr>
+<tr>
+<td><strong>Trạng thái / loại</strong></td>
+<td><code>text</code> + <code>CHECK (status IN (...))</code>, <strong>không dùng kiểu <code>ENUM</code> của Postgres</strong>: thêm giá trị vào <code>ENUM</code> là thao tác khó rút lại, đổi tên/xoá giá trị gần như không làm được; <code>CHECK</code> thay bằng một migration bình thường. <strong>Một bộ từ vựng chung</strong>: cùng một ý nghĩa dùng cùng một tên ở mọi bảng (<code>RETURNING_TO_SENDER</code> ở cả <code>orders</code> lẫn <code>shipments</code>)</td>
+</tr>
+<tr>
+<td><strong>Khoá lạc quan (optimistic locking)</strong></td>
+<td>Chỉ cho thao tác có người <strong>đọc rồi sửa qua form</strong> (màn quản trị): <code>products</code>, <code>articles</code> (có <code>version int NOT NULL DEFAULT 0</code>). Một câu <code>UPDATE … SET version = version + 1 WHERE id = $1 AND version = $2</code> vừa khoá dòng, vừa kiểm phiên bản đã đọc, vừa tăng; 0 dòng = <code>VERSION_CONFLICT</code>, đọc lại rồi quyết định. <code>idempotency_keys.lock_version</code> là <strong>fencing token</strong> (request đã bị tiếp quản thì không ghi được nữa), không phải khoá lạc quan.</td>
+</tr>
+<tr>
+<td><strong>Khoá bi quan (pessimistic locking)</strong></td>
+<td>Mọi transaction phía server có tranh chấp (<code>orders</code>, <code>payments</code>, <code>loyalty_accounts</code> + lô điểm, <code>carts</code>, <code>users</code>, <code>inventory</code>, <code>shipments</code>): <code>SELECT … FOR UPDATE</code> (hoặc <code>FOR NO KEY UPDATE</code>) trên dòng gốc, rồi <strong>đọc lại và kiểm trạng thái dưới khoá</strong>. Khoá nhiều dòng thì khoá theo một thứ tự cố định, trong <strong>một câu</strong> có <code>ORDER BY</code> (kho: <code>sku_id</code>, §2.4). Bộ đếm có giới hạn (<code>inventory</code>, <code>flash_sale_items.sold</code>, <code>vouchers.used_count</code>, <code>voucher_user_usage</code>) dùng <code>UPDATE</code>/upsert <strong>có điều kiện</strong> nguyên tử thay cho khoá. Cột <code>version</code> của <code>orders</code> và <code>payments</code> chỉ được tăng, không bao giờ được so; của <code>users</code> chỉ tăng khi xoá tài khoản; của <code>loyalty_accounts</code> không dùng — <strong>không code nào được dựa vào chúng</strong>.</td>
+</tr>
+<tr>
+<td><strong>Isolation và deadlock</strong></td>
+<td>Mặc định <strong>Read Committed</strong>, cố ý (không <code>SERIALIZABLE</code>: mọi đọc-rồi-ghi đã nằm dưới một trong ba cơ chế trên, và <code>SERIALIZABLE</code> bắt thêm thử lại ở mọi nơi). Luật: một <code>SELECT</code> không khoá chỉ được dùng để lọc sớm, <strong>không</strong> để quyết định ghi. Duy nhất ngoại lệ là transaction chỉ-đọc <code>RepeatableRead</code> của xuất dữ liệu (<code>user</code>). <code>40P01</code> (deadlock) và <code>40001</code> là lỗi <strong>thử lại được</strong>: trả <code>ErrRetryable</code>/<code>ErrBusy</code> (gRPC <code>Unavailable</code>) sau khi đã rollback, không bao giờ là lỗi nội bộ.</td>
+</tr>
+<tr>
+<td><strong>Không có khoá ngoại xuyên database</strong></td>
+<td>Postgres không làm được FK giữa hai database, và đó là <strong>cố ý</strong>: <code>order_items.sku_id</code> trỏ sang <code>catalog</code> chỉ là một <code>uuid</code>, không phải FK. Tính đúng giữa service giữ bằng: (1) <strong>snapshot</strong> dữ liệu cần thiết lúc tạo (tên, giá, biến thể lưu thẳng vào dòng đơn); (2) event (§8). <strong>Trong</strong> một database thì FK dùng đầy đủ</td>
+</tr>
+<tr>
+<td><strong>Soft delete</strong></td>
+<td>Không mặc định (<code>backend-plan.html</code> §4.2). Chỉ dùng trạng thái có nghĩa nghiệp vụ (<code>products.status = 'ARCHIVED'</code>, <code>users.status = 'DELETED'</code> + ẩn danh hoá)</td>
+</tr>
+<tr>
+<td><strong><code>jsonb</code></strong></td>
+<td>Chỉ cho dữ liệu mà hệ thống <strong>không truy vấn theo từng trường</strong> hoặc hình dạng thật sự khác nhau theo bản ghi. Trường nào bị lọc/sắp xếp/join thường xuyên → thành cột riêng</td>
+</tr>
+<tr>
+<td><strong>Chữ tự do</strong></td>
+<td>Mọi cột chữ người dùng nhập có <code>CHECK (length(x) &lt;= n)</code> — lưới cuối sau validate ở service (<code>backend-plan.html</code> §6.2)</td>
+</tr>
+<tr>
+<td><strong>Locale</strong></td>
+<td><code>text CHECK (locale IN ('vi','en'))</code> ở bảng bản dịch. Thêm ngôn ngữ = sửa một <code>CHECK</code>. <strong><code>en</code> bắt buộc, <code>vi</code> tùy chọn</strong>: đọc ngôn ngữ thiếu bản dịch thì trả nguyên dòng <code>en</code> (không trộn từng trường) và báo ngôn ngữ thực sự trả về; không có <code>en</code> thì không hiển thị (§2.3)</td>
+</tr>
+<tr>
+<td><strong>Quyền</strong></td>
+<td>Mỗi service một role, chỉ <code>CONNECT</code> vào database của mình (<code>backend-plan.html</code> §4.1). Role runtime <strong>không có quyền DDL</strong> — migration chạy bằng role <code>&lt;svc&gt;_migrator</code> sở hữu schema, kèm <code>ALTER DEFAULT PRIVILEGES</code> để bảng mới tự cấp quyền đúng cho role runtime. <strong>Bảng chỉ-ghi-thêm</strong> (<code>user_consents</code>, <code>loyalty_ledger</code>, <code>inventory_movements</code>, <code>sku_price_history</code>, <code>order_status_history</code>, <code>admin_audit_log</code>): <code>REVOKE UPDATE, DELETE</code> khỏi role runtime (riêng <code>loyalty_ledger</code> chỉ <code>REVOKE UPDATE</code>: <code>DELETE</code> giữ lại vì xoá tài khoản, §10) — &quot;chỉ ghi thêm&quot; được DB bảo đảm, không chỉ là quy ước</td>
+</tr>
+<tr>
+<td><strong>Row-level security</strong></td>
+<td>Không dùng: ranh giới đã là database-per-service + kiểm quyền theo đối tượng ở service (<code>backend-steps.html</code> B4.5)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="1-1-bang-ha-tang-dung-chung">1.1. Bảng hạ tầng dùng chung<a class="anchor" href="#1-1-bang-ha-tang-dung-chung" aria-hidden="true">#</a></h3>
+<p>Bốn bảng này có <strong>cùng một định nghĩa</strong> ở mọi database cần chúng, do package dùng chung trong <code>backend/libs/go-common</code> quản lý (<code>backend-plan.html</code> §5.4, §10.4). Ba bảng đầu có ở mọi database có phát/nghe event; <code>admin_audit_log</code> có ở mọi database có API quản trị ghi dữ liệu.</p>
+<pre><code class="language-sql">-- Transactional outbox (backend-plan.html §5.4): ghi cùng transaction với dữ liệu nghiệp vụ
+CREATE TABLE outbox (
+  id             uuid PRIMARY KEY,               -- UUIDv7 = event_id, dùng luôn làm Nats-Msg-Id
+  aggregate_type text        NOT NULL,           -- 'order', 'payment', ...
+  aggregate_id   uuid        NOT NULL,
+  event_type     text        NOT NULL,           -- 'order.confirmed'
+  payload        bytea       NOT NULL,           -- Protobuf theo backend/libs/proto/events
+  headers        jsonb       NOT NULL DEFAULT '{}', -- trace context, request_id
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  sent_at        timestamptz
+);
+-- Relay chỉ đọc dòng chưa gửi — partial index nhỏ, không phình theo lịch sử
+CREATE INDEX outbox_unsent_idx ON outbox (id) WHERE sent_at IS NULL;
+-- Job dọn dòng đã gửi quá 7 ngày
+CREATE INDEX outbox_sent_idx ON outbox (sent_at) WHERE sent_at IS NOT NULL;
+
+-- Chống xử lý trùng phía consumer (backend-plan.html §5.3)
+CREATE TABLE processed_events (
+  consumer     text        NOT NULL,             -- 'cart.order-confirmed'
+  event_id     uuid        NOT NULL,
+  processed_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (consumer, event_id)
+);
+CREATE INDEX processed_events_processed_at_idx ON processed_events (processed_at);   -- job dọn quá 14 ngày
+
+-- Event xử lý thất bại quá số lần cho phép — JetStream không có dead-letter queue sẵn (§8)
+CREATE TABLE failed_events (
+  id           uuid PRIMARY KEY,
+  consumer     text        NOT NULL,
+  event_id     uuid        NOT NULL,
+  event_type   text        NOT NULL,
+  payload      bytea       NOT NULL,
+  last_error   text        NOT NULL,
+  attempts     int         NOT NULL,
+  failed_at    timestamptz NOT NULL DEFAULT now(),
+  resolved_at  timestamptz,
+  UNIQUE (consumer, event_id)
+);
+CREATE INDEX failed_events_open_idx ON failed_events (failed_at) WHERE resolved_at IS NULL;
+
+-- Nhật ký thao tác quản trị: ai đổi gì, lúc nào, trước/sau ra sao — chỉ ghi thêm (§1 Quyền)
+CREATE TABLE admin_audit_log (
+  id            uuid PRIMARY KEY,
+  actor_user_id uuid        NOT NULL,            -- tham chiếu mềm sang user
+  action        text        NOT NULL,            -- 'sku.price.update', 'voucher.create', 'role.revoke'
+  entity_type   text        NOT NULL,
+  entity_id     text        NOT NULL,
+  before        jsonb,
+  after         jsonb,
+  request_id    text,                            -- nối sang log/trace (backend-plan.html §8.1)
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX admin_audit_log_entity_idx ON admin_audit_log (entity_type, entity_id, created_at DESC);
+CREATE INDEX admin_audit_log_actor_idx  ON admin_audit_log (actor_user_id, created_at DESC);
+</code></pre>
+<p><strong>Dọn dẹp</strong> (job định kỳ trong chính service): <code>outbox</code> đã gửi quá 7 ngày; <code>processed_events</code> quá 14 ngày (phải dài hơn thời gian giữ của stream NATS — 7 ngày, §8 — để một bản trùng tới muộn vẫn bị nhận ra). <code>admin_audit_log</code> giữ theo chính sách lưu chứng từ (<code>backend-plan.html</code> §13).</p>
+<p><strong>Quy ước ghi <code>admin_audit_log</code></strong> (package <code>go-common/audit</code>, B4.6a): ghi trong cùng transaction với thay đổi (mọi thay đổi được audit; từ chối và lỗi chỉ được ghi log); <code>actor_user_id = uuid.Nil</code> (toàn số 0) nghĩa là lệnh dòng lệnh của người vận hành — không có tài khoản nào đứng sau, <code>request_id</code> dạng <code>cli-&lt;uuid&gt;</code>; <code>before</code>/<code>after</code> là hàng thay đổi (NULL khi tạo/xoá), chỉ id và enum. Cấp ADMIN đầu tiên có <code>user_roles.granted_by</code> = chính người nhận (FK cần user thật); dòng audit mới là sự thật.</p>
+<hr />
+<h2 id="2-catalog-san-pham-bien-the-gia-kho-lo-hang-danh-gia">2. <code>catalog</code> — sản phẩm, biến thể, giá, kho, lô hàng, đánh giá<a class="anchor" href="#2-catalog-san-pham-bien-the-gia-kho-lo-hang-danh-gia" aria-hidden="true">#</a></h2>
+<p>Database <code>catalog</code>. Module con: <code>internal/product</code>, <code>internal/inventory</code> (<code>backend-plan.html</code> §2), <code>internal/review</code>.</p>
+<h3 id="2-1-so-do-quan-he">2.1. Sơ đồ quan hệ<a class="anchor" href="#2-1-so-do-quan-he" aria-hidden="true">#</a></h3>
+<pre><code>brands ──&lt; products &gt;── categories (cây, parent_id, path)
+             ├──&lt; product_translations / product_slug_history / product_images / reviews
+             ├──  product_stats (1-1, số liệu tổng hợp)
+             ├──&lt; product_options ──&lt; option_values          (trục biến thể: dung tích, màu...)
+             └──&lt; skus ──&lt; sku_translations
+                    ├──&lt; sku_option_values                    (SKU = một tổ hợp giá trị trục)
+                    ├──&lt; bundle_components                    (SKU combo = nhiều SKU thành phần)
+                    ├──&lt; sku_price_schedules / sku_price_history
+                    └──&lt; inventory (theo kho) ──&lt; inventory_lots (theo lô + hạn dùng)
+warehouses ──&lt; inventory          stock_reservations ──&gt; inventory      lot_allocations ──&gt; inventory_lots
+inventory_movements (sổ cái mọi biến động on_hand, theo kho + lô)
+</code></pre>
+<p><strong>Ba quyết định định hình bảng tồn kho:</strong></p>
+<ul>
+<li><strong>Tồn kho theo SKU, không theo sản phẩm.</strong> <code>Product</code> là thứ khách <em>xem</em> (tên, mô tả, ảnh, đánh giá); <code>SKU</code> là thứ khách <em>mua</em> (giá, tồn kho, mã vạch, khối lượng). Sản phẩm không có biến thể vẫn có <strong>đúng một</strong> SKU. Giỏ, dòng đơn, phiếu giữ kho đều tham chiếu <code>sku_id</code>.</li>
+<li><strong>Theo kho ngay từ đầu</strong> (<code>warehouse_id</code> trong khoá chính của <code>inventory</code>), dù hiện chỉ có <strong>một kho mặc định</strong>. Thêm kho sau này mà khoá chính chưa có <code>warehouse_id</code> là phải đổi khoá chính của bảng nóng nhất hệ thống — làm lúc có dữ liệu thật là rủi ro lớn; làm bây giờ gần như miễn phí.</li>
+<li><strong>Theo lô + hạn sử dụng</strong> (<code>inventory_lots</code>): sữa và thực phẩm phải <strong>xuất lô hết hạn trước</strong> (FEFO — First Expired, First Out) và phải <strong>thu hồi được theo lô</strong> (&quot;những đơn nào đã nhận lô X?&quot;). <code>inventory.on_hand</code> là tổng của các lô — bất biến được job đối chiếu kiểm mỗi đêm.</li>
+</ul>
+<h3 id="2-2-ddl">2.2. DDL<a class="anchor" href="#2-2-ddl" aria-hidden="true">#</a></h3>
+<pre><code class="language-sql">CREATE EXTENSION IF NOT EXISTS unaccent;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS btree_gist;   -- cho EXCLUDE ở sku_price_schedules
+
+-- unaccent() là STABLE nên không dùng được trong index/generated column (backend-plan.html §4.5)
+-- → bọc lại, khai báo IMMUTABLE, chỉ định rõ từ điển để kết quả không phụ thuộc search_path
+CREATE FUNCTION f_unaccent(text) RETURNS text
+  LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
+  AS $$ SELECT public.unaccent('public.unaccent'::regdictionary, $1) $$;
+
+CREATE TABLE brands (
+  id             uuid PRIMARY KEY,
+  name           text NOT NULL CHECK (length(name) &lt;= 120),
+  slug           text NOT NULL UNIQUE,
+  origin_country char(2),                        -- ISO 3166-1, để lọc &quot;hàng Việt&quot;
+  created_at     timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE categories (
+  id         uuid PRIMARY KEY,
+  parent_id  uuid REFERENCES categories(id),
+  -- Chuỗi tổ tiên kể cả chính nó: [gốc, ..., id]. Lọc &quot;mọi sản phẩm thuộc danh mục cha&quot; không cần
+  -- truy vấn đệ quy. App cập nhật path của cả cây con khi chuyển danh mục (hiếm, làm trong một transaction).
+  path       uuid[] NOT NULL,
+  sort_order int  NOT NULL DEFAULT 0,
+  is_active  boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT categories_path_check CHECK (path[array_length(path, 1)] = id)
+);
+CREATE INDEX categories_parent_id_idx ON categories (parent_id);
+
+CREATE TABLE category_translations (
+  category_id uuid NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  locale      text NOT NULL CHECK (locale IN ('vi','en')),
+  name        text NOT NULL CHECK (length(name) &lt;= 120),
+  slug        text NOT NULL,
+  PRIMARY KEY (category_id, locale),
+  UNIQUE (locale, slug)
+);
+
+CREATE TABLE products (
+  id                   uuid PRIMARY KEY,
+  brand_id             uuid NOT NULL REFERENCES brands(id),
+  category_id          uuid NOT NULL REFERENCES categories(id),
+  category_path        uuid[] NOT NULL,          -- bản sao categories.path — lọc danh mục cha bằng GIN
+  status               text NOT NULL DEFAULT 'DRAFT'
+                         CHECK (status IN ('DRAFT','ACTIVE','ARCHIVED')),
+  audience             text NOT NULL DEFAULT 'BABY'
+                         CHECK (audience IN ('BABY','MOTHER','PREGNANCY')),
+  -- Độ tuổi dạng khoảng tháng [min, max). &quot;Không giới hạn&quot; = 0 và 32767 — không dùng NULL, để điều kiện
+  -- lọc là một phép so sánh đơn giản và không có trường hợp NULL bị lọc sai (lỗi đã gặp khi thử).
+  age_min_months       smallint NOT NULL DEFAULT 0 CHECK (age_min_months &gt;= 0),
+  age_max_months       smallint NOT NULL DEFAULT 32767,
+  is_vietnamese        boolean NOT NULL DEFAULT false,
+  is_organic           boolean NOT NULL DEFAULT false,
+  is_bpa_free          boolean NOT NULL DEFAULT false,
+  -- Sữa công thức cho trẻ dưới 24 tháng: cấm voucher/điểm/flash sale/quà tặng (backend-plan.html §13)
+  promotion_restricted boolean NOT NULL DEFAULT false,
+  attributes           jsonb   NOT NULL DEFAULT '{}',  -- thuộc tính khác nhau theo danh mục
+  -- Giá thấp nhất trong các SKU đang bán (tính cả lịch giá đang hiệu lực) — để sắp xếp/lọc theo giá bằng index.
+  -- Cập nhật khi đổi giá SKU và bởi job lúc lịch giá bắt đầu/kết thúc (§2.4). Không phải giá để bán — giá bán luôn do GetPrices tính.
+  listing_price        bigint CHECK (listing_price &gt; 0),
+  version              int NOT NULL DEFAULT 0,
+  created_at           timestamptz NOT NULL DEFAULT now(),
+  updated_at           timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT products_age_range_check CHECK (age_max_months &gt; age_min_months),
+  CONSTRAINT products_active_priced_check CHECK (status &lt;&gt; 'ACTIVE' OR listing_price IS NOT NULL)
+);
+-- Danh sách không lọc danh mục: sắp theo giá, phân trang cursor (không có nó là quét + sort cả bảng)
+CREATE INDEX products_active_price_idx   ON products (listing_price, id) WHERE status = 'ACTIVE';
+-- Trang danh mục (lá): lọc + sắp theo giá, phân trang cursor
+CREATE INDEX products_category_price_idx ON products (category_id, listing_price, id) WHERE status = 'ACTIVE';
+-- Danh mục cha: category_path @&gt; ARRAY[$category_id]
+CREATE INDEX products_category_path_idx  ON products USING gin (category_path) WHERE status = 'ACTIVE';
+CREATE INDEX products_brand_id_idx       ON products (brand_id);
+-- Danh sách của trang quản trị: mới sửa trước, phân trang cursor (updated_at, id)
+CREATE INDEX products_updated_idx        ON products (updated_at DESC, id DESC);
+
+-- Số liệu tổng hợp tách khỏi products: products là bảng mọi trang danh sách đọc, không được thành dòng nóng.
+-- Làm mới bởi job mỗi phút từ inventory_movements (SALE/RETURN_RESTOCK, 30 ngày gần nhất) và reviews — không ghi trong Commit.
+CREATE TABLE product_stats (
+  product_id   uuid PRIMARY KEY REFERENCES products(id),
+  category_id  uuid NOT NULL,                    -- bản sao để sắp &quot;bán chạy trong danh mục&quot; bằng một index
+  sold_count   int  NOT NULL DEFAULT 0 CHECK (sold_count &gt;= 0),
+  rating_sum   int  NOT NULL DEFAULT 0 CHECK (rating_sum &gt;= 0),
+  rating_count int  NOT NULL DEFAULT 0 CHECK (rating_count &gt;= 0),
+  refreshed_at timestamptz NOT NULL DEFAULT now()
+  -- điểm trung bình = rating_sum / rating_count, tính lúc đọc: lưu sẵn số trung bình rồi cộng dồn thì sai dần
+);
+CREATE INDEX product_stats_bestseller_idx          ON product_stats (sold_count DESC, product_id);
+CREATE INDEX product_stats_category_bestseller_idx ON product_stats (category_id, sold_count DESC, product_id);
+
+CREATE TABLE product_translations (
+  product_id  uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  locale      text NOT NULL CHECK (locale IN ('vi','en')),
+  name        text NOT NULL CHECK (length(name) &lt;= 200),
+  slug        text NOT NULL,
+  description text NOT NULL DEFAULT '' CHECK (length(description) &lt;= 20000),
+  -- &quot;sua cong thuc&quot; phải khớp &quot;Sữa công thức&quot; (backend-plan.html §4.5); đã kiểm: &quot;Đặc Biệt&quot; → &quot;dac biet&quot;
+  search_name text GENERATED ALWAYS AS (lower(f_unaccent(name))) STORED,
+  PRIMARY KEY (product_id, locale),
+  UNIQUE (locale, slug)
+);
+CREATE INDEX product_translations_search_trgm_idx
+  ON product_translations USING gin (search_name gin_trgm_ops);
+
+-- Đổi tên → slug đổi → link cũ 301 về slug mới (backend-plan.html §4.2)
+CREATE TABLE product_slug_history (
+  locale     text NOT NULL,
+  old_slug   text NOT NULL,
+  product_id uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (locale, old_slug)
+);
+
+CREATE TABLE product_images (
+  id          uuid PRIMARY KEY,
+  product_id  uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  storage_key text NOT NULL,                     -- key trong object storage, không phải URL
+  sort_order  int  NOT NULL DEFAULT 0,
+  alt         jsonb NOT NULL DEFAULT '{}',        -- {&quot;vi&quot;: &quot;...&quot;, &quot;en&quot;: &quot;...&quot;}
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX product_images_product_idx ON product_images (product_id, sort_order);
+
+-- Trục biến thể: một sản phẩm có 0..n trục (&quot;Dung tích&quot;, &quot;Màu&quot;), mỗi trục có các giá trị (&quot;400g&quot;, &quot;800g&quot;)
+CREATE TABLE product_options (
+  id         uuid PRIMARY KEY,
+  product_id uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  position   smallint NOT NULL,
+  names      jsonb NOT NULL,                     -- {&quot;vi&quot;: &quot;Dung tích&quot;, &quot;en&quot;: &quot;Size&quot;}
+  UNIQUE (product_id, position)
+);
+
+CREATE TABLE option_values (
+  id        uuid PRIMARY KEY,
+  option_id uuid NOT NULL REFERENCES product_options(id) ON DELETE CASCADE,
+  position  smallint NOT NULL,
+  labels    jsonb NOT NULL,                      -- {&quot;vi&quot;: &quot;Hộp 800g&quot;, &quot;en&quot;: &quot;800g can&quot;}
+  UNIQUE (option_id, position),
+  UNIQUE (option_id, id)                         -- đích cho FK ghép ở sku_option_values
+);
+
+CREATE TABLE skus (
+  id                uuid PRIMARY KEY,
+  product_id        uuid NOT NULL REFERENCES products(id),
+  sku_code          text NOT NULL UNIQUE,          -- mã nội bộ, in trên phiếu kho
+  barcode           text UNIQUE,                   -- EAN-13 nếu có
+  price             bigint NOT NULL CHECK (price &gt; 0),   -- giá thường, VND
+  compare_at_price  bigint,                        -- &quot;giá cũ&quot; gạch ngang (Product.oldPrice)
+  weight_grams      int NOT NULL CHECK (weight_grams &gt; 0),
+  is_bundle         boolean NOT NULL DEFAULT false, -- combo: không có tồn kho riêng, giữ kho các SKU thành phần
+  is_active         boolean NOT NULL DEFAULT true,
+  sort_order        int NOT NULL DEFAULT 0,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT skus_compare_at_price_check CHECK (compare_at_price IS NULL OR compare_at_price &gt; price)
+);
+CREATE INDEX skus_product_id_idx ON skus (product_id, sort_order);
+-- Quản trị tìm theo đầu mã SKU: lower(sku_code) LIKE 'hipp-2%'
+CREATE INDEX skus_code_prefix_idx ON skus (lower(sku_code) text_pattern_ops);
+
+-- Nhãn biến thể hiển thị ghép sẵn từ các giá trị trục (&quot;Hộp 800g&quot;) — dòng đơn chụp lại nhãn này
+CREATE TABLE sku_translations (
+  sku_id        uuid NOT NULL REFERENCES skus(id) ON DELETE CASCADE,
+  locale        text NOT NULL CHECK (locale IN ('vi','en')),
+  variant_label text NOT NULL,                     -- rỗng nếu sản phẩm chỉ có một SKU
+  PRIMARY KEY (sku_id, locale)
+);
+
+-- SKU = một tổ hợp giá trị, mỗi trục đúng một giá trị. FK ghép bảo đảm giá trị thuộc đúng trục.
+-- (Hai SKU không được cùng tổ hợp — app kiểm khi tạo SKU; CHECK không so được nhiều dòng)
+CREATE TABLE sku_option_values (
+  sku_id    uuid NOT NULL REFERENCES skus(id) ON DELETE CASCADE,
+  option_id uuid NOT NULL,
+  value_id  uuid NOT NULL,
+  PRIMARY KEY (sku_id, option_id),
+  FOREIGN KEY (option_id, value_id) REFERENCES option_values (option_id, id)
+);
+
+-- Combo: một SKU is_bundle = true gồm nhiều SKU thành phần. Giữ kho combo = giữ kho từng thành phần (§2.4)
+CREATE TABLE bundle_components (
+  bundle_sku_id    uuid NOT NULL REFERENCES skus(id),
+  component_sku_id uuid NOT NULL REFERENCES skus(id),
+  qty              int  NOT NULL CHECK (qty &gt; 0),
+  PRIMARY KEY (bundle_sku_id, component_sku_id),
+  CONSTRAINT bundle_components_self_check CHECK (bundle_sku_id &lt;&gt; component_sku_id)
+);
+
+-- Giá có thời hạn (flash sale, chương trình) — không ghi đè skus.price.
+-- EXCLUDE: hai lịch giá của cùng SKU không được chồng thời gian (đã kiểm: bị từ chối)
+CREATE TABLE sku_price_schedules (
+  id         uuid PRIMARY KEY,
+  sku_id     uuid NOT NULL REFERENCES skus(id),
+  price      bigint NOT NULL CHECK (price &gt; 0),
+  starts_at  timestamptz NOT NULL,
+  ends_at    timestamptz NOT NULL,
+  source     text NOT NULL CHECK (source IN ('FLASH_SALE','CAMPAIGN')),
+  source_ref uuid,                                 -- id flash sale bên order (§5.3) — tham chiếu mềm
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT sku_price_schedules_period_check CHECK (ends_at &gt; starts_at),
+  EXCLUDE USING gist (sku_id WITH =, tstzrange(starts_at, ends_at) WITH &amp;&amp;)
+);
+
+-- Đợt flash sale đã kết thúc (order phát order.flash_sale_ended): ScheduleFlashSale của id này không tạo lịch nữa,
+-- nên lệnh kết thúc tới trước hay sau lệnh tạo, cuối cùng cũng không còn giá sale. Mỗi đợt một dòng, không xoá.
+CREATE TABLE flash_sale_tombstones (
+  source_ref uuid PRIMARY KEY,
+  ended_at   timestamptz NOT NULL DEFAULT now()
+);
+
+-- Lịch sử giá thường: tranh chấp &quot;hôm qua tôi thấy giá khác&quot; tra được; nguồn của catalog.price_changed
+CREATE TABLE sku_price_history (
+  id         uuid PRIMARY KEY,
+  sku_id     uuid NOT NULL REFERENCES skus(id),
+  old_price  bigint NOT NULL,
+  new_price  bigint NOT NULL,
+  changed_by uuid NOT NULL,                        -- user_id admin (tham chiếu mềm sang user)
+  changed_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX sku_price_history_sku_idx ON sku_price_history (sku_id, changed_at DESC);
+
+-- Hai người duyệt (admin-security-plan.html P3b): giảm giá thường hơn 50% là một YÊU CẦU, chỉ chạy khi ADMIN khác duyệt. `version` là phiên bản
+-- sản phẩm lúc yêu cầu: sản phẩm đã đổi từ đó thì lần duyệt bị từ chối. Chạy trong cùng transaction với lần duyệt.
+CREATE TABLE pending_price_changes (
+  id             uuid PRIMARY KEY,
+  product_id     uuid NOT NULL REFERENCES products(id),
+  sku_id         uuid NOT NULL REFERENCES skus(id),
+  version        integer NOT NULL,
+  price          bigint NOT NULL CHECK (price &gt; 0),
+  compare_at     bigint NOT NULL DEFAULT 0,
+  requested_by   uuid NOT NULL,                    -- user_id admin (tham chiếu mềm sang user)
+  requested_at   timestamptz NOT NULL DEFAULT now(),
+  expires_at     timestamptz NOT NULL DEFAULT now() + interval '24 hours',
+  status         text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','EXECUTED','REJECTED','VOIDED')),
+  decided_by     uuid,
+  decided_at     timestamptz,
+  CONSTRAINT pending_price_changes_distinct_people CHECK (decided_by IS NULL OR decided_by &lt;&gt; requested_by),
+  CONSTRAINT pending_price_changes_decided CHECK ((status IN ('PENDING','VOIDED')) = (decided_by IS NULL))
+);
+CREATE INDEX pending_price_changes_pending_idx ON pending_price_changes (requested_at) WHERE status = 'PENDING';
+
+CREATE TABLE warehouses (
+  id            uuid PRIMARY KEY,
+  code          text NOT NULL UNIQUE,              -- 'HN-01'
+  name          text NOT NULL,
+  province_code text NOT NULL,                     -- mã địa giới — để chọn kho gần người nhận khi có nhiều kho
+  is_default    boolean NOT NULL DEFAULT false,
+  is_active     boolean NOT NULL DEFAULT true,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX warehouses_one_default_key ON warehouses (is_default) WHERE is_default;
+
+-- Tồn kho (backend-plan.html §5.2): 1 dòng mỗi (kho, SKU) — dòng nóng nhất hệ thống lúc flash sale.
+-- Không có dòng cho SKU combo.
+CREATE TABLE inventory (
+  warehouse_id uuid NOT NULL REFERENCES warehouses(id),
+  sku_id       uuid NOT NULL REFERENCES skus(id),
+  on_hand      int NOT NULL CHECK (on_hand &gt;= 0),   -- = SUM(inventory_lots.on_hand) — job đối chiếu kiểm
+  reserved     int NOT NULL DEFAULT 0,
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (warehouse_id, sku_id),
+  CONSTRAINT inventory_reserved_check CHECK (reserved &gt;= 0 AND reserved &lt;= on_hand)
+) WITH (fillfactor = 70);   -- chừa chỗ cho HOT update (đã đo: 199/200 lần cập nhật là HOT)
+CREATE INDEX inventory_sku_idx ON inventory (sku_id);
+
+-- Lô hàng: cùng SKU, cùng kho, khác hạn sử dụng. expires_on NULL = hàng không có hạn dùng (đồ chơi, quần áo)
+CREATE TABLE inventory_lots (
+  id           uuid PRIMARY KEY,
+  warehouse_id uuid NOT NULL,
+  sku_id       uuid NOT NULL,
+  lot_code     text NOT NULL,                      -- số lô in trên bao bì
+  expires_on   date,
+  received_at  timestamptz NOT NULL DEFAULT now(),
+  on_hand      int NOT NULL CHECK (on_hand &gt;= 0),
+  FOREIGN KEY (warehouse_id, sku_id) REFERENCES inventory (warehouse_id, sku_id),
+  UNIQUE (warehouse_id, sku_id, lot_code)
+);
+-- FEFO: lô hết hạn sớm nhất trước, lô không hạn dùng sau cùng
+CREATE INDEX inventory_lots_fefo_idx ON inventory_lots (warehouse_id, sku_id, expires_on NULLS LAST, received_at)
+  WHERE on_hand &gt; 0;
+CREATE INDEX inventory_lots_expiry_idx ON inventory_lots (expires_on) WHERE on_hand &gt; 0 AND expires_on IS NOT NULL;
+
+CREATE TABLE stock_reservations (
+  order_id     uuid NOT NULL,                      -- tham chiếu mềm sang order
+  sku_id       uuid NOT NULL,                      -- SKU thành phần (combo đã được tách ra thành từng dòng)
+  warehouse_id uuid NOT NULL,
+  qty          int  NOT NULL CHECK (qty &gt; 0),
+  status       text NOT NULL CHECK (status IN ('HELD','COMMITTED','RELEASED')),
+  expires_at   timestamptz NOT NULL,               -- 20 phút (backend-plan.html §5.1); sweeper nhả ở expires_at + 40 phút
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (order_id, sku_id),
+  FOREIGN KEY (warehouse_id, sku_id) REFERENCES inventory (warehouse_id, sku_id)
+);
+-- Sweeper và job đối chiếu chỉ nhìn phiếu HELD — partial index giữ index nhỏ
+CREATE INDEX stock_reservations_held_expiry_idx ON stock_reservations (expires_at) WHERE status = 'HELD';
+CREATE INDEX stock_reservations_held_sku_idx    ON stock_reservations (warehouse_id, sku_id) WHERE status = 'HELD';
+
+-- Lô nào đã xuất cho đơn nào — ghi lúc Commit theo FEFO. Nguồn cho thu hồi theo lô và cho Restock.
+-- KHÔNG bị dọn định kỳ (khác stock_reservations), vì trả hàng/thu hồi có thể tới sau nhiều tháng.
+CREATE TABLE lot_allocations (
+  order_id   uuid NOT NULL,
+  lot_id     uuid NOT NULL REFERENCES inventory_lots(id),
+  qty        int  NOT NULL CHECK (qty &gt; 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (order_id, lot_id)
+);
+CREATE INDEX lot_allocations_lot_idx ON lot_allocations (lot_id);   -- &quot;đơn nào đã nhận lô X&quot;
+
+-- Sổ cái biến động on_hand: nhập hàng, bán, trả hàng, kiểm kê, huỷ hàng hết hạn.
+-- UNIQUE NULLS NOT DISTINCT (Postgres 15+): Restock(order_id) gọi 3 lần chỉ cộng 1 lần, kể cả dòng không có lô
+CREATE TABLE inventory_movements (
+  id           uuid PRIMARY KEY,
+  warehouse_id uuid NOT NULL,
+  sku_id       uuid NOT NULL,
+  lot_id       uuid REFERENCES inventory_lots(id),
+  delta        int  NOT NULL CHECK (delta &lt;&gt; 0),
+  reason       text NOT NULL CHECK (reason IN
+                 ('PURCHASE_RECEIPT','SALE','RETURN_RESTOCK','ADJUSTMENT','EXPIRED_WRITE_OFF')),
+  ref_id       uuid NOT NULL,                      -- order_id / phiếu nhập / phiếu kiểm kê
+  note         text CHECK (length(note) &lt;= 500),
+  created_by   uuid,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT inventory_movements_once_key UNIQUE NULLS NOT DISTINCT (reason, ref_id, warehouse_id, sku_id, lot_id)
+);
+CREATE INDEX inventory_movements_sku_idx ON inventory_movements (sku_id, created_at DESC);
+CREATE INDEX inventory_movements_sale_idx ON inventory_movements (created_at) WHERE reason IN ('SALE','RETURN_RESTOCK');
+
+-- Đánh giá: chỉ người đã mua (order_id), mỗi đơn một đánh giá cho mỗi sản phẩm
+CREATE TABLE reviews (
+  id           uuid PRIMARY KEY,
+  product_id   uuid NOT NULL REFERENCES products(id),
+  user_id      uuid,                               -- NULL sau khi user xoá tài khoản (ẩn danh hoá)
+  order_id     uuid NOT NULL,                      -- tham chiếu mềm; gRPC sang order để xác minh đã mua
+  display_name text NOT NULL CHECK (length(display_name) &lt;= 60),  -- &quot;Ngọc A.&quot;; thành &quot;Khách hàng&quot; khi xoá tài khoản
+  rating       smallint NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  body         text NOT NULL DEFAULT '' CHECK (length(body) &lt;= 4000),
+  status       text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','PUBLISHED','REJECTED')),
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  published_at timestamptz,
+  UNIQUE (order_id, product_id)
+);
+CREATE INDEX reviews_product_published_idx ON reviews (product_id, published_at DESC, id DESC) WHERE status = 'PUBLISHED';   -- keyset (published_at, id)
+CREATE INDEX reviews_pending_idx ON reviews (created_at) WHERE status = 'PENDING';   -- hàng đợi duyệt
+CREATE INDEX reviews_user_idx ON reviews (user_id) WHERE user_id IS NOT NULL;
+</code></pre>
+<h3 id="2-3-quyet-dinh-dang-chu-y">2.3. Quyết định đáng chú ý<a class="anchor" href="#2-3-quyet-dinh-dang-chu-y" aria-hidden="true">#</a></h3>
+<ul>
+<li><strong>Số liệu tổng hợp nằm ở <code>product_stats</code>, cập nhật bởi job</strong> chứ không trong transaction <code>Commit</code>. Lần đầu thiết kế đặt <code>sold_count</code> ngay trên <code>products</code> và cộng trong <code>Commit</code> — đo thử: 0/200 lần cập nhật là HOT (cột có index), mỗi đơn khoá luôn dòng <code>products</code> dùng chung cho mọi SKU, và làm phình bảng mà mọi trang danh sách đọc. Con số &quot;Đã bán 2,1k&quot; trễ một phút là không ai thấy.</li>
+<li><strong><code>rating_sum</code> + <code>rating_count</code>, không lưu <code>rating_avg</code></strong>: lưu sẵn số trung bình một chữ số thập phân rồi cộng dồn sai dần (đo thử: điểm thật 4,33 bị lưu thành 4,5), và không gỡ được một đánh giá bị huỷ duyệt.</li>
+<li><strong><code>fillfactor = 70</code> cho <code>inventory</code></strong>: chừa chỗ trong page để Postgres dùng HOT update. Không áp cho <code>products</code> vì <code>products</code> không còn là dòng nóng.</li>
+<li><strong><code>listing_price</code> chỉ để sắp xếp và lọc</strong>, không phải giá bán. Giá bán luôn do <code>GetPrices</code> tính (lịch giá đang hiệu lực nếu có, không thì <code>skus.price</code>) — một chỗ duy nhất, <code>cart</code> và <code>order</code> đều gọi (<code>backend-plan.html</code> §5.5). Job (B2.10a, mỗi phút) tính <code>listing_price</code> = MIN trên SKU <code>is_active</code> của <code>promotion_restricted ? skus.price : COALESCE(lịch giá hiệu lực, skus.price)</code> (lịch <code>[starts_at, ends_at)</code>; sản phẩm <code>promotion_restricted</code> bỏ qua lịch giá như <code>GetPrices</code>), chỉ ghi khi đổi; sản phẩm không còn SKU bán được giữ giá cũ. <code>sold_count</code> = số đơn vị bán trong <strong>30 ngày</strong> gần nhất (<code>-Σ delta</code> của SALE + RETURN_RESTOCK, tối thiểu 0; đơn combo tính cho sản phẩm thành phần). Mỗi job chạy trong một transaction mở bằng <code>pg_try_advisory_xact_lock</code> (<code>2026102001</code> listing_price, <code>2026102002</code> product_stats): nhiều instance chỉ chạy một.</li>
+<li><strong>Lọc độ tuổi</strong> (B2.10b): cửa sổ số nguyên nửa mở <code>[from, to)</code> tháng, cả hai hoặc không có (0 ≤ from &lt; to ≤ 32767), giao với <code>[age_min_months, age_max_months)</code> đã lưu: <code>age_min_months &lt; $to AND age_max_months &gt; $from</code>, kèm <code>audience = 'BABY'</code> (sản phẩm cho mẹ/bầu lưu 0..32767 nên nếu không thì khớp mọi cửa sổ). &quot;0–6 tháng&quot; = <code>[0, 6)</code>; sản phẩm &quot;không giới hạn tuổi&quot; (0..32767) có mặt. &quot;Bầu&quot; không phải độ tuổi mà là <code>audience = 'PREGNANCY'</code> (bộ lọc <code>audience</code> riêng: BABY/MOTHER/PREGNANCY). Không có lọc theo thương hiệu (chưa có API liệt kê id thương hiệu).</li>
+<li><strong><code>en</code> bắt buộc, <code>vi</code> tùy chọn, dự phòng về <code>en</code></strong>: mọi truy vấn đọc <code>JOIN</code> bản <code>en</code> (bắt buộc) và <code>LEFT JOIN</code> bản được yêu cầu, rồi lấy nguyên dòng bản được yêu cầu nếu có, không thì nguyên dòng <code>en</code> — tên tiếng Việt không bao giờ đi cùng mô tả tiếng Anh. Kết quả mang <code>locale</code> thực sự (frontend gắn <code>lang</code> cho phần dự phòng); <code>slugs</code> luôn đủ mọi ngôn ngữ, thiếu bản dịch thì dùng slug <code>en</code>. Sản phẩm/danh mục thiếu <code>en</code> không hiển thị ở đâu. Không có ràng buộc DB cho &quot;phải có dòng <code>en</code>&quot; (cần trigger — trái quy ước §1): seed kiểm tra, sau này trang quản trị kiểm tra khi chuyển sang <code>ACTIVE</code>.</li>
+<li><strong>Thuộc tính theo danh mục</strong> (sữa có độ tuổi, tã có cỡ, xe đẩy có tải trọng…): <strong>biến thể là quan hệ</strong> (<code>product_options</code>/<code>option_values</code>/<code>skus</code>, để tồn kho và giá bám vào SKU); <strong>bộ lọc dùng chung là cột thật</strong> (<code>age_min_months</code>/<code>age_max_months</code>, <code>audience</code>, <code>listing_price</code>, thương hiệu); <strong>thông số riêng của từng danh mục nằm ở <code>products.attributes</code> (jsonb)</strong>, kiểm theo lược đồ của danh mục ở API quản trị (B4.7), không bằng ràng buộc DB. Chưa lọc theo <code>attributes</code> nên chưa có chỉ mục: <strong>thêm GIN chỉ khi lọc theo thuộc tính ra mắt</strong>, và khi đó lọc facet theo thuộc tính đi cùng việc chuyển sang Meilisearch (<code>backend-plan.html</code> §12) chứ không dựa vào Postgres. <strong>MongoDB đã cân nhắc và loại</strong>: catalog dùng chung transaction với tồn kho (B2.7: <code>Reserve/Commit/Release</code> cập nhật <code>inventory</code> và <code>inventory_movements</code> cùng lúc) — bỏ Postgres là bỏ transaction đó; còn tìm kiếm có facet vốn đã giao cho Meilisearch (<code>backend-plan.html</code> §12).</li>
+<li><strong>Không cho xoá cứng <code>products</code>/<code>skus</code></strong>: đơn cũ tham chiếu <code>sku_id</code> — dùng <code>status = 'ARCHIVED'</code> / <code>is_active = false</code>.</li>
+<li><strong>Đếm facet theo khoảng giá</strong> (&quot;Dưới 200k (34)&quot;) chạy bằng <code>COUNT(*) FILTER (WHERE ...)</code> trên danh mục đang xem — đủ nhanh ở vài chục nghìn sản phẩm. Khi không còn đủ (search p95 &gt; 200 ms): chuyển danh sách + facet sang Meilisearch (<code>backend-plan.html</code> §12).</li>
+<li><strong>Ghi từ trang quản trị</strong> (B4.7a, <code>queries/admin.sql</code>): mọi thao tác ghi một sản phẩm bắt đầu bằng <code>UPDATE products SET version = version + 1 … WHERE id = $1 AND version = $2</code> — một câu vừa khoá dòng, vừa kiểm phiên bản admin đã đọc (lệch → <code>VERSION_CONFLICT</code>), vừa tăng; không có <code>FOR UPDATE</code> riêng. <strong>Slug</strong>: sinh bằng SQL khi không gửi (<code>f_unaccent</code>, chữ thường, mọi đoạn không phải <code>a-z0-9</code> thành một dấu <code>-</code>, tối đa 120 ký tự rồi cắt <code>-</code> hai đầu; rỗng → <code>SLUG_REQUIRED</code>); một slug &quot;đã có chủ&quot; khi <strong>sản phẩm khác</strong> giữ nó ở <strong>bất kỳ ngôn ngữ nào</strong>, hiện tại hay trong <code>product_slug_history</code> (vì <code>ResolveSlug</code> tìm xuyên ngôn ngữ) — chính sản phẩm đó dùng lại ở ngôn ngữ khác thì được; mọi transaction ghi slug lấy <code>pg_advisory_xact_lock(2026102003)</code> trước tiên nên &quot;slug này còn trống&quot; không cũ đi giữa lúc kiểm và lúc commit (<code>UNIQUE (locale, slug)</code> và PK của history là chốt chặn cuối → cũng <code>SLUG_TAKEN</code>). Đổi slug đẩy slug cũ vào history; slug quay về thì dòng history của chính nó bị xoá. <code>category_path</code> copy từ <code>categories.path</code> trong cùng câu <code>INSERT</code>/<code>UPDATE</code> khi tạo và khi đổi <code>category_id</code>. Tổ hợp biến thể không có ràng buộc DB (cần migration): app kiểm dưới khoá dòng sản phẩm, <strong>tính cả SKU đã ngừng bán</strong> (kích hoạt lại thay vì tạo trùng), bỏ qua combo; <code>skus.sku_code</code>/<code>barcode</code> trùng → <code>SKU_CODE_TAKEN</code>/<code>BARCODE_TAKEN</code> theo tên constraint. Kích hoạt (<code>DRAFT</code>→<code>ACTIVE</code>) cần bản dịch <code>en</code> và ≥1 SKU đang bán, và tính <code>listing_price</code> trong cùng transaction (nếu không <code>products_active_priced_check</code> từ chối); tạo SKU, đổi <code>is_active</code> của SKU và đổi <code>promotion_restricted</code> cũng tính lại trong transaction, <strong>không</strong> lấy khoá advisory của job (đúng thứ tự khoá: job giữ khoá advisory rồi mới khoá dòng) nên job có thể ghi đè bằng ảnh chụp cũ hơn tối đa 1 phút. Không có thao tác xoá bản dịch.</li>
+<li><strong>Giá, lịch giá, combo từ trang quản trị</strong> (B4.7b, <code>repository/admin_price.go</code>): đổi giá thường = một transaction <code>bump</code> → <code>UPDATE skus</code> → <code>INSERT sku_price_history</code> → <code>outbox</code> (<code>catalog.price_changed</code>, proto <code>events/catalog/v1</code>) → tính lại <code>listing_price</code> → audit. Lịch giá do admin tạo luôn <code>source = 'CAMPAIGN'</code>, giá &lt; <code>skus.price</code>; <code>EXCLUDE</code> là chốt chặn chồng thời gian (SQLSTATE <code>23P01</code>); kết thúc = xoá nếu chưa bắt đầu, <code>ends_at = now()</code> nếu đang chạy. Combo: <code>LockComponents</code> khoá <code>FOR SHARE</code> dòng <code>skus</code> <strong>và</strong> <code>products</code> của thành phần (cùng thứ tự <code>ORDER BY s.id</code>) rồi mới kiểm &quot;đang bán&quot;; <code>CountBundleRestrictionGaps</code> giữ luật <code>promotion_restricted</code> giữa combo và thành phần của nó ở cả hai chiều. Không có ràng buộc DB cho các luật này (cần nhiều dòng) nên chúng nằm ở app dưới khoá dòng.</li>
+<li><strong>Nhập kho và kiểm kê từ trang quản trị</strong> (B4.7c, <code>repository/admin_stock.go</code>): theo đúng luật khoá của §2.4 — khoá advisory theo <code>(reason, id phiếu)</code> rồi <strong>một</strong> câu khoá <code>inventory</code> <code>ORDER BY sku_id FOR UPDATE</code>, sau đó mới tới lô. Phiếu nhập tạo dòng <code>inventory</code> còn thiếu (<code>INSERT … ON CONFLICT DO NOTHING</code>) và lô (<code>UNIQUE (warehouse_id, sku_id, lot_code)</code>); mỗi dòng ghi <code>inventory_movements</code> (<code>PURCHASE_RECEIPT</code> hoặc <code>ADJUSTMENT</code>, <code>ref_id</code> = id phiếu do client sinh, <code>created_by</code>, <code>note</code>) rồi mới cộng <code>on_hand</code>. &quot;Gửi lại&quot; nhận ra bằng <code>inventory_movements_once_key</code> cộng một phép so các dòng đã ghi với các dòng gửi lên. Kiểm kê chỉ ghi khi <code>on_hand</code> của lô đúng bằng số người đếm bắt đầu từ đó, và không đếm tăng lô đã hết hạn. Kiểm kê <strong>giảm lô còn hạn</strong> bị từ chối <code>BELOW_RESERVED</code> khi hàng còn bán được của SKU (tổng lô chưa hết hạn, cùng vị từ với <code>Reserve</code>/FEFO) xuống dưới <code>reserved</code> — <code>inventory_reserved_check</code> so với <code>on_hand</code> gồm cả lô hết hạn nên không tự chặn được; chỉ phiếu <em>làm giảm</em> hàng còn hạn mới bị xét, để một lô vừa hết hạn lúc nửa đêm không chặn mọi phiếu kiểm kê.</li>
+<li><strong>Giới hạn đã biết, cố ý chưa sửa</strong> (rà soát khoá 2026-12-07, <code>docs/locking-hardening-plan.md</code>): (1) <code>order.flash_sale_ended</code> cho <strong>một SKU</strong> tới <code>catalog</code> trước <code>ScheduleFlashSale</code> không để lại dấu (chỉ kết thúc cả đợt mới có tombstone) — nếu lần tạo đầu lỗi tạm thời, người vận hành thử lại sau, và trong lúc đó SKU bán hết suất, trang sản phẩm hiện giá sale tới hết giờ dù checkout từ chối; chỉ sai hiển thị, giá được kiểm lại ở <code>cart</code>/<code>order</code>. Sửa cần migration (<code>flash_sale_tombstones</code> thêm <code>sku_id</code>, bỏ khoá chính <code>source_ref</code>, <code>UNIQUE … NULLS NOT DISTINCT</code>, và <code>HasFlashTombstone</code>/phép so &quot;lặp lại&quot; ở <code>ScheduleFlashSale</code> phải biết SKU bị bỏ qua) — làm khi cửa sổ này thành vấn đề thật. (2) <code>Reserve</code> kiểm &quot;còn bán được&quot; trước khi khoá kho: admin ngừng bán một SKU đúng lúc đó vẫn để một đơn giữ hàng — đơn hợp lệ tại lúc khách bấm, cửa sổ vài mili giây. (3) Đơn online chờ thanh toán (≤ 15 phút) qua mốc 0 giờ giờ Việt Nam, khi hàng giữ chỉ còn ở lô hết hạn đúng hôm đó: <code>Commit</code> trả <code>OUT_OF_STOCK</code>, đơn bị huỷ và hoàn tiền — đúng nghiệp vụ (không bán hàng hết hạn); COD chốt ngay lúc đặt nên không gặp. (4) Job <code>listing_price</code> là một câu <code>UPDATE … FROM priced</code> khoá dòng theo thứ tự kế hoạch thực thi, còn <code>ScheduleFlashSale</code> khoá sản phẩm tăng dần: hai bên có thể deadlock — một lượt job lỗi (ghi log, phút sau chạy lại) hoặc flash nhận <code>ErrRetryable</code>; không dựng được test tất định nên chưa sửa (hướng sửa: CTE khoá trước <code>ORDER BY id FOR NO KEY UPDATE</code> chỉ trên dòng có giá đổi).</li>
+</ul>
+<h3 id="2-4-giu-chot-nha-nhap-lai-kho-cau-sql-chuan">2.4. Giữ, chốt, nhả, nhập lại kho — câu SQL chuẩn<a class="anchor" href="#2-4-giu-chot-nha-nhap-lai-kho-cau-sql-chuan" aria-hidden="true">#</a></h3>
+<p><code>backend-plan.html</code> §5.1–§5.2 giải thích <em>vì sao</em>; đây là câu lệnh thật. Mọi thao tác idempotent theo <code>order_id</code>. <code>order</code> gửi nguyên dòng (SKU hoặc combo, số lượng 1–99, tối đa 100 dòng); <strong><code>catalog</code> tự tách combo trong transaction <code>Reserve</code></strong>: đọc <code>bundle_components</code>, nhân số lượng thành phần × số combo, rồi <strong>cộng dồn mọi dòng trùng SKU</strong> (hai combo chung một thành phần, combo + SKU lẻ, hoặc chính input lặp SKU) — phiếu giữ kho có khoá <code>(order_id, sku_id)</code>, mỗi SKU đúng một dòng, và một SKU lặp trong <code>INSERT … ON CONFLICT DO UPDATE</code> làm Postgres báo &quot;command cannot affect row a second time&quot;. Combo lồng combo, combo không thành phần, SKU lạ và SKU/thành phần không bán được (<code>skus.is_active</code> và <code>products.status = 'ACTIVE'</code>) bị từ chối. &quot;Hôm nay&quot; ở mọi chỗ dưới đây là <code>(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date</code>: server chạy UTC nên <code>current_date</code> sẽ bán lô hết hạn hôm nay thêm 7 tiếng.</p>
+<p>⚠️ <strong>Quy tắc thứ tự khoá (đã tái hiện deadlock thật trên Postgres 17)</strong>: câu <code>UPDATE … FROM</code> khoá <code>inventory</code> theo thứ tự heap và <code>ON CONFLICT DO UPDATE</code> khoá dòng phiếu kể cả khi <code>WHERE</code> sai, nên bản đầu của các câu dưới đây deadlock ở 4 kịch bản: Reserve-retry với Release hoặc Commit của <strong>cùng</strong> đơn, và Release với Commit của hai đơn <strong>khác</strong> chung SKU. Luật: <strong>mọi thao tác ghi (Reserve, Release, Commit, Restock, xoá lô hết hạn; sweeper đi qua Release) bắt đầu bằng ĐÚNG MỘT câu khoá các dòng <code>inventory</code> liên quan <code>ORDER BY sku_id FOR UPDATE</code></strong>, rồi mới đụng phiếu và lô. Với Release/Commit/Restock tập dòng đến từ chính câu khoá (không đọc <code>sku_id</code> về app trước): <code>… WHERE (i.warehouse_id, i.sku_id) IN (SELECT warehouse_id, sku_id FROM stock_reservations WHERE order_id = $1) ORDER BY i.sku_id FOR UPDATE OF i</code> (Restock: lấy từ <code>lot_allocations ⋈ inventory_lots</code>). Khoá lô (FEFO, Restock, xoá lô) luôn sau khoá <code>inventory</code>. Giới hạn: tập khoá của Release/Commit đọc từ snapshot, nên <code>Reserve</code> của <strong>cùng đơn</strong> chạy đồng thời và thêm một SKU mới vẫn có thể khoá lệch thứ tự → <code>40P01</code> → <code>ErrRetryable</code> + rollback, không hỏng dữ liệu; B6 không được chạy <code>Reserve</code> và <code>Release</code>/<code>Commit</code> của một đơn song song.</p>
+<p><strong>Hàng bán được</strong> (điều kiện trong <code>upd</code> của Reserve) = <code>SUM(on_hand các lô chưa hết hạn) − reserved</code> (cùng vị từ hạn dùng với FEFO của Commit), không phải <code>on_hand − reserved</code>: hàng quá hạn không bán được, và phần dư đang giữ của lô quá hạn (sau xoá lô) không được bán lại khi một phiếu nhả. Các lô không cần khoá riêng vì chỉ đổi dưới khoá dòng <code>inventory</code> mà transaction đã giữ. <code>Reserve</code> lại cùng <code>order_id</code> với dòng khác (khác SKU hay số lượng so với phiếu còn HELD/COMMITTED) → <code>INVALID_ARGUMENT</code>, vì không thì <code>touched = 0</code> báo thành công mà vẫn giữ số cũ. <code>Reserve</code> có thêm: số dòng khoá được &lt; số SKU xin → <code>OUT_OF_STOCK</code> ngay (dòng tồn kho thiếu nếu không sẽ nổ thành vi phạm FK).</p>
+<p><strong>Reserve(order_id, warehouse_id, lines[])</strong> — một transaction:</p>
+<pre><code class="language-sql">-- Bước 1: khoá các dòng tồn kho THEO THỨ TỰ sku_id trước. Thứ tự khoá ở câu gộp của bước 2 phụ thuộc
+-- kế hoạch thực thi, không phụ thuộc thứ tự dòng truyền vào — nên phải khoá tường minh ở đây để tránh deadlock.
+SELECT sku_id FROM inventory
+WHERE warehouse_id = $2 AND sku_id = ANY($3::uuid[])
+ORDER BY sku_id FOR UPDATE;
+
+-- Bước 2: tạo phiếu mới, hoặc &quot;hồi sinh&quot; phiếu đã bị nhả (RELEASED); phiếu HELD/COMMITTED giữ nguyên.
+WITH req AS (
+  SELECT * FROM unnest($3::uuid[], $4::int[]) AS r(sku_id, qty)
+), res AS (
+  INSERT INTO stock_reservations (order_id, sku_id, warehouse_id, qty, status, expires_at)
+  SELECT $1, sku_id, $2, qty, 'HELD', now() + interval '20 minutes' FROM req
+  ON CONFLICT (order_id, sku_id) DO UPDATE
+    SET status = 'HELD', qty = EXCLUDED.qty, expires_at = EXCLUDED.expires_at, updated_at = now()
+    WHERE stock_reservations.status = 'RELEASED'
+  RETURNING sku_id, qty
+), upd AS (
+  UPDATE inventory i SET reserved = i.reserved + r.qty, updated_at = now()
+  FROM res r
+  WHERE i.warehouse_id = $2 AND i.sku_id = r.sku_id
+    AND (SELECT COALESCE(sum(l.on_hand), 0) FROM inventory_lots l          -- hàng bán được = lô CHƯA hết hạn − reserved
+         WHERE l.warehouse_id = i.warehouse_id AND l.sku_id = i.sku_id
+           AND (l.expires_on IS NULL OR l.expires_on &gt; (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)) - i.reserved &gt;= r.qty
+  RETURNING i.sku_id
+)
+SELECT (SELECT count(*) FROM res) AS touched,     -- số phiếu vừa tạo hoặc vừa hồi sinh
+       (SELECT count(*) FROM upd) AS reserved;    -- số dòng giữ kho được
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Kết quả</th>
+<th>Nghĩa</th>
+<th>Làm gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>touched = 0</code></td>
+<td>Mọi phiếu đã HELD/COMMITTED từ lần gọi trước</td>
+<td>Thành công (idempotent), không đụng tồn kho</td>
+</tr>
+<tr>
+<td><code>touched = reserved &gt; 0</code></td>
+<td>Giữ kho thành công (lần đầu, hoặc giữ lại sau khi bị nhả)</td>
+<td>COMMIT</td>
+</tr>
+<tr>
+<td><code>reserved &lt; touched</code></td>
+<td>Có dòng hết hàng</td>
+<td><strong>ROLLBACK</strong> cả transaction → <code>OUT_OF_STOCK</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>⚠️ <strong>Vì sao phải có nhánh &quot;hồi sinh&quot;</strong>: phiếu bị sweeper nhả vẫn còn dòng (RELEASED) với cùng khoá <code>(order_id, sku_id)</code>. Nếu dùng <code>ON CONFLICT DO NOTHING</code>, lần giữ lại sau <code>RESERVATION_EXPIRED</code> (<code>backend-plan.html</code> §5.1) ra <code>touched = 0</code> — bị hiểu là &quot;đã giữ từ trước&quot; trong khi <strong>không giữ gì cả</strong> → đơn đã trả tiền mà không có hàng. Đã tái hiện lỗi này trên Postgres thật trước khi sửa.</p>
+<p><strong>Commit(order_id)</strong> — một transaction:</p>
+<pre><code class="language-sql">WITH c AS (
+  UPDATE stock_reservations SET status = 'COMMITTED', updated_at = now()
+  WHERE order_id = $1 AND status = 'HELD'
+  RETURNING sku_id, warehouse_id, qty
+)
+UPDATE inventory i SET reserved = i.reserved - c.qty, on_hand = i.on_hand - c.qty, updated_at = now()
+FROM c WHERE i.warehouse_id = c.warehouse_id AND i.sku_id = c.sku_id
+RETURNING i.sku_id, c.qty;
+-- 0 dòng: phiếu đã COMMITTED → thành công (idempotent); phiếu RELEASED → RESERVATION_EXPIRED (backend-plan.html §5.1)
+</code></pre>
+<p>Trong cùng transaction, với mỗi dòng vừa chốt: <strong>phân bổ lô theo FEFO</strong> — đọc <code>inventory_lots ... WHERE on_hand &gt; 0 ORDER BY expires_on NULLS LAST, received_at FOR UPDATE</code>, trừ dần từng lô, ghi <code>lot_allocations</code> và <code>inventory_movements (reason = 'SALE', lot_id)</code>. Lô đã hết hạn không bao giờ được phân bổ (<code>expires_on IS NULL OR expires_on &gt; hôm nay</code>, giờ Việt Nam; lô hết hạn đúng hôm nay không xuất); lô sắp hết hạn trong N ngày có cảnh báo riêng. Phân bổ ghi <code>lot_allocations</code> + <code>inventory_movements (SALE, −qty, ref_id = order_id, lot_id)</code> <strong>rồi mới</strong> trừ <code>on_hand</code> lô. <strong>Không đủ lô chưa hết hạn</strong> (kho còn hàng nhưng là hàng quá hạn) → rollback cả transaction, <code>OUT_OF_STOCK</code>. Kết quả Commit: có dòng vừa chốt, hoặc mọi phiếu của đơn đã COMMITTED → thành công; <strong>bất kỳ phiếu RELEASED nào</strong> của đơn → <code>RESERVATION_EXPIRED</code> (rollback; đơn lẫn COMMITTED + RELEASED sweeper không tạo ra vì nó nhả cả đơn); không có phiếu → <code>NOT_FOUND</code>.</p>
+<p><strong>Release(order_id)</strong>:</p>
+<pre><code class="language-sql">WITH r AS (
+  UPDATE stock_reservations SET status = 'RELEASED', updated_at = now()
+  WHERE order_id = $1 AND status = 'HELD'
+  RETURNING sku_id, warehouse_id, qty
+)
+UPDATE inventory i SET reserved = i.reserved - r.qty, updated_at = now()
+FROM r WHERE i.warehouse_id = r.warehouse_id AND i.sku_id = r.sku_id;
+-- Gọi lại → 0 dòng → không nhả hai lần
+</code></pre>
+<p>(Release, Commit đều đứng sau câu khoá <code>LockOrderInventory</code> ở trên.)</p>
+<p><strong>Sweeper</strong> (lưới an toàn, <code>backend-plan.html</code> §5.1) — chạy <code>Release</code> cho các phiếu <code>status = 'HELD' AND expires_at &lt; now() - interval '40 minutes'</code> (tức 60 phút sau khi giữ). Mốc thời gian nằm trong dữ liệu (<code>expires_at</code>), không phải hằng số rải trong code.</p>
+<p><strong>Restock(order_id)</strong> — hàng bị trả về kho (<code>backend-plan.html</code> §5.9): khoá <code>inventory</code> của các SKU đã xuất, rồi các lô trong <code>lot_allocations</code> của đơn; mỗi lô ghi <code>inventory_movements (RETURN_RESTOCK, +qty, ref_id = order_id) ON CONFLICT ON CONSTRAINT inventory_movements_once_key DO NOTHING RETURNING</code> (chạy được với <code>catalog_app</code> không có quyền UPDATE) và <strong>chỉ dòng vừa ghi mới</strong> cộng <code>on_hand</code> của đúng lô đó và của <code>inventory</code>. Lô đã hết hạn thì ghi <strong>cặp</strong> <code>RETURN_RESTOCK (+qty)</code> + <code>EXPIRED_WRITE_OFF (−qty, ref_id = order_id)</code> và không cộng <code>on_hand</code> (ròng 0, tổng sổ cái vẫn khớp <code>on_hand</code> của lô). Đơn không có phân bổ → <code>NOT_FOUND</code>. Trả <strong>một phần</strong> đơn cần mô hình đổi/trả riêng (RMA) — chưa làm, xem §11.</p>
+<p><strong>Xoá lô hết hạn</strong> (job mỗi giờ, mỗi lô một transaction: khoá dòng <code>inventory</code> rồi lô; kiểm lại lô còn hết hạn và còn hàng): xoá <code>LEAST(on_hand của lô, inventory.on_hand − inventory.reserved)</code> — xoá cả phần đang được giữ sẽ vi phạm <code>inventory_reserved_check</code>; ghi <code>EXPIRED_WRITE_OFF (−n)</code> với <code>ref_id</code> là UUIDv7 <strong>mới mỗi lần</strong> (dùng <code>lot_id</code> thì lần xoá phần còn lại đụng <code>inventory_movements_once_key</code> và lặng lẽ không làm gì), rồi trừ <code>on_hand</code> lô và kho. Phần còn lại (đang bị giữ) ghi WARN và để lượt sau, khi phiếu đã nhả.</p>
+<p><strong>Job đối chiếu</strong> (mỗi giờ; mỗi bất biến một câu SQL nên cùng một snapshot) — ba bất biến, lệch là cảnh báo:
+<code>inventory.reserved = SUM(qty của phiếu HELD)</code>; <code>inventory.on_hand = SUM(inventory_lots.on_hand)</code>; <code>loyalty_accounts.balance = SUM(loyalty_lots.points_remaining)</code> (§5.4).</p>
+<hr />
+<h2 id="3-user-tai-khoan-ho-so-be-dia-chi-consent">3. <code>user</code> — tài khoản, hồ sơ bé, địa chỉ, consent<a class="anchor" href="#3-user-tai-khoan-ho-so-be-dia-chi-consent" aria-hidden="true">#</a></h2>
+<p>Database <code>user</code>. Đây là database chứa <strong>nhiều dữ liệu cá nhân nhất</strong> (§10).</p>
+<p>⚠️ <strong>Role runtime <code>user_app</code> không có <code>DELETE</code> trên <code>users</code></strong>: <code>user_consents.user_id</code> là <code>ON DELETE CASCADE</code>, và hành động tham chiếu chạy bằng quyền của <strong>chủ bảng</strong>, nên xoá một user bằng <code>user_app</code> sẽ xoá luôn bằng chứng consent dù <code>user_app</code> không được <code>DELETE</code> trực tiếp trên <code>user_consents</code> (đã tái hiện trong một transaction rollback). Đóng tài khoản = <code>status = 'DELETED'</code> + scrub (§10), không xoá dòng. Migration tay <code>…031000_no_hard_delete_users</code> thu quyền này; việc xoá hẳn một dòng, nếu sau này cần, dùng role riêng.</p>
+<pre><code class="language-sql">CREATE EXTENSION IF NOT EXISTS citext;
+
+CREATE TABLE users (
+  id              uuid PRIMARY KEY,
+  phone_e164      text UNIQUE,                     -- '+84912345678' — chuẩn hoá trước khi lưu; NULL sau khi xoá tài khoản
+  email           citext UNIQUE,                   -- tuỳ chọn; citext: không phân biệt hoa thường
+  full_name       text CHECK (length(full_name) &lt;= 100),
+  date_of_birth   date,
+  province_code   text,                            -- FK sang admin_divisions ở §3.1
+  parenting_stage text CHECK (parenting_stage IN ('PREGNANT','NEWBORN','TODDLER','PRESCHOOL','OTHER')),
+  password_hash   text,                            -- argon2id; NULL = chỉ đăng nhập bằng OTP (mặc định)
+  status          text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','LOCKED','DELETED')),
+  deleted_at      timestamptz,
+  version         int NOT NULL DEFAULT 0,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT users_deleted_check CHECK ((status = 'DELETED') = (deleted_at IS NOT NULL)),
+  CONSTRAINT users_active_has_phone_check CHECK (status = 'DELETED' OR phone_e164 IS NOT NULL),
+  -- Tài khoản đã xoá không còn giữ dữ liệu cá nhân nào (§10)
+  CONSTRAINT users_deleted_scrubbed_check CHECK (status &lt;&gt; 'DELETED' OR (
+    phone_e164 IS NULL AND email IS NULL AND full_name IS NULL AND date_of_birth IS NULL
+    AND province_code IS NULL AND parenting_stage IS NULL AND password_hash IS NULL))
+);
+
+CREATE TABLE user_roles (
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role       text NOT NULL CHECK (role IN ('ADMIN','CONTENT_EDITOR','SUPPORT')),
+  granted_by uuid NOT NULL REFERENCES users(id),
+  granted_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, role)
+);
+-- Cấp/thu hồi quyền ghi vào admin_audit_log (§1.1) — xoá dòng ở đây không làm mất lịch sử
+
+-- Hai người duyệt (admin-security-plan.html P3a): cấp/thu hồi ADMIN và mã đăng ký passkey là một YÊU CẦU của ADMIN A, chỉ chạy khi ADMIN B
+-- khác duyệt (cả hai đều ký passkey). Chạy trong cùng transaction với lần duyệt; người duyệt luôn khác người yêu cầu (CHECK).
+CREATE TABLE pending_admin_actions (
+  id           uuid PRIMARY KEY,
+  action       text NOT NULL CHECK (action IN ('role.grant','role.revoke','passkey.enroll_code')),
+  target_user  uuid NOT NULL REFERENCES users(id),
+  role         text CHECK (role IN ('ADMIN','CONTENT_EDITOR','SUPPORT')),
+  requested_by uuid NOT NULL REFERENCES users(id),
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  expires_at   timestamptz NOT NULL DEFAULT now() + interval '24 hours',
+  status       text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','EXECUTED','REJECTED')),
+  decided_by   uuid REFERENCES users(id),
+  decided_at   timestamptz,
+  CONSTRAINT pending_admin_actions_distinct_people CHECK (decided_by IS NULL OR decided_by &lt;&gt; requested_by),
+  CONSTRAINT pending_admin_actions_decided CHECK ((status = 'PENDING') = (decided_by IS NULL))
+);
+CREATE INDEX pending_admin_actions_pending_idx ON pending_admin_actions (requested_at) WHERE status = 'PENDING';
+
+-- Passkey/WebAuthn — cách DUY NHẤT để tài khoản quản trị đăng nhập (backend-plan.html §2, B4.6b). Thu hồi vai trò CUỐI CÙNG của một người xoá hết passkey
+-- của họ trong cùng transaction (audit passkey.revoke_all): cấp lại vai trò thì phải đăng ký passkey mới
+CREATE TABLE webauthn_credentials (
+  id            uuid PRIMARY KEY,
+  user_id       uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  credential_id bytea NOT NULL UNIQUE,
+  public_key    bytea NOT NULL,
+  sign_count    bigint NOT NULL DEFAULT 0,
+  backup_eligible boolean NOT NULL,                -- cờ BE lúc đăng ký: không bao giờ đổi — thư viện từ chối nếu lần đăng nhập sau khác (B4.6b)
+  backup_state    boolean NOT NULL,                -- cờ BS: được đồng bộ qua iCloud/Google; cập nhật mỗi lần đăng nhập
+  label         text CHECK (length(label) &lt;= 60),
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  last_used_at  timestamptz
+);
+CREATE INDEX webauthn_credentials_user_idx ON webauthn_credentials (user_id);
+
+-- Refresh token xoay vòng theo &quot;họ&quot; (backend-plan.html §6.1): dùng lại token cũ → thu hồi cả family.
+-- Có thể là bảng lớn nhất hệ thống (§11). parent_id KHÔNG có khoá ngoại: khoá ngoại tự tham chiếu làm job dọn
+-- token hết hạn lỗi (token cha hết hạn trong khi token con còn sống — trường hợp bình thường). Đã tái hiện.
+CREATE TABLE refresh_tokens (
+  id          uuid PRIMARY KEY,
+  family_id   uuid NOT NULL,                       -- mọi token sinh ra từ một lần đăng nhập
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash  bytea NOT NULL UNIQUE,               -- SHA-256 của token ngẫu nhiên 256-bit (đủ entropy, không cần argon2)
+  parent_id   uuid,                                -- token mà nó thay thế — để điều tra, không phải khoá ngoại
+  device_info text CHECK (length(device_info) &lt;= 200),
+  expires_at  timestamptz NOT NULL,
+  used_at     timestamptz,                         -- đã được đổi lấy token mới
+  revoked_at  timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX refresh_tokens_family_idx ON refresh_tokens (family_id);
+CREATE INDEX refresh_tokens_user_active_idx ON refresh_tokens (user_id) WHERE revoked_at IS NULL;
+CREATE INDEX refresh_tokens_expires_idx ON refresh_tokens (expires_at);
+-- Dọn theo từng dòng, bằng expires_at (job hằng ngày của `user`, B4.3), theo lô để transaction ngắn:
+-- DELETE FROM refresh_tokens WHERE ctid IN (
+--   SELECT ctid FROM refresh_tokens WHERE expires_at &lt; now() - interval '1 day' LIMIT 10000);
+-- Không dọn theo họ: token cha hết hạn mà token con còn sống thì chỉ cha bị xoá; họ chết hẳn khi token cuối hết hạn
+-- (tối đa 90 ngày sau lần đăng nhập). Dùng index refresh_tokens_expires_idx.
+
+-- Hồ sơ bé: dữ liệu về trẻ em — tối thiểu hoá (backend-plan.html §6.3)
+CREATE TABLE children (
+  id          uuid PRIMARY KEY,
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  nickname    text NOT NULL CHECK (length(nickname) &lt;= 40),  -- &quot;Bé Sóc&quot; — tên gọi ở nhà, không cần tên khai sinh
+  birth_month date NOT NULL CHECK (birth_month = date_trunc('month', birth_month)::date),
+  gender      text CHECK (gender IN ('FEMALE','MALE')),  -- tuỳ chọn
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX children_user_id_idx ON children (user_id);
+
+CREATE TABLE addresses (
+  id             uuid PRIMARY KEY,
+  user_id        uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  label          text NOT NULL CHECK (length(label) &lt;= 40),     -- &quot;Nhà riêng&quot;, &quot;Nhà ông bà ngoại&quot;
+  recipient_name text NOT NULL CHECK (length(recipient_name) &lt;= 100),
+  phone_e164     text NOT NULL,
+  province_code  text NOT NULL,                    -- mô hình 2 cấp từ 1/7/2025: tỉnh → xã/phường
+  ward_code      text NOT NULL,
+  street_line    text NOT NULL CHECK (length(street_line) &lt;= 200),  -- &quot;Số 18, ngõ 24 Trần Duy Hưng&quot;
+  is_default     boolean NOT NULL DEFAULT false,
+  -- Hằng số để FK ghép bắt được &quot;mã tỉnh thật sự là một tỉnh&quot; (§3.1)
+  province_level text NOT NULL GENERATED ALWAYS AS ('PROVINCE') STORED,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  updated_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX addresses_user_id_idx ON addresses (user_id);
+-- Mỗi user tối đa một địa chỉ mặc định — DB chặn, không dựa vào code
+CREATE UNIQUE INDEX addresses_one_default_key ON addresses (user_id) WHERE is_default;
+
+-- Consent: bảng CHỈ GHI THÊM — bằng chứng pháp lý &quot;đồng ý lúc nào, theo chính sách bản nào&quot;
+CREATE TABLE user_consents (
+  id             uuid PRIMARY KEY,
+  user_id        uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  purpose        text NOT NULL CHECK (purpose IN ('TERMS','PERSONALIZATION','MARKETING','CHILD_DATA')),
+  granted        boolean NOT NULL,
+  policy_version text NOT NULL,                    -- '2026-09-01'
+  source         text NOT NULL CHECK (source IN ('WEB','IOS','ANDROID','SUPPORT')),
+  created_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX user_consents_current_idx ON user_consents (user_id, purpose, created_at DESC);
+-- Trạng thái hiện tại = dòng mới nhất mỗi (user_id, purpose):
+-- SELECT DISTINCT ON (purpose) purpose, granted FROM user_consents
+--  WHERE user_id = $1 ORDER BY purpose, created_at DESC;
+
+-- Tuỳ chọn nhận thông báo (tab &quot;Thông báo&quot; trang tài khoản): order/tip/promo
+CREATE TABLE notification_preferences (
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  topic      text NOT NULL CHECK (topic IN ('ORDER','TIP','PROMO')),
+  enabled    boolean NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, topic)
+);
+</code></pre>
+<h3 id="3-1-danh-muc-dia-gioi-hanh-chinh">3.1. Danh mục địa giới hành chính<a class="anchor" href="#3-1-danh-muc-dia-gioi-hanh-chinh" aria-hidden="true">#</a></h3>
+<pre><code class="language-sql">-- Nạp từ danh mục chính thức (backend-plan.html §13), không nhập tay
+CREATE TABLE admin_divisions (
+  code           text PRIMARY KEY,                 -- mã chính thức
+  name           text NOT NULL,
+  level          text NOT NULL CHECK (level IN ('PROVINCE','WARD')),
+  parent_code    text REFERENCES admin_divisions(code),
+  effective_from date NOT NULL,
+  effective_to   date,                             -- NULL = còn hiệu lực; địa giới đổi thì đóng dòng cũ, không xoá
+  CONSTRAINT admin_divisions_parent_check CHECK ((level = 'PROVINCE') = (parent_code IS NULL)),
+  UNIQUE (code, level),                            -- đích FK ghép: &quot;mã này là một tỉnh&quot;
+  UNIQUE (code, parent_code)                       -- đích FK ghép: &quot;phường này thuộc tỉnh này&quot;
+);
+CREATE INDEX admin_divisions_parent_idx ON admin_divisions (parent_code) WHERE effective_to IS NULL;
+
+-- Địa chỉ: tỉnh phải là tỉnh; phường phải thuộc đúng tỉnh đó (đã kiểm: phường TP.HCM gán vào Hà Nội bị từ chối)
+ALTER TABLE addresses
+  ADD CONSTRAINT addresses_province_fk FOREIGN KEY (province_code, province_level) REFERENCES admin_divisions (code, level),
+  ADD CONSTRAINT addresses_ward_fk     FOREIGN KEY (ward_code, province_code)      REFERENCES admin_divisions (code, parent_code);
+ALTER TABLE users
+  ADD CONSTRAINT users_province_fk FOREIGN KEY (province_code) REFERENCES admin_divisions (code);
+</code></pre>
+<p>Vì sao có <code>effective_from/effective_to</code> thay vì chỉ danh sách hiện hành: địa giới Việt Nam <strong>đã đổi và sẽ còn đổi</strong> (sáp nhập 1/7/2025 là ví dụ gần nhất). Địa chỉ cũ trỏ tới mã đã hết hiệu lực vẫn hiển thị được và được nhắc cập nhật. Giới hạn đã biết: nếu một mã chính thức bị <strong>dùng lại</strong> cho một đơn vị khác, khoá chính <code>code</code> không giữ được cả hai phiên bản — nhận đổi sang khoá <code>(code, effective_from)</code> khi danh mục chính thức thật sự có trường hợp đó. Ánh xạ sang mã của nhà vận chuyển nằm ở <code>order.carrier_division_map</code> (§5.2).</p>
+<h3 id="3-2-otp-khong-nam-o-day">3.2. OTP không nằm ở đây<a class="anchor" href="#3-2-otp-khong-nam-o-day" aria-hidden="true">#</a></h3>
+<p>OTP là dữ liệu sống 5 phút, mất thì khách chỉ việc xin lại — đúng hình dạng của <strong>Redis</strong> (§7.2), không phải Postgres. Postgres chỉ giữ thứ bắt buộc phải bền: <strong>ngân sách gửi OTP toàn hệ thống</strong> (vì bị mất = mở cửa cho SMS pumping):</p>
+<pre><code class="language-sql">CREATE TABLE otp_send_budget (
+  hour_bucket timestamptz PRIMARY KEY,             -- date_trunc('hour', now())
+  sent_count  int NOT NULL DEFAULT 0 CHECK (sent_count &gt;= 0)
+);
+-- Mỗi lần gửi (upsert — giờ mới chưa có dòng nào):
+--   INSERT INTO otp_send_budget (hour_bucket, sent_count) VALUES ($1, 1)
+--   ON CONFLICT (hour_bucket) DO UPDATE SET sent_count = otp_send_budget.sent_count + 1
+--   WHERE otp_send_budget.sent_count &lt; $limit;
+-- 0 dòng = hết ngân sách → từ chối (fail-closed, backend-plan.html §6.2).
+-- (Bản đầu dùng UPDATE thuần → mỗi giờ mới đều báo &quot;hết ngân sách&quot; vì chưa có dòng. Đã tái hiện.)
+</code></pre>
+<hr />
+<h2 id="4-cart-gio-hang-yeu-thich">4. <code>cart</code> — giỏ hàng, yêu thích<a class="anchor" href="#4-cart-gio-hang-yeu-thich" aria-hidden="true">#</a></h2>
+<p>Database <code>cart</code>.</p>
+<pre><code class="language-sql">CREATE TABLE carts (
+  user_id    uuid PRIMARY KEY,                     -- một giỏ mỗi user; giỏ khách vãng lai nằm ở localStorage
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE cart_items (
+  user_id          uuid NOT NULL REFERENCES carts(user_id) ON DELETE CASCADE,
+  sku_id           uuid NOT NULL,                  -- tham chiếu mềm sang catalog (có thể là SKU combo)
+  qty              int  NOT NULL CHECK (qty BETWEEN 1 AND 99),
+  unit_price_seen  bigint NOT NULL CHECK (unit_price_seen &gt; 0),  -- giá lúc thêm — để phát hiện PRICE_CHANGED (backend-plan.html §5.5)
+  added_at         timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, sku_id)
+);
+
+-- Gộp giỏ idempotent (backend-plan.html §5.7): mỗi guestCartId chỉ gộp một lần
+CREATE TABLE merged_guest_carts (
+  guest_cart_id uuid PRIMARY KEY,
+  user_id       uuid NOT NULL,
+  merged_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX merged_guest_carts_user_idx ON merged_guest_carts (user_id);   -- xoá khi user xoá tài khoản
+
+-- Yêu thích (tab &quot;Yêu thích&quot; trang tài khoản) — theo sản phẩm, không theo SKU
+CREATE TABLE wishlist_items (
+  user_id    uuid NOT NULL,
+  product_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, product_id)
+);
+</code></pre>
+<p><strong>Vì sao giỏ hàng ở Postgres chứ không ở Redis</strong>: giỏ của người đã đăng nhập phải sống nhiều tuần và qua mọi lần khởi động lại; theo §7, Redis chỉ giữ thứ <strong>được phép mất</strong>. Tên/ảnh/giá hiện tại của sản phẩm <strong>không</strong> lưu ở đây — lấy qua DataLoader từ <code>catalog</code> lúc hiển thị (<code>backend-plan.html</code> §3.4).</p>
+<hr />
+<h2 id="5-order-don-hang-van-chuyen-khuyen-mai-diem-thuong">5. <code>order</code> — đơn hàng, vận chuyển, khuyến mãi, điểm thưởng<a class="anchor" href="#5-order-don-hang-van-chuyen-khuyen-mai-diem-thuong" aria-hidden="true">#</a></h2>
+<p>Database <code>order</code>. Module con: <code>internal/order</code>, <code>internal/shipping</code>, <code>internal/promotion</code>, <code>internal/loyalty</code>.</p>
+<h3 id="5-1-don-hang">5.1. Đơn hàng<a class="anchor" href="#5-1-don-hang" aria-hidden="true">#</a></h3>
+<p><strong>Tiền trên đơn</strong> — mọi khoản giảm được <strong>phân bổ xuống từng dòng hàng</strong>, để luật &quot;sản phẩm bị hạn chế khuyến mãi không được giảm&quot; kiểm được ở từng dòng. Chỉ kiểm ở tổng đơn thì một voucher tiền cố định áp lên giỏ chỉ có sữa công thức vẫn lọt qua mọi ràng buộc — đã tái hiện trước khi sửa.</p>
+<pre><code>dòng:  line_subtotal = unit_price × qty
+       line_total    = line_subtotal − line_promo_discount − line_voucher_discount − line_points_discount
+đơn:   subtotal         = Σ line_subtotal                 (trước mọi khoản giảm)
+       promo_discount   = Σ line_promo_discount           voucher_discount = Σ line_voucher_discount
+       points_discount  = Σ line_points_discount
+       total = subtotal − promo_discount − voucher_discount − points_discount + shipping_fee − shipping_discount
+</code></pre>
+<p>Phép cộng dọc (<code>Σ</code> các dòng = cột của đơn) không viết được bằng <code>CHECK</code> (so nhiều dòng) — repository kiểm trước khi ghi, và job đối chiếu kiểm lại mỗi đêm. Voucher miễn phí vận chuyển giảm vào <code>shipping_discount</code>, không phân bổ xuống dòng.</p>
+<pre><code class="language-sql">CREATE TABLE orders (
+  id                uuid PRIMARY KEY,
+  -- Mã cho khách/CSKH đọc qua điện thoại: 'NB-7K3QX9MD' (8 ký tự Crockford base32 ngẫu nhiên, ~40 bit).
+  -- Không dùng số tăng dần (lộ số đơn/ngày); không dùng UUID (không đọc được qua điện thoại).
+  -- Sinh ở app, trùng (xác suất cực nhỏ) → UNIQUE báo lỗi → sinh lại.
+  order_number      text NOT NULL UNIQUE,
+  user_id           uuid,                          -- NULL sau khi xoá tài khoản (đơn vẫn giữ — nghĩa vụ kế toán)
+  status            text NOT NULL CHECK (status IN (
+                      'PENDING_PAYMENT','CONFIRMED','SHIPPED','DELIVERED','DELIVERY_FAILED',
+                      'RETURNING_TO_SENDER','RETURN_REQUESTED','RETURNED','CANCELLED')),
+  -- ZERO_TOTAL: voucher/điểm trả hết — đơn xác nhận thẳng, không tạo giao dịch thanh toán
+  payment_method    text NOT NULL CHECK (payment_method IN ('COD','VNPAY','MOMO','ZALOPAY','ZERO_TOTAL')),
+  subtotal          bigint NOT NULL CHECK (subtotal &gt; 0),
+  promo_discount    bigint NOT NULL DEFAULT 0 CHECK (promo_discount &gt;= 0),
+  voucher_discount  bigint NOT NULL DEFAULT 0 CHECK (voucher_discount &gt;= 0),
+  points_discount   bigint NOT NULL DEFAULT 0 CHECK (points_discount &gt;= 0),
+  shipping_fee      bigint NOT NULL DEFAULT 0 CHECK (shipping_fee &gt;= 0),
+  shipping_discount bigint NOT NULL DEFAULT 0 CHECK (shipping_discount &gt;= 0),
+  total             bigint NOT NULL CHECK (total &gt;= 0),
+  -- Snapshot địa chỉ giao hàng lúc đặt. Giữ tới hết thời hạn lưu chứng từ, sau đó job ẩn danh hoá (§10)
+  ship_recipient_name text CHECK (length(ship_recipient_name) &lt;= 100),
+  ship_phone_e164     text,
+  ship_province_code  text,
+  ship_ward_code      text,
+  ship_street_line    text CHECK (length(ship_street_line) &lt;= 200),
+  ship_address_text   text,                        -- chuỗi đầy đủ đã ghép tên tỉnh/xã lúc đặt (in lên vận đơn)
+  anonymized_at       timestamptz,
+  customer_note       text CHECK (length(customer_note) &lt;= 500),
+  locale              text NOT NULL CHECK (locale IN ('vi','en')),  -- ngôn ngữ gửi thông báo cho đơn này
+  placed_at           timestamptz NOT NULL DEFAULT now(),
+  confirmed_at        timestamptz,
+  delivered_at        timestamptz,
+  cancelled_at        timestamptz,
+  cancel_reason       text CHECK (length(cancel_reason) &lt;= 500),
+  version             int NOT NULL DEFAULT 0,
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  -- Tên ràng buộc KHÔNG được là orders_total_check (trùng tên Postgres tự đặt cho CHECK của cột total)
+  CONSTRAINT orders_amounts_check CHECK (
+    total = subtotal - promo_discount - voucher_discount - points_discount + shipping_fee - shipping_discount),
+  CONSTRAINT orders_shipping_discount_cap_check CHECK (shipping_discount &lt;= shipping_fee),
+  CONSTRAINT orders_zero_total_check CHECK ((payment_method = 'ZERO_TOTAL') = (total = 0)),
+  -- Chưa ẩn danh hoá thì phải đủ thông tin giao hàng
+  CONSTRAINT orders_ship_info_check CHECK (anonymized_at IS NOT NULL OR (
+    ship_recipient_name IS NOT NULL AND ship_phone_e164 IS NOT NULL AND ship_province_code IS NOT NULL
+    AND ship_ward_code IS NOT NULL AND ship_street_line IS NOT NULL AND ship_address_text IS NOT NULL))
+);
+-- &quot;Đơn của tôi&quot; — trang tài khoản, mới nhất trước, phân trang cursor
+CREATE INDEX orders_user_placed_idx ON orders (user_id, placed_at DESC, id) WHERE user_id IS NOT NULL;
+-- Job hết hạn thanh toán (backend-plan.html §5.1) chỉ quét đơn đang chờ
+CREATE INDEX orders_pending_payment_idx ON orders (placed_at) WHERE status = 'PENDING_PAYMENT';
+-- Đối soát COD: đơn COD đã giao
+CREATE INDEX orders_cod_delivered_idx ON orders (delivered_at) WHERE status = 'DELIVERED' AND payment_method = 'COD';
+-- Danh sách đơn của nhân viên: một trạng thái, mới nhất trước, phân trang keyset
+CREATE INDEX orders_status_placed_idx ON orders (status, placed_at DESC, id DESC);
+-- CSKH tra đơn theo số điện thoại người nhận
+CREATE INDEX orders_ship_phone_idx ON orders (ship_phone_e164) WHERE ship_phone_e164 IS NOT NULL;
+-- Job ẩn danh hoá sau thời hạn lưu chứng từ
+CREATE INDEX orders_not_anonymized_idx ON orders (placed_at) WHERE anonymized_at IS NULL;
+
+CREATE TABLE order_items (
+  order_id              uuid NOT NULL REFERENCES orders(id),
+  line_no               smallint NOT NULL,
+  sku_id                uuid NOT NULL,             -- tham chiếu mềm sang catalog (có thể là SKU combo)
+  product_id            uuid NOT NULL,
+  -- Snapshot: đơn phải hiển thị đúng như lúc mua, kể cả khi sản phẩm bị đổi tên/ngừng bán
+  product_name          text NOT NULL,
+  variant_label         text NOT NULL DEFAULT '',
+  sku_code              text NOT NULL,
+  unit_price            bigint NOT NULL CHECK (unit_price &gt;= 0),
+  qty                   int    NOT NULL CHECK (qty &gt; 0),
+  line_promo_discount   bigint NOT NULL DEFAULT 0 CHECK (line_promo_discount &gt;= 0),
+  line_voucher_discount bigint NOT NULL DEFAULT 0 CHECK (line_voucher_discount &gt;= 0),
+  line_points_discount  bigint NOT NULL DEFAULT 0 CHECK (line_points_discount &gt;= 0),
+  line_total            bigint NOT NULL,
+  is_gift               boolean NOT NULL DEFAULT false,   -- quà tặng kèm (gift_rules §5.3), giá 0
+  flash_sale_id         uuid,                      -- dòng này được tính giá flash sale nào (để trả suất khi huỷ)
+  promotion_restricted  boolean NOT NULL,          -- snapshot cờ lúc mua — bằng chứng đã không khuyến mãi sai luật
+  PRIMARY KEY (order_id, line_no),
+  CONSTRAINT order_items_line_total_check CHECK (
+    line_total = unit_price * qty - line_promo_discount - line_voucher_discount - line_points_discount
+    AND line_total &gt;= 0),
+  CONSTRAINT order_items_gift_price_check CHECK (is_gift = (unit_price = 0)),
+  -- Sản phẩm hạn chế khuyến mãi: không giảm dưới mọi hình thức, không flash sale, không làm quà tặng
+  CONSTRAINT order_items_restricted_check CHECK (NOT promotion_restricted OR (
+    line_promo_discount = 0 AND line_voucher_discount = 0 AND line_points_discount = 0
+    AND NOT is_gift AND flash_sale_id IS NULL))
+);
+
+-- Lịch sử chuyển trạng thái: ai/cái gì đổi, lúc nào, vì sao — chỉ ghi thêm
+CREATE TABLE order_status_history (
+  id          uuid PRIMARY KEY,
+  order_id    uuid NOT NULL REFERENCES orders(id),
+  from_status text,
+  to_status   text NOT NULL,
+  actor       text NOT NULL,                       -- 'system:saga', 'carrier:ghn', 'admin:&lt;user_id&gt;'
+  reason      text,
+  event_id    uuid,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX order_status_history_order_idx ON order_status_history (order_id, created_at);
+
+-- Idempotency-Key (backend-plan.html §5.3)
+CREATE TABLE idempotency_keys (
+  user_id      uuid NOT NULL,
+  key          text NOT NULL CHECK (length(key) BETWEEN 16 AND 64),
+  request_hash bytea NOT NULL,                     -- SHA-256 của body chuẩn hoá → phát hiện IDEMPOTENCY_KEY_REUSED
+  status       text NOT NULL CHECK (status IN ('IN_PROGRESS','COMPLETED')),
+  order_id     uuid NOT NULL,                      -- sinh và lưu ngay lúc giành khoá (backend-plan.html §5.1 bước 0)
+  response     jsonb,                              -- payload trả lại khi gặp lại key
+  locked_until timestamptz NOT NULL,               -- hết hạn → request sau được tiếp quản
+  -- Fencing: mỗi lần tiếp quản tăng số này; mọi lần ghi của một request kèm WHERE lock_version = &lt;số của nó&gt;
+  -- → request gốc chạy chậm quá hạn không ghi đè được kết quả của request đã tiếp quản
+  lock_version int NOT NULL DEFAULT 0,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, key)
+);
+CREATE INDEX idempotency_keys_created_idx ON idempotency_keys (created_at);   -- job xoá key quá 24h
+</code></pre>
+<p><strong>Quyết định: đặt hàng phải đăng nhập</strong> (<code>orders.user_id</code> có giá trị lúc tạo). Đăng nhập bằng OTP chỉ mất vài giây, và bắt buộc đăng nhập giữ cho idempotency, &quot;đơn của tôi&quot;, điểm thưởng, quyền xoá dữ liệu đơn giản hơn nhiều. Nếu kinh doanh cần mua không đăng nhập — ghi ở <code>backend-plan.html</code> §13, đổi <code>idempotency_keys</code> sang khoá theo phiên.</p>
+<p><strong>Hoá đơn điện tử và thuế</strong> chưa có bảng (bối cảnh pháp lý ở <code>backend-plan.html</code> §13, thêm khi chốt nhà cung cấp hoá đơn — §11).</p>
+<h3 id="5-2-van-chuyen">5.2. Vận chuyển<a class="anchor" href="#5-2-van-chuyen" aria-hidden="true">#</a></h3>
+<pre><code class="language-sql">CREATE TABLE shipments (
+  id              uuid PRIMARY KEY,
+  order_id        uuid NOT NULL REFERENCES orders(id),
+  carrier         text NOT NULL CHECK (carrier IN ('GHN','GHTK','VIETTEL_POST')),
+  tracking_code   text,                            -- mã vận đơn của nhà vận chuyển
+  status          text NOT NULL CHECK (status IN (
+                    'CREATED','PICKED_UP','IN_TRANSIT','DELIVERED','DELIVERY_FAILED',
+                    'RETURNING_TO_SENDER','RETURNED','CANCELLED')),
+  fee             bigint NOT NULL CHECK (fee &gt;= 0),
+  cod_amount      bigint NOT NULL DEFAULT 0 CHECK (cod_amount &gt;= 0),   -- số tiền nhà vận chuyển thu hộ
+  weight_grams    int NOT NULL CHECK (weight_grams &gt; 0),
+  -- Webhook tới sai thứ tự: chỉ áp sự kiện mới hơn sự kiện đã áp
+  --   UPDATE shipments SET status = $s, last_event_at = $t WHERE id = $id AND (last_event_at IS NULL OR last_event_at &lt;= $t)
+  last_event_at   timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+-- Một vận đơn sống mỗi đơn, một mã vận đơn sống mỗi hãng; vận đơn đã huỷ nhả cả hai để ghi lại (B7.4b)
+CREATE UNIQUE INDEX shipments_live_idx ON shipments (order_id) WHERE status &lt;&gt; 'CANCELLED';
+CREATE UNIQUE INDEX shipments_tracking_idx ON shipments (carrier, tracking_code) WHERE status &lt;&gt; 'CANCELLED';
+
+-- Inbox webhook nhà vận chuyển: UNIQUE chặn xử lý trùng khi họ gửi lại
+CREATE TABLE shipment_events (
+  id                uuid PRIMARY KEY,
+  shipment_id       uuid NOT NULL REFERENCES shipments(id),
+  carrier_event_key text NOT NULL,                 -- id sự kiện của họ, hoặc hash(tracking_code, status, thời điểm)
+  status            text NOT NULL,
+  -- Payload gốc — để điều tra. CÓ chứa tên/số điện thoại/địa chỉ người nhận → job xoá sau 90 ngày (§10)
+  raw               jsonb,
+  raw_scrubbed_at   timestamptz,
+  occurred_at       timestamptz NOT NULL,
+  received_at       timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (shipment_id, carrier_event_key),
+  CONSTRAINT shipment_events_raw_check CHECK ((raw IS NULL) = (raw_scrubbed_at IS NOT NULL))
+);
+CREATE INDEX shipment_events_scrub_idx ON shipment_events (received_at) WHERE raw IS NOT NULL;
+
+-- Mã địa giới chính thức → mã của từng nhà vận chuyển (mỗi hãng một bộ mã riêng)
+CREATE TABLE carrier_division_map (
+  carrier       text NOT NULL,
+  division_code text NOT NULL,                     -- admin_divisions.code (database user) — bản sao dữ liệu tham chiếu
+  carrier_code  text NOT NULL,
+  PRIMARY KEY (carrier, division_code)
+);
+</code></pre>
+<h3 id="5-3-khuyen-mai-qua-tang-flash-sale">5.3. Khuyến mãi, quà tặng, flash sale<a class="anchor" href="#5-3-khuyen-mai-qua-tang-flash-sale" aria-hidden="true">#</a></h3>
+<pre><code class="language-sql">CREATE TABLE vouchers (
+  id              uuid PRIMARY KEY,
+  code            text NOT NULL UNIQUE,
+  kind            text NOT NULL CHECK (kind IN ('FIXED','PERCENT','FREE_SHIPPING')),
+  value           bigint NOT NULL CHECK (value &gt;= 0),   -- VND với FIXED/FREE_SHIPPING; phần trăm × 100 với PERCENT
+  max_discount    bigint CHECK (max_discount &gt; 0),       -- trần cho PERCENT
+  min_order_total bigint NOT NULL DEFAULT 0 CHECK (min_order_total &gt;= 0),
+  starts_at       timestamptz NOT NULL,
+  ends_at         timestamptz NOT NULL,
+  usage_limit     int CHECK (usage_limit &gt; 0),     -- NULL = không giới hạn tổng
+  per_user_limit  int NOT NULL DEFAULT 1 CHECK (per_user_limit &gt; 0),
+  used_count      int NOT NULL DEFAULT 0 CHECK (used_count &gt;= 0),
+  is_public       boolean NOT NULL DEFAULT true,   -- false = chỉ user được phát mới dùng được
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT vouchers_code_upper_check CHECK (code = upper(code)),
+  CONSTRAINT vouchers_percent_check CHECK (kind &lt;&gt; 'PERCENT' OR (value &gt;= 1 AND value &lt;= 10000 AND max_discount IS NOT NULL)),
+  CONSTRAINT vouchers_max_discount_kind_check CHECK (kind = 'PERCENT' OR max_discount IS NULL),
+  CONSTRAINT vouchers_period_check CHECK (ends_at &gt; starts_at),
+  CONSTRAINT vouchers_usage_check CHECK (usage_limit IS NULL OR used_count &lt;= usage_limit)
+);
+
+-- Voucher được phát riêng cho từng người (tab &quot;Ưu đãi của mẹ&quot;)
+CREATE TABLE voucher_assignments (
+  voucher_id  uuid NOT NULL REFERENCES vouchers(id),
+  user_id     uuid NOT NULL,
+  assigned_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (voucher_id, user_id)
+);
+CREATE INDEX voucher_assignments_user_idx ON voucher_assignments (user_id);
+
+-- Hai người duyệt (admin-security-plan.html P3b): voucher vượt ngưỡng (giảm cố định lớn, giảm % cao, giới hạn dùng lớn hoặc không giới hạn)
+-- và nâng giới hạn dùng lên mức lớn là một YÊU CẦU, chỉ chạy khi ADMIN khác duyệt, trong cùng transaction với lần duyệt. payload = voucher đã
+-- kiểm hợp lệ (voucher.create) hoặc {&quot;usage_limit&quot;: n} (voucher.usage_limit).
+CREATE TABLE pending_voucher_actions (
+  id           uuid PRIMARY KEY,
+  action       text NOT NULL CHECK (action IN ('voucher.create','voucher.usage_limit')),
+  voucher_id   uuid NOT NULL,                      -- id voucher sẽ tạo, hoặc voucher được nâng giới hạn
+  payload      jsonb NOT NULL,
+  requested_by uuid NOT NULL,                      -- user_id admin (tham chiếu mềm sang user)
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  expires_at   timestamptz NOT NULL DEFAULT now() + interval '24 hours',
+  status       text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','EXECUTED','REJECTED','VOIDED')),
+  decided_by   uuid,
+  decided_at   timestamptz,
+  CONSTRAINT pending_voucher_actions_distinct_people CHECK (decided_by IS NULL OR decided_by &lt;&gt; requested_by),
+  CONSTRAINT pending_voucher_actions_decided CHECK ((status IN ('PENDING','VOIDED')) = (decided_by IS NULL))
+);
+CREATE INDEX pending_voucher_actions_pending_idx ON pending_voucher_actions (requested_at) WHERE status = 'PENDING';
+
+-- Giới hạn dùng mỗi người: bộ đếm có điều kiện, nguyên tử — hai lần checkout cùng lúc không cùng lọt
+--   INSERT INTO voucher_user_usage VALUES ($voucher, $user, 1)
+--   ON CONFLICT (voucher_id, user_id) DO UPDATE SET used = voucher_user_usage.used + 1
+--   WHERE voucher_user_usage.used &lt; $per_user_limit;       -- 0 dòng → VOUCHER_LIMIT_REACHED
+-- Đơn huỷ → trả lượt: used = used - 1 (CHECK chặn âm)
+CREATE TABLE voucher_user_usage (
+  voucher_id uuid NOT NULL REFERENCES vouchers(id),
+  user_id    uuid NOT NULL,
+  used       int  NOT NULL CHECK (used &gt;= 0),
+  PRIMARY KEY (voucher_id, user_id)
+);
+
+CREATE TABLE voucher_redemptions (
+  voucher_id      uuid NOT NULL REFERENCES vouchers(id),
+  order_id        uuid NOT NULL REFERENCES orders(id),
+  user_id         uuid,                            -- NULL sau khi xoá tài khoản
+  discount_amount bigint NOT NULL CHECK (discount_amount &gt;= 0),
+  status          text NOT NULL CHECK (status IN ('APPLIED','REVERSED')),  -- REVERSED khi đơn huỷ
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (voucher_id, order_id)
+);
+CREATE INDEX voucher_redemptions_order_idx ON voucher_redemptions (order_id);   -- đường huỷ đơn/trả lượt
+
+-- Quà tặng kèm: mua SKU X (hoặc đơn từ N đồng) tặng SKU Y. Không áp cho giỏ có sản phẩm hạn chế khuyến mãi
+CREATE TABLE gift_rules (
+  id              uuid PRIMARY KEY,
+  name            text NOT NULL,
+  trigger_sku_id  uuid,
+  min_order_total bigint CHECK (min_order_total &gt; 0),
+  gift_sku_id     uuid NOT NULL,
+  gift_qty        int  NOT NULL CHECK (gift_qty &gt; 0),
+  starts_at       timestamptz NOT NULL,
+  ends_at         timestamptz NOT NULL,
+  CONSTRAINT gift_rules_trigger_check CHECK ((trigger_sku_id IS NULL) &lt;&gt; (min_order_total IS NULL)),
+  CONSTRAINT gift_rules_period_check CHECK (ends_at &gt; starts_at)
+);
+
+CREATE TABLE flash_sales (
+  id        uuid PRIMARY KEY,
+  name      text NOT NULL,
+  starts_at timestamptz NOT NULL,
+  ends_at   timestamptz NOT NULL,
+  CONSTRAINT flash_sales_period_check CHECK (ends_at &gt; starts_at)
+);
+
+-- Suất flash sale: Postgres là nguồn sự thật (sold ≤ quota). Giá sale nằm ở catalog.sku_price_schedules,
+-- nhưng &quot;dòng này có được giá sale không&quot; do order quyết định bằng câu UPDATE dưới đây, trong transaction đặt hàng:
+--   UPDATE flash_sale_items i SET sold = i.sold + $qty FROM flash_sales s
+--   WHERE i.flash_sale_id = $fs AND i.sku_id = $sku AND s.id = i.flash_sale_id AND i.sale_price = $price
+--     AND i.sold + $qty &lt;= i.quota AND clock_timestamp() &gt;= s.starts_at AND clock_timestamp() &lt; s.ends_at;   -- 0 dòng → PRICE_CHANGED kèm giá thường
+-- Đơn huỷ → sold = sold - qty. Redis chỉ là bộ lọc trước, tự nạp lại từ quota - sold (§7.2)
+CREATE TABLE flash_sale_items (
+  flash_sale_id  uuid NOT NULL REFERENCES flash_sales(id),
+  sku_id         uuid NOT NULL,
+  sale_price     bigint NOT NULL CHECK (sale_price &gt; 0),  -- order giữ điều khoản; catalog.sku_price_schedules chỉ là giá hiển thị
+  quota          int NOT NULL CHECK (quota &gt; 0),
+  sold           int NOT NULL DEFAULT 0 CHECK (sold &gt;= 0),
+  per_user_limit int NOT NULL DEFAULT 2 CHECK (per_user_limit &gt; 0),
+  PRIMARY KEY (flash_sale_id, sku_id),
+  CONSTRAINT flash_sale_items_sold_within_quota_check CHECK (sold &lt;= quota)
+);
+
+-- Giới hạn mua mỗi người (backend-plan.html §5.2)
+CREATE TABLE flash_sale_purchases (
+  flash_sale_id uuid NOT NULL,
+  sku_id        uuid NOT NULL,
+  user_id       uuid NOT NULL,
+  qty           int NOT NULL CHECK (qty &gt; 0),
+  PRIMARY KEY (flash_sale_id, sku_id, user_id),
+  FOREIGN KEY (flash_sale_id, sku_id) REFERENCES flash_sale_items(flash_sale_id, sku_id)
+);
+-- INSERT ... ON CONFLICT (flash_sale_id, sku_id, user_id)
+--   DO UPDATE SET qty = flash_sale_purchases.qty + EXCLUDED.qty
+--   WHERE flash_sale_purchases.qty + EXCLUDED.qty &lt;= $per_user_limit
+-- 0 dòng = vượt giới hạn → PURCHASE_LIMIT_EXCEEDED.
+-- Nhánh INSERT (lần mua đầu) không đi qua WHERE của DO UPDATE → app từ chối qty &gt; per_user_limit trước khi chạy.
+</code></pre>
+<p><strong>Vì sao voucher, flash sale và điểm thưởng nằm trong <code>order</code></strong>: dùng chúng là một phần của <strong>cùng transaction</strong> với việc tạo đơn. Đặt ở service khác thì checkout có thêm các bước saga phải bù trừ — thêm chỗ có thể lệch mà không mang lại gì ở quy mô này (<code>backend-plan.html</code> §12).</p>
+<h3 id="5-4-diem-thuong-hang-thanh-vien">5.4. Điểm thưởng &amp; hạng thành viên<a class="anchor" href="#5-4-diem-thuong-hang-thanh-vien" aria-hidden="true">#</a></h3>
+<pre><code class="language-sql">-- Bất biến: loyalty_accounts.balance = Σ loyalty_ledger.delta = Σ loyalty_lots.points_remaining.
+CREATE TABLE loyalty_accounts (
+  user_id    uuid PRIMARY KEY,
+  balance    int  NOT NULL DEFAULT 0 CHECK (balance &gt;= 0),
+  tier       text NOT NULL DEFAULT 'MEMBER' CHECK (tier IN ('MEMBER','SILVER','GOLD')),
+  version    int  NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Mỗi lần tích điểm là một &quot;lô&quot; có hạn dùng; tiêu điểm trừ lô hết hạn sớm nhất trước. UNIQUE (order_id): một đơn một lô, tích hai lần không được
+CREATE TABLE loyalty_lots (
+  id               uuid PRIMARY KEY,
+  user_id          uuid NOT NULL REFERENCES loyalty_accounts(user_id),
+  order_id         uuid UNIQUE REFERENCES orders(id),
+  points_earned    int  NOT NULL CHECK (points_earned &gt; 0),
+  points_remaining int  NOT NULL CHECK (points_remaining &gt;= 0),
+  expires_at       timestamptz NOT NULL,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT loyalty_lots_remaining_check CHECK (points_remaining &lt;= points_earned)
+);
+CREATE INDEX loyalty_lots_spend_idx ON loyalty_lots (user_id, expires_at) WHERE points_remaining &gt; 0;
+CREATE INDEX loyalty_lots_expiry_idx ON loyalty_lots (expires_at) WHERE points_remaining &gt; 0;
+
+-- Sổ cái chỉ ghi thêm (role runtime không UPDATE). Hai index UNIQUE một phần chặn làm hai lần cùng một việc cho một đơn;
+-- ADJUST và EXPIRE không bị chặn (có thể có nhiều dòng)
+CREATE TABLE loyalty_ledger (
+  id         uuid PRIMARY KEY,
+  user_id    uuid NOT NULL REFERENCES loyalty_accounts(user_id),
+  delta      int  NOT NULL CHECK (delta &lt;&gt; 0),
+  reason     text NOT NULL CHECK (reason IN ('EARN_ORDER','REDEEM_ORDER','REVERSE_EARN','REVERSE_REDEEM','EXPIRE','ADJUST')),
+  order_id   uuid REFERENCES orders(id),
+  lot_id     uuid REFERENCES loyalty_lots(id),
+  note       text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX loyalty_ledger_once_idx ON loyalty_ledger (order_id, reason) WHERE reason IN ('EARN_ORDER','REVERSE_EARN');
+CREATE UNIQUE INDEX loyalty_ledger_lot_once_idx ON loyalty_ledger (order_id, reason, lot_id) WHERE reason IN ('REDEEM_ORDER','REVERSE_REDEEM');
+CREATE INDEX loyalty_ledger_user_idx ON loyalty_ledger (user_id, created_at DESC);
+</code></pre>
+<ul>
+<li><strong>Tích</strong> khi đơn <code>DELIVERED</code> (không phải lúc đặt — bom hàng thì không được điểm): tạo một lô, <code>EARN_ORDER</code> — 1 điểm cho mỗi 1.000 đ khách trả trên các dòng không hạn chế, không quà; <code>floor</code>; hạn 12 tháng.</li>
+<li><strong>Tiêu</strong> khi đặt đơn dùng điểm: trừ các lô theo <code>expires_at</code> tăng dần, <code>REDEEM_ORDER</code>. Đơn huỷ → hoàn về đúng các lô đã trừ, <code>REVERSE_REDEEM</code>.</li>
+<li><strong>Thu hồi khi trả hàng</strong> (<code>REVERSE_EARN</code>): trừ phần còn lại của lô đã tích từ đơn đó. <strong>Nếu khách đã tiêu mất phần điểm đó thì số dư hạ về 0, không âm</strong>; phần thiếu ghi một dòng <code>ADJUST</code> (có <code>note</code>) để đối soát. Chính sách này đã chốt — số dư không bao giờ âm, dễ giải thích với khách. Ghi <code>ADJUST</code> <strong>trước</strong> <code>REVERSE_EARN</code> (số dư không âm giữa hai dòng) và đóng lô (<code>expires_at = now()</code>) để điểm hoàn về sau khi huỷ đơn đã dùng điểm không &quot;sống lại&quot;.</li>
+<li><strong>Hết hạn</strong>: job hằng ngày đưa lô quá hạn về 0, <code>EXPIRE</code>.</li>
+</ul>
+<hr />
+<h2 id="6-payment-content-notification">6. <code>payment</code>, <code>content</code>, <code>notification</code><a class="anchor" href="#6-payment-content-notification" aria-hidden="true">#</a></h2>
+<h3 id="6-1-payment">6.1. <code>payment</code><a class="anchor" href="#6-1-payment" aria-hidden="true">#</a></h3>
+<pre><code class="language-sql">CREATE TABLE payments (
+  id                      uuid PRIMARY KEY,
+  order_id                uuid NOT NULL,           -- tham chiếu mềm sang order
+  attempt_no              smallint NOT NULL DEFAULT 1,   -- khách thử thanh toán lại sau khi thất bại
+  method                  text NOT NULL CHECK (method IN ('COD','VNPAY','MOMO','ZALOPAY')),  -- ZERO_TOTAL không tạo payment
+  status                  text NOT NULL CHECK (status IN (
+                            'PENDING','SUCCEEDED','SUCCEEDED_ORPHAN','FAILED','EXPIRED',
+                            'PENDING_COD','COD_COLLECTED','COD_FAILED')),
+  amount                  bigint NOT NULL CHECK (amount &gt; 0),
+  -- Tổng đã hoàn: một cột trên đúng dòng giao dịch → DB bảo đảm &quot;hoàn không vượt số đã trả&quot;
+  refunded_total          bigint NOT NULL DEFAULT 0 CHECK (refunded_total &gt;= 0),
+  provider_txn_ref        text,                    -- mã mình gửi cổng (vnp_TxnRef) — cổng trả lại trong IPN
+  provider_transaction_no text,                    -- mã giao dịch phía cổng
+  provider_transaction_date timestamptz,           -- ngày giao dịch phía cổng: querydr và hoàn tiền của VNPay cần cả hai
+  expires_at              timestamptz,             -- hạn thanh toán ở cổng: 10 phút (backend-plan.html §5.1)
+  succeeded_at            timestamptz,
+  version                 int NOT NULL DEFAULT 0,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (order_id, attempt_no),                   -- CreatePayment idempotent theo (order_id, attempt_no)
+  UNIQUE (method, provider_txn_ref),
+  CONSTRAINT payments_refund_check CHECK (refunded_total &lt;= amount)
+);
+-- Tối đa một giao dịch đang mở cho mỗi đơn
+CREATE UNIQUE INDEX payments_one_open_per_order_key
+  ON payments (order_id) WHERE status IN ('PENDING','PENDING_COD');
+-- Tối đa một giao dịch &quot;được ghi nhận là tiền của đơn&quot;. Tiền về cho một lần thử đã bị thay thế
+-- (callback trễ của lần thử 1 sau khi đã mở lần thử 2) → SUCCEEDED_ORPHAN → tự động hoàn tiền
+CREATE UNIQUE INDEX payments_one_accounted_per_order_key
+  ON payments (order_id) WHERE status IN ('SUCCEEDED','COD_COLLECTED');
+CREATE INDEX payments_pending_expiry_idx ON payments (expires_at) WHERE status = 'PENDING';
+CREATE INDEX payments_orphan_idx ON payments (created_at) WHERE status = 'SUCCEEDED_ORPHAN' AND refunded_total &lt; amount;
+
+-- Inbox callback (IPN): lưu MỌI callback, kể cả sai chữ ký — bằng chứng khi tranh chấp.
+-- Chống trùng CHỈ tính callback có chữ ký hợp lệ: nếu tính cả callback giả, kẻ gian gửi trước một callback
+-- giả với cùng mã giao dịch là callback thật bị bỏ qua (đã tái hiện trước khi sửa).
+-- dedup_key = vnp_TxnRef:vnp_TransactionStatus (TxnRef là mã của mình): vnp_TransactionNo có thể bằng 0 khi khách huỷ,
+-- dùng nó thì callback huỷ của hai đơn khác nhau trùng khoá.
+CREATE TABLE provider_callbacks (
+  id              uuid PRIMARY KEY,
+  provider        text NOT NULL,
+  dedup_key       text NOT NULL,                   -- mã giao dịch của mình (vnp_TxnRef) + trạng thái cổng báo
+  payment_id      uuid REFERENCES payments(id),    -- NULL nếu không khớp giao dịch nào
+  payload         jsonb NOT NULL,
+  signature_valid boolean NOT NULL,
+  amount_matches  boolean,                         -- vnp_Amount = amount × 100 (backend-plan.html §5.6)
+  received_at     timestamptz NOT NULL DEFAULT now(),
+  processed_at    timestamptz
+);
+CREATE UNIQUE INDEX provider_callbacks_dedup_key ON provider_callbacks (provider, dedup_key) WHERE signature_valid;
+CREATE INDEX provider_callbacks_payment_idx ON provider_callbacks (payment_id);
+-- Đếm callback sai chữ ký trong phút vừa qua (trần ghi) không quét cả bảng
+CREATE INDEX provider_callbacks_rejected_idx ON provider_callbacks (received_at) WHERE NOT signature_valid;
+
+CREATE TABLE refunds (
+  id                  uuid PRIMARY KEY,
+  payment_id          uuid NOT NULL REFERENCES payments(id),
+  amount              bigint NOT NULL CHECK (amount &gt; 0),
+  status              text NOT NULL CHECK (status IN ('PENDING','SUCCEEDED','FAILED')),
+  reason              text NOT NULL CHECK (reason IN ('ORDER_CANCELLED','OUT_OF_STOCK_AFTER_PAYMENT','ORPHAN_PAYMENT','RETURN','GOODWILL')),
+  provider_refund_ref text,
+  idempotency_key     uuid NOT NULL UNIQUE,        -- gửi lại yêu cầu hoàn tiền không hoàn hai lần
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  completed_at        timestamptz
+);
+CREATE INDEX refunds_payment_idx ON refunds (payment_id);
+-- Tạo refund: trong cùng transaction
+--   UPDATE payments SET refunded_total = refunded_total + $amount WHERE id = $p   (CHECK chặn vượt amount)
+-- Refund FAILED → trả lại refunded_total. Trạng thái hoàn tiền nằm ở bảng refunds, không lặp lại trong payments.status.
+
+-- Đối soát tiền thu hộ COD với nhà vận chuyển (backend-plan.html §5.9). Cộng dồn theo đơn: một đơn có thể nằm trong nhiều
+-- bảng kê (hãng trả thiếu rồi bù), đủ tiền thì COD_COLLECTED, thừa hoặc trùng thì báo OVERPAID.
+CREATE TABLE cod_settlements (
+  id            uuid PRIMARY KEY,
+  carrier       text NOT NULL,
+  statement_ref text NOT NULL,                     -- mã bảng kê của nhà vận chuyển
+  period_start  date NOT NULL,
+  period_end    date NOT NULL,
+  total_amount  bigint NOT NULL CHECK (total_amount &gt;= 0),
+  imported_at   timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (carrier, statement_ref)
+);
+CREATE TABLE cod_settlement_lines (
+  settlement_id uuid NOT NULL REFERENCES cod_settlements(id),
+  order_id      uuid NOT NULL,
+  amount        bigint NOT NULL CHECK (amount &gt;= 0),
+  PRIMARY KEY (settlement_id, order_id)
+);
+CREATE INDEX cod_settlement_lines_order_idx ON cod_settlement_lines (order_id);  -- tổng đã đối soát của một đơn
+
+-- Kết quả đối soát với báo cáo của cổng (backend-steps.html B7.3)
+CREATE TABLE reconciliation_mismatches (
+  id          uuid PRIMARY KEY,
+  run_date    date NOT NULL,
+  provider    text NOT NULL,
+  payment_id  uuid,
+  kind        text NOT NULL CHECK (kind IN ('MISSING_LOCAL','MISSING_PROVIDER','AMOUNT_DIFF','STATUS_DIFF')),
+  details     jsonb NOT NULL,
+  resolved_at timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+</code></pre>
+<p><code>payments</code> <strong>không có dữ liệu cá nhân</strong> (không tên, không số thẻ — <code>backend-plan.html</code> §5.6). Hoàn tiền cho đơn COD cần thông tin chuyển khoản của khách — là dữ liệu cá nhân, chưa mô hình hoá (§11).</p>
+<h3 id="6-2-content">6.2. <code>content</code><a class="anchor" href="#6-2-content" aria-hidden="true">#</a></h3>
+<pre><code class="language-sql">CREATE TABLE authors (
+  id   uuid PRIMARY KEY,
+  name text NOT NULL CONSTRAINT authors_name_length CHECK (length(name) BETWEEN 1 AND 100),
+  role jsonb NOT NULL DEFAULT '{}'                 -- {&quot;vi&quot;: &quot;Chuyên gia dinh dưỡng&quot;, &quot;en&quot;: &quot;Nutritionist&quot;}
+);
+
+CREATE TABLE articles (
+  id              uuid PRIMARY KEY,
+  author_id       uuid NOT NULL REFERENCES authors(id),
+  status          text NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','PUBLISHED','ARCHIVED')),
+  cover_image_key text,
+  read_minutes    smallint NOT NULL CHECK (read_minutes &gt; 0),
+  view_count      bigint NOT NULL DEFAULT 0,       -- đồng bộ từ bộ đếm Redis (§7.2), không UPDATE mỗi lượt xem
+  version         int NOT NULL DEFAULT 0,          -- khoá lạc quan (§1)
+  published_at    timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT articles_published_check CHECK (status &lt;&gt; 'PUBLISHED' OR published_at IS NOT NULL)
+);
+-- id DESC too: the keyset of the public list sorts (published_at DESC, id DESC), which (…, id) cannot serve
+CREATE INDEX articles_published_idx ON articles (published_at DESC, id DESC) WHERE status = 'PUBLISHED';
+
+CREATE TABLE article_translations (
+  article_id uuid NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+  locale     text NOT NULL CHECK (locale IN ('vi','en')),
+  title      text NOT NULL CHECK (length(title) &lt;= 200),
+  slug       text NOT NULL CONSTRAINT article_translations_slug_format CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND length(slug) &lt;= 200),
+  excerpt    text NOT NULL CHECK (length(excerpt) &lt;= 500),
+  -- Nội dung dạng block (heading/text/quote/list — khớp ArticleBlock của frontend): đọc cả cục → jsonb (§1)
+  body       jsonb NOT NULL CHECK (jsonb_typeof(body) = 'array') CONSTRAINT article_translations_body_size CHECK (octet_length(body::text) &lt;= 65536),
+  PRIMARY KEY (article_id, locale),
+  UNIQUE (locale, slug)
+);
+
+CREATE TABLE article_slug_history (
+  locale     text NOT NULL,
+  old_slug   text NOT NULL,
+  article_id uuid NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+  PRIMARY KEY (locale, old_slug)
+);
+
+CREATE TABLE tags (
+  id    uuid PRIMARY KEY,
+  slug  text NOT NULL UNIQUE,
+  names jsonb NOT NULL                             -- {&quot;vi&quot;: &quot;Ăn dặm&quot;, &quot;en&quot;: &quot;Weaning&quot;}
+);
+CREATE TABLE article_tags (
+  article_id uuid NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+  tag_id     uuid NOT NULL REFERENCES tags(id),
+  PRIMARY KEY (article_id, tag_id)
+);
+CREATE INDEX article_tags_tag_idx ON article_tags (tag_id);
+</code></pre>
+<p><strong>Ngôn ngữ</strong> (ngoại lệ có lý do của quy ước <code>en</code> bắt buộc ở §1): bài viết gốc bằng tiếng Việt nên <strong><code>vi</code> là bản bắt buộc</strong> (DB không ép: API viết ở PR2 phải kiểm trước khi đăng, bài thiếu <code>vi</code> hiện bị loại khỏi mọi lệnh đọc); đọc ngôn ngữ thiếu bản dịch thì trả nguyên bản <code>vi</code> và báo <code>locale</code> thực. Slug tìm được ở mọi ngôn ngữ và trong <code>article_slug_history</code> (nút đổi ngôn ngữ giữ nguyên đường dẫn), như catalog. <code>content_app</code> không có DELETE trên <code>authors</code>, <code>articles</code>, <code>article_translations</code>, <code>tags</code> (bài được lưu trữ, không xoá); chỉ <code>article_tags</code> và <code>article_slug_history</code> xoá được dòng. Không có <code>user_id</code> ở đâu trong database này nên không có dòng nào ở §10. <strong>Bất biến (B8.1 PR2)</strong>: bài nào cũng có bản <code>vi</code> — <code>CreateArticle</code> bắt buộc và không có DELETE trên <code>article_translations</code> — nên đăng bài không cần kiểm lại. <code>content</code> có thêm <code>admin_audit_log</code> (§1.1; chỉ INSERT/SELECT cho <code>content_app</code>) cho API của biên tập viên; before/after chỉ ghi id, trạng thái, slug — không ghi nội dung bài hay tên tác giả. Ghi slug luôn qua khoá advisory chung của <code>content</code> (slug tìm được ở mọi ngôn ngữ và trong lịch sử, nên &quot;slug này còn trống&quot; phải đúng cho tới lúc commit).</p>
+<h3 id="6-3-notification">6.3. <code>notification</code><a class="anchor" href="#6-3-notification" aria-hidden="true">#</a></h3>
+<pre><code class="language-sql">CREATE TABLE notifications (
+  id                  uuid PRIMARY KEY,
+  event_id            uuid NOT NULL,               -- the event that asked for it
+  order_id            uuid NOT NULL,               -- what the message is about (support looks messages up by order)
+  template_key        text NOT NULL CHECK (template_key IN ('order_confirmed','order_cancelled','payment_refunded')),
+  channel             text NOT NULL CHECK (channel IN ('ZNS')),
+  params              jsonb NOT NULL DEFAULT '{}', -- values that are not personal: the reason code, the refund's amount
+  status              text NOT NULL CHECK (status IN ('QUEUED','FAILED','SENT','SKIPPED','DEAD')),
+  attempts            smallint NOT NULL DEFAULT 0, -- failed sends: only the provider's errors count
+  claims              int NOT NULL DEFAULT 0,      -- how many times a sender took it: fences a slow sender's late result
+  next_attempt_at     timestamptz NOT NULL DEFAULT now(),
+  provider_message_id text,
+  last_error          text CONSTRAINT notifications_last_error_length CHECK (length(last_error) &lt;= 100), -- a short code, never a phone
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  sent_at             timestamptz,
+  UNIQUE (event_id, template_key, channel)         -- one event never makes two messages of a kind
+);
+CREATE INDEX notifications_due_idx ON notifications (next_attempt_at) WHERE status IN ('QUEUED','FAILED');
+CREATE INDEX notifications_order_idx ON notifications (order_id);
+</code></pre>
+<p><code>notification</code> không giữ dữ liệu cá nhân và không có <code>user_id</code>: số điện thoại và việc người dùng có bật tin <code>ORDER</code> (<code>user.notification_preferences</code>, mặc định bật) hỏi <code>user</code> bằng gRPC, tên/số/tổng tiền của đơn hỏi <code>order</code>, đều <strong>lúc gửi</strong> (không giữ bản sao, không lưu nội dung đã điền). <code>params</code> chỉ chứa mã lý do và số tiền hoàn của event. Tin có 3 loại (từ <code>order.confirmed</code>, <code>order.cancelled</code>, <code>payment.refunded</code>); đơn bị huỷ vì khách bỏ thanh toán (<code>PAYMENT_FAILED</code>, <code>PAYMENT_EXPIRED</code>) không có tin. Event cũ hơn 1 giờ lúc ghi → <code>SKIPPED</code> (<code>STALE</code>); tin chưa gửi được sau 24 giờ → <code>DEAD</code> (<code>EXPIRED</code>). Chỉ lỗi của nhà cung cấp tính vào <code>attempts</code> (tối đa 8, backoff 1 phút nhân đôi, trần 1 giờ); <code>order</code>/<code>user</code> không trả lời thì thử lại mà không tính. <code>claims</code> + <code>next_attempt_at</code> là lease: một bên gửi lấy một dòng, gửi ngoài transaction, ghi kết quả có rào <code>claims</code>. <code>notification_app</code> không có DELETE trên <code>notifications</code>. Bảng <code>notification_templates</code> (template ZNS đã duyệt) <strong>chưa tạo</strong>, chờ nhà cung cấp thật.</p>
+<h3 id="6-4-khong-co-database-gateway-tracking-unleash-tu-quan">6.4. Không có database: <code>gateway</code>, <code>tracking</code>; Unleash tự quản<a class="anchor" href="#6-4-khong-co-database-gateway-tracking-unleash-tu-quan" aria-hidden="true">#</a></h3>
+<ul>
+<li><code>gateway</code>, <code>tracking</code>: không database (<code>backend-plan.html</code> §2). Trạng thái consent của <code>tracking</code> nằm ở Kafka compacted topic (§9).</li>
+<li><strong>Unleash</strong>: database <code>unleash</code> + role riêng trên cùng cụm Postgres, <strong>schema do Unleash tự migrate</strong> — không viết tay, không sửa tay (<code>backend-plan.html</code> §9.6). <strong>Ngoại lệ quy tắc hai role</strong>: chỉ <strong>một</strong> role <code>unleash</code>, sở hữu database (và qua đó schema <code>public</code>, PG15+) — Unleash migrate lúc khởi động bằng chính role runtime nên không tách được <code>_migrator</code>/<code>_app</code>. Vẫn <code>REVOKE</code> khỏi PUBLIC, <code>CONNECTION LIMIT 6</code>, <code>statement_timeout 30s</code> (<code>infra/postgres/init/04-unleash.sh</code>); mật khẩu sinh ngẫu nhiên, nằm ở Vault KV (<code>secret/unleash</code>).</li>
+</ul>
+<hr />
+<h2 id="7-nosql-key-value-redis-dragonfly">7. NoSQL key-value — Redis / Dragonfly<a class="anchor" href="#7-nosql-key-value-redis-dragonfly" aria-hidden="true">#</a></h2>
+<h3 id="7-1-luat-so-mot-khong-co-gi-o-day-duoc-phep-la-nguon-su-that">7.1. Luật số một: không có gì ở đây được phép là nguồn sự thật<a class="anchor" href="#7-1-luat-so-mot-khong-co-gi-o-day-duoc-phep-la-nguon-su-that" aria-hidden="true">#</a></h3>
+<p>Cùng một instance vừa làm cache vừa giữ bộ đếm. Khi đầy RAM, Redis <strong>tự xoá key</strong> (eviction); khi khởi động lại mà không bật persistence, <strong>mất hết</strong>. Vì vậy mỗi key dưới đây đã được kiểm tra câu hỏi &quot;mất key này thì sao?&quot; — và câu trả lời phải là &quot;chậm hơn hoặc mất một chút tiện lợi, không sai dữ liệu, <strong>không chặn bán hàng</strong>&quot;. Thứ nào mất mà gây sai (ngân sách OTP, idempotency, giỏ hàng, <strong>suất flash sale</strong>) <strong>nằm ở Postgres</strong>.</p>
+<p>Cấu hình:</p>
+<ul>
+<li><strong><code>maxmemory</code></strong> = ~80% giới hạn container, <strong><code>maxmemory-policy allkeys-lru</code></strong>: đầy thì xoá key ít dùng nhất. (<code>noeviction</code> sai cho cache — đầy là mọi lệnh ghi lỗi.)</li>
+<li><strong>Không bật persistence</strong> (không RDB, không AOF): cache khởi động lại rỗng là hành vi đúng, và tiết kiệm IO đĩa.</li>
+<li><strong>Cờ thật trong compose (dev)</strong>: Redis <code>--maxmemory 256mb --maxmemory-policy allkeys-lru --save '' --appendonly no</code> (mặc định của image là <code>save 3600 1 300 100 60 10000</code>, không giới hạn bộ nhớ, <code>noeviction</code> — sai cả ba). Dragonfly (<code>docker-compose.dragonfly.yml</code>) <code>--proactor_threads=2 --maxmemory=512mb --cache_mode=true --dbfilename=</code> (mặc định của nó chụp snapshot lúc tắt và nạp lại lúc bật; <code>cache_mode=false</code> thì đầy là lỗi <code>OOM</code>). <code>cache_mode</code> <strong>không phải LRU</strong> và việc xoá key có thể <strong>trễ so với một đợt ghi dồn</strong>: đo được hàng chục nghìn lỗi <code>OOM</code> khi ghi 80 nghìn key vào cache gần đầy — caller coi đó như cache chết (catalog bỏ qua cache, gateway fail-open), dữ liệu không sai.</li>
+<li><strong>Mọi key đều có TTL</strong> — kể cả key &quot;gần như vĩnh viễn&quot; (ví dụ 24h). Không có TTL = rò rỉ bộ nhớ chậm không ai thấy.</li>
+<li>Cảnh báo khi <code>evicted_keys</code> tăng đều: dấu hiệu cache quá nhỏ.</li>
+</ul>
+<h3 id="7-2-bang-key">7.2. Bảng key<a class="anchor" href="#7-2-bang-key" aria-hidden="true">#</a></h3>
+<p>Khoá có tiền tố service (<code>backend-plan.html</code> §4.4), dấu <code>:</code> phân cấp:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Kiểu</th>
+<th>TTL</th>
+<th>Ai ghi → ai đọc</th>
+<th>Mất thì sao</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>catalog:product:v1:{product_id}:{locale}</code></td>
+<td>String (JSON của <code>model.Product</code>; tăng <code>v1</code> khi đổi cấu trúc)</td>
+<td>5 phút</td>
+<td>catalog</td>
+<td>Đọc Postgres, chậm hơn (<code>singleflight</code> chống stampede)</td>
+</tr>
+<tr>
+<td><code>catalog:slug:v1:{locale}:{slug}</code></td>
+<td>String (product_id)</td>
+<td>1 giờ</td>
+<td>catalog</td>
+<td>Như trên</td>
+</tr>
+<tr>
+<td><code>catalog:category-tree:{locale}</code></td>
+<td>String</td>
+<td>10 phút</td>
+<td>catalog</td>
+<td>Như trên</td>
+</tr>
+<tr>
+<td><code>catalog:price:{sku_id}</code></td>
+<td>String (bigint)</td>
+<td><strong>3 giây</strong></td>
+<td>catalog</td>
+<td>Như trên — TTL cực ngắn vì giá (<code>backend-plan.html</code> §4.4)</td>
+</tr>
+<tr>
+<td><code>order:flash:{flash_sale_id}:{sku_id}</code> (chưa làm — B11)</td>
+<td>String (số suất còn lại)</td>
+<td>tới hết flash sale + 1h</td>
+<td>order (Lua, dưới)</td>
+<td>Script tự nạp lại từ Postgres (<code>quota - sold</code>) → chậm một lần, <strong>không chặn ai, không bán quá</strong> (suất thật ở <code>flash_sale_items</code>, §5.3)</td>
+</tr>
+<tr>
+<td><code>gateway:rl:{field}:{client}</code></td>
+<td>String (ms, lúc bucket đầy lại — GCRA, không có cửa sổ)</td>
+<td>tới lúc bucket đầy lại (<code>PX</code>)</td>
+<td>gateway</td>
+<td>Giới hạn được đặt lại → fail-open (<code>backend-plan.html</code> §6.2)</td>
+</tr>
+<tr>
+<td><code>gateway:rl:admin-auth:{ip}</code></td>
+<td>String (ms, lúc bucket đầy lại — GCRA)</td>
+<td>tới lúc bucket đầy lại (<code>PX</code>)</td>
+<td>gateway (<code>staff-api</code>, B4.6b2)</td>
+<td>Một bucket chung 10 lần + 1 lần/6 giây cho <code>login/begin</code> và <code>register/begin</code> của một IP (/64 với IPv6); mất = đặt lại → fail-open. Sau Envoy, IP chỉ đúng khi có <code>X-Edge-Secret</code> (B9) — không thì mọi người dùng chung một bucket</td>
+</tr>
+<tr>
+<td><code>otp:{request_id}</code></td>
+<td>Hash <code>{phone_hash, code_hmac, attempts, purpose}</code></td>
+<td>5 phút</td>
+<td>user</td>
+<td>Khách xin OTP mới. <code>attempts</code> nằm cùng hash với mã → bị xoá thì mã cũng mất. <strong>Không lưu số điện thoại dạng rõ</strong> — lúc xác minh, client gửi lại số điện thoại, server so <code>phone_hash</code></td>
+</tr>
+<tr>
+<td><code>otp:cooldown:{phone_hash}</code></td>
+<td>String</td>
+<td>60 giây</td>
+<td>user</td>
+<td>Khách xin lại sớm hơn một chút — ngân sách toàn hệ thống vẫn ở Postgres (§3.2) chặn lạm dụng</td>
+</tr>
+<tr>
+<td><code>otp:phone:{phone_hash}</code></td>
+<td>String (counter)</td>
+<td>1 giờ (từ lần đầu)</td>
+<td>user (Lua <code>otp_store.lua</code>)</td>
+<td>Số đó được xin thêm tối đa 5 mã/giờ nữa — ngân sách toàn hệ thống (§3.2) vẫn chặn ở Postgres. <code>phone_hash</code> = HMAC-SHA256 có khoá của số E.164, không phải số</td>
+</tr>
+<tr>
+<td><code>otp:cooldown:DELETE_ACCOUNT:{phone_hash}</code>, <code>otp:phone:DELETE_ACCOUNT:{phone_hash}</code></td>
+<td>String / String (counter)</td>
+<td>60 giây / 1 giờ</td>
+<td>user (cùng <code>otp_store.lua</code>)</td>
+<td>Bộ đếm <strong>riêng</strong> cho mã xoá tài khoản (B4.5c), tối đa <strong>2 mã/giờ</strong> (<code>NonSignInSendsPerHr</code>): người gọi đã đăng nhập (có thể là token bị đánh cắp) không được làm đầy hạn mức đăng nhập của chủ số. Key của đăng nhập giữ nguyên. Ngân sách gửi toàn hệ thống (Postgres) vẫn dùng chung</td>
+</tr>
+<tr>
+<td><code>otp:ip:{ip}</code></td>
+<td>String (counter)</td>
+<td>1 giờ (từ lần đầu)</td>
+<td>user (Lua <code>otp_ip.lua</code>, chạy <strong>trước</strong> Turnstile)</td>
+<td>IP đó được xin thêm tối đa <strong>200</strong> lần/giờ (IPv6 tính theo /64) — chỉ là chốt chặn lũ trước Turnstile, <strong>không</strong> là giới hạn chặt vì NAT của nhà mạng VN (CGNAT, <code>backend-plan.html</code> §6.2) gộp hàng nghìn người vào một IP; giới hạn chặt là theo số và ngân sách toàn hệ thống. Cùng hậu quả như trên</td>
+</tr>
+<tr>
+<td><code>content:views:{article_id}</code></td>
+<td>String (counter)</td>
+<td>2 giờ</td>
+<td>content (<code>INCR</code>) → job flush vào <code>articles.view_count</code> mỗi 15 phút</td>
+<td>Mất vài phút lượt xem — chấp nhận được với một con số hiển thị</td>
+</tr>
+<tr>
+<td><code>gateway:jwks</code></td>
+<td>String</td>
+<td>10 phút</td>
+<td>gateway</td>
+<td>Tải lại JWKS từ <code>user</code> (<code>backend-plan.html</code> §6.1)</td>
+</tr>
+<tr>
+<td><code>admin:enroll:{sha256(mã)}</code></td>
+<td>String (user_id)</td>
+<td>15 phút</td>
+<td>user (lệnh vận hành <code>-enroll-passkey</code>, B4.6b) → user (đọc, rồi <code>GETDEL</code> khi đăng ký xong)</td>
+<td>Mã đăng ký passkey (128 bit, base32) mất thì người vận hành cấp mã mới. Chỉ lưu hash; không bao giờ ở log</td>
+</tr>
+<tr>
+<td><code>admin:ceremony:{id}</code></td>
+<td>String (JSON <code>webauthn.SessionData</code> + user_id, mã, OTP request)</td>
+<td>5 phút</td>
+<td>user (begin) → user (finish, <strong><code>GETDEL</code></strong>: dùng một lần)</td>
+<td>Phải làm lại từ đầu (begin). Một ceremony hỏng cũng bị huỷ: challenge không bao giờ được đưa ra hai lần</td>
+</tr>
+<tr>
+<td><code>admin:session:{sha256(token)}</code></td>
+<td>String (JSON <code>{user_id, created}</code>)</td>
+<td>30 phút rảnh, gia hạn mỗi refresh, <strong>tối đa 8 giờ</strong> từ lúc đăng nhập</td>
+<td>user</td>
+<td>Phiên mất = <strong>phải đăng nhập lại bằng passkey</strong></td>
+</tr>
+<tr>
+<td><code>admin:stepup:{id}</code></td>
+<td>String (JSON <code>{user_id, sid, binding, verified, session}</code>)</td>
+<td>2 phút</td>
+<td>user (begin → finish đánh dấu <code>verified</code> → consume bằng <strong><code>GETDEL</code></strong>)</td>
+<td>Phải xin step-up mới; bị tiêu kể cả khi request phía sau thất bại (<code>admin-security-plan.html</code> P2)</td>
+</tr>
+<tr>
+<td><code>admin:stepup-strikes:{sid}</code></td>
+<td>String (số chữ ký sai liên tiếp)</td>
+<td>30 phút</td>
+<td>user</td>
+<td>5 lần liên tiếp → xoá <code>admin:session:{sid}</code>; chữ ký đúng xoá bộ đếm</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Các key <code>otp:*</code> và tiền tố</strong>: bảng trên dùng tiền tố theo <em>chức năng</em> <code>otp:</code> cho cả bốn key của OTP (chỉ <code>user</code> ghi/đọc; <strong>không có key chặn số hay đếm sai theo số</strong> — nó cho phép khoá số của người khác chỉ bằng vài captcha) thay vì <code>user:otp:…</code>; <code>request_id</code> luôn 32 ký tự hex nên không đụng <code>otp:phone:</code>, <code>otp:ip:</code>, <code>otp:cooldown:</code>. Mọi key đi qua <code>KEYS[]</code> của script (chạy được trên Dragonfly). ⚠️ <strong>Giới hạn OTP trong cache không phải chốt chặn cứng</strong>: khi cache chết, <code>user</code> từ chối gửi (fail-closed), nhưng <code>allkeys-lru</code> (Redis) hay <code>cache_mode</code> (Dragonfly) có thể <strong>xoá một key giới hạn âm thầm</strong> — đếm lại từ 0, không có lỗi để bắt. Chốt chặn cứng là ngân sách theo giờ ở Postgres (§3.2); chấp nhận rủi ro còn lại (nhiều nhất thêm một đợt cooldown/đếm cho một số hay một IP). <strong>Chặn dò mã</strong>: mỗi yêu cầu 5 lần thử × tối đa 5 lần gửi/giờ/số = ≤ 25 lần đoán/giờ/số, xác suất trúng ≈ 25/10⁶ = 2,5·10⁻⁵ mỗi giờ.</p>
+<p><strong>Cổng lọc flash sale</strong> (một script Lua, khai báo đủ key qua <code>KEYS[]</code> để chạy được cả trên Dragonfly — <code>backend-plan.html</code> §4.4):</p>
+<pre><code>nếu KEYS[1] không tồn tại → trả &quot;SEED&quot; (app đọc quota - sold từ Postgres, SET kèm TTL, gọi lại)
+còn lại = DECRBY KEYS[1] qty
+nếu còn lại &lt; 0 → INCRBY KEYS[1] qty, trả &quot;SOLD_OUT&quot;
+trả &quot;PASS&quot; (vẫn phải qua UPDATE flash_sale_items ở Postgres — cổng lọc chỉ để bớt tải, không quyết định)
+</code></pre>
+<p>⚠️ Bản đầu dùng <code>DECRBY</code> thẳng: key bị xoá thì <code>DECRBY</code> trả <code>-1</code> và tạo key <strong>không có TTL</strong> → mọi người bị báo hết suất trong khi còn hàng. Đã tái hiện.</p>
+<p><strong>Không có key session cho khách</strong>: xác thực dùng JWT tự kiểm chữ ký (<code>backend-plan.html</code> §6.1). <strong>Phiên quản trị là ngoại lệ có chủ đích</strong> (<code>admin:session:*</code>, B4.6b): nhân viên ít, cần thu hồi được, và mỗi lần refresh <code>user</code> kiểm lại Postgres (tài khoản <code>ACTIVE</code>, còn vai trò). ⚠️ <strong><code>allkeys-lru</code> / <code>cache_mode</code> có thể đá một phiên quản trị ra giữa chừng — đó là đăng xuất ép buộc, an toàn (fail closed), không phải lỗi</strong>: các key <code>admin:*</code> không bao giờ cho phép thêm quyền khi mất, chỉ bớt đi. Mã OTP <code>ENROLL_PASSKEY</code> dùng bộ đếm riêng như <code>DELETE_ACCOUNT</code> (2 mã/giờ/số). <strong>ACL theo service</strong> (mỗi service chỉ đọc/ghi được tiền tố của mình) — bật khi nhiều service cùng dùng instance ở production (§11).</p>
+<hr />
+<h2 id="8-nosql-log-nats-jetstream-event-nghiep-vu">8. NoSQL log — NATS JetStream (event nghiệp vụ)<a class="anchor" href="#8-nosql-log-nats-jetstream-event-nghiep-vu" aria-hidden="true">#</a></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Stream</th>
+<th>Subject</th>
+<th>Giữ</th>
+<th>Dedup window</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ORDERS</code></td>
+<td><code>order.&gt;</code></td>
+<td>7 ngày</td>
+<td>2 phút</td>
+<td><code>order.created</code>, <code>.confirmed</code>, <code>.cancelled</code>, <code>.shipped</code>, <code>.delivered</code>, <code>.returned</code></td>
+</tr>
+<tr>
+<td><code>PAYMENTS</code></td>
+<td><code>payment.&gt;</code></td>
+<td>7 ngày</td>
+<td>2 phút</td>
+<td><code>payment.succeeded</code>, <code>.failed</code>, <code>.cod_collected</code>, <code>.refunded</code></td>
+</tr>
+<tr>
+<td><code>USERS</code></td>
+<td><code>user.&gt;</code>, <code>consent.&gt;</code></td>
+<td>7 ngày</td>
+<td>2 phút</td>
+<td><code>user.registered</code>, <code>.logged_in</code>, <code>.deleted</code>, <code>consent.changed</code></td>
+</tr>
+<tr>
+<td><code>CATALOG</code></td>
+<td><code>catalog.&gt;</code></td>
+<td>7 ngày</td>
+<td>2 phút</td>
+<td><code>catalog.price_changed</code>, <code>.stock_low</code></td>
+</tr>
+<tr>
+<td><code>CONTENT</code></td>
+<td><code>content.&gt;</code></td>
+<td>7 ngày</td>
+<td>2 phút</td>
+<td><code>content.published</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Lưu trên đĩa (<code>file</code> storage), <strong>1 bản</strong> ở giai đoạn một máy; 3 bản khi lên k8s (<code>backend-plan.html</code> §9.5).</li>
+<li><strong>Consumer durable, tên <code>&lt;service&gt;-&lt;mục đích&gt;</code></strong> (<code>cart-order-confirmed</code>), ack tường minh, <code>max_deliver</code> 10 với backoff tăng dần. Quá 10 lần → consumer ghi vào <code>failed_events</code> (§1.1) của chính nó rồi ack — JetStream không có dead-letter queue sẵn.</li>
+<li><strong>Dedup window 2 phút</strong> (mặc định) chặn bản trùng khi relay outbox gửi lại ngay; bản trùng tới muộn hơn do <code>processed_events</code> chặn (§1.1).</li>
+<li>Payload: Protobuf theo <code>backend/libs/proto/events</code>, <strong>chỉ id + dữ liệu tối thiểu, không dữ liệu cá nhân</strong> (<code>backend-plan.html</code> §2).</li>
+<li>Giới hạn dung lượng stream (<code>max_bytes</code>), cảnh báo consumer tụt lại, <code>ack_wait</code>/<code>max_ack_pending</code>: chốt ở B9 (§11).</li>
+</ul>
+<p><strong>Ai nghe <code>user.deleted</code></strong> — mỗi service tự xử lý phần của mình theo <strong>đúng bảng ở §10</strong>: <code>cart</code>, <code>order</code>, <code>catalog</code>, <code>tracking</code>.</p>
+<hr />
+<h2 id="9-nosql-log-kafka-hanh-vi-nguoi-dung">9. NoSQL log — Kafka (hành vi người dùng)<a class="anchor" href="#9-nosql-log-kafka-hanh-vi-nguoi-dung" aria-hidden="true">#</a></h2>
+<p>Chi tiết ở <code>backend-plan.html</code> §5.8; tóm tắt phần &quot;schema&quot;:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>Khoá partition</th>
+<th>Partition</th>
+<th>Giữ</th>
+<th>Cleanup</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>user-behavior.v1</code></td>
+<td><code>anonymous_id</code></td>
+<td>6</td>
+<td>7 ngày + <code>retention.bytes</code></td>
+<td><code>delete</code></td>
+</tr>
+<tr>
+<td><code>commerce-events.v1</code></td>
+<td><code>anonymous_id</code> (hoặc mã ẩn danh của user)</td>
+<td>6</td>
+<td>7 ngày</td>
+<td><code>delete</code></td>
+</tr>
+<tr>
+<td><code>user-privacy.v1</code></td>
+<td>mã ẩn danh của user</td>
+<td>3</td>
+<td>30 ngày</td>
+<td><code>delete</code></td>
+</tr>
+<tr>
+<td><code>user-consent.v1</code></td>
+<td><code>anonymous_id</code> / mã ẩn danh</td>
+<td>3</td>
+<td>vô hạn (chỉ giữ bản mới nhất)</td>
+<td><strong><code>compact</code></strong></td>
+</tr>
+<tr>
+<td><code>user-profile.v1</code></td>
+<td>mã ẩn danh của user</td>
+<td>3</td>
+<td>vô hạn (chỉ giữ bản mới nhất)</td>
+<td><strong><code>compact</code></strong></td>
+</tr>
+<tr>
+<td><code>catalog-items.v1</code></td>
+<td><code>product_id</code></td>
+<td>3</td>
+<td>vô hạn (chỉ giữ bản mới nhất)</td>
+<td><strong><code>compact</code></strong></td>
+</tr>
+<tr>
+<td><code>commerce-events.dlq</code> (<strong>nội bộ</strong>)</td>
+<td>như topic gốc</td>
+<td>1</td>
+<td>30 ngày</td>
+<td><code>delete</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Bên AI <strong>tự đọc</strong> sáu topic đầu (chỉ quyền READ); <code>commerce-events.dlq</code> là của riêng mình — nơi <code>tracking</code> để lại event từ server (<code>order.*</code>, wishlist) mà nó không dịch được, để chạy lại sau khi sửa; <strong>ngoài ACL của bên AI</strong>, và có cảnh báo khi có message trong đó (30 ngày là hạn phải xử lý). Hệ thống này dừng ở việc ghi vào Kafka. <code>compact</code> nghĩa là Kafka chỉ giữ <strong>bản ghi mới nhất cho mỗi khoá</strong> — đúng hình dạng &quot;trạng thái consent hiện tại của từng người&quot; và &quot;trạng thái hiện tại của từng sản phẩm&quot;. Mỗi topic do code tạo (<code>go-common/kafka</code> <code>EnsureTopics</code>; broker <strong>không</strong> tự tạo topic): topic đã có thì chỉ đưa cấu hình về như bảng, còn <strong>số partition khác bảng là lỗi và không bao giờ tự đổi</strong> (thêm partition làm khoá chuyển sang partition khác, mất thứ tự của một người dùng). Dev: replication factor 1, <code>user-behavior.v1</code> có <code>retention.bytes</code> 1 GiB mỗi partition, <code>user-consent.v1</code> có <code>retention.ms=-1</code>. Cấu hình chi tiết (tombstone khi xoá tài khoản, <code>segment.ms</code>, <code>retention.bytes</code> cho mọi topic, <code>min.insync.replicas</code>): chốt trước khi đưa Kafka lên production (§11).</p>
+<hr />
+<h2 id="10-du-lieu-ca-nhan-bang-quy-tac-duy-nhat-khi-xoa-tai-khoan">10. Dữ liệu cá nhân — bảng quy tắc duy nhất khi xoá tài khoản<a class="anchor" href="#10-du-lieu-ca-nhan-bang-quy-tac-duy-nhat-khi-xoa-tai-khoan" aria-hidden="true">#</a></h2>
+<p><strong>Đây là nguồn duy nhất</strong> cho việc xoá tài khoản; <code>backend-plan.html</code> §6.3 và <code>backend-steps.html</code> B4.5 trỏ về đây. Nguyên tắc: <strong>xoá</strong> thứ không có nghĩa vụ giữ; <strong>giữ nhưng cắt liên kết</strong> thứ luật bắt giữ (chứng từ bán hàng, bằng chứng consent); <strong>không để sót <code>user_id</code></strong> ở bất kỳ bảng nào — sót một chỗ là nối lại được danh tính bằng một phép join.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Dữ liệu</th>
+<th>Database.bảng</th>
+<th>Khi xoá tài khoản</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Số điện thoại, email, họ tên, ngày sinh, tỉnh, giai đoạn, mật khẩu</td>
+<td><code>user.users</code></td>
+<td>Tất cả → <code>NULL</code>, <code>status = 'DELETED'</code> — <code>CHECK users_deleted_scrubbed_check</code> bảo đảm không sót. Giữ <code>id</code> để bảng khác không trỏ vào hư không</td>
+</tr>
+<tr>
+<td>Hồ sơ bé, sổ địa chỉ, refresh token, passkey, tuỳ chọn thông báo</td>
+<td><code>user.children</code>, <code>addresses</code>, <code>refresh_tokens</code>, <code>webauthn_credentials</code>, <code>notification_preferences</code></td>
+<td>Xoá</td>
+</tr>
+<tr>
+<td>Vai trò quản trị</td>
+<td><code>user.user_roles</code></td>
+<td><strong>Từ chối xoá khi tài khoản còn giữ vai trò</strong> (phải thu hồi trước, B4.6) — không xoá im lặng, vì nhật ký quản trị còn tham chiếu. Hàng mà tài khoản đã <strong>cấp cho người khác</strong> (<code>granted_by</code>) <strong>giữ nguyên</strong>: chỉ là id giả danh trong lịch sử cấp quyền</td>
+</tr>
+<tr>
+<td>Consent</td>
+<td><code>user.user_consents</code></td>
+<td><strong>Giữ</strong> — bằng chứng pháp lý đã có/rút đồng ý; không còn nối được tới người thật sau khi <code>users</code> đã xoá sạch</td>
+</tr>
+<tr>
+<td>Giỏ, yêu thích, lịch sử gộp giỏ</td>
+<td><code>cart.carts</code>, <code>cart_items</code>, <code>wishlist_items</code>, <code>merged_guest_carts</code></td>
+<td>Xoá</td>
+</tr>
+<tr>
+<td>Đơn hàng</td>
+<td><code>order.orders</code></td>
+<td><code>user_id → NULL</code> ngay; <code>customer_note → NULL</code> ngay. <code>ship_*</code> <strong>giữ tới hết thời hạn lưu chứng từ</strong> (<code>backend-plan.html</code> §13), rồi job ẩn danh hoá (<code>ship_* → NULL</code>, <code>anonymized_at</code>)</td>
+</tr>
+<tr>
+<td>Voucher, flash sale, điểm thưởng, idempotency</td>
+<td><code>order.voucher_redemptions</code> (<code>user_id → NULL</code>); <code>voucher_assignments</code>, <code>voucher_user_usage</code>, <code>flash_sale_purchases</code>, <code>idempotency_keys</code>, <code>loyalty_ledger</code>, <code>loyalty_lots</code>, <code>loyalty_accounts</code> (xoá)</td>
+<td>Như cột bên trái. Điểm thưởng còn lại bị huỷ theo tài khoản</td>
+</tr>
+<tr>
+<td>Payload webhook vận chuyển</td>
+<td><code>order.shipment_events.raw</code></td>
+<td>Không phụ thuộc xoá tài khoản: <strong>luôn xoá sau 90 ngày</strong> (chứa tên/số điện thoại người nhận)</td>
+</tr>
+<tr>
+<td>Tên hiển thị trên đánh giá</td>
+<td><code>catalog.reviews</code></td>
+<td><code>display_name → 'Khách hàng'</code>, <code>user_id → NULL</code>; nội dung đánh giá giữ</td>
+</tr>
+<tr>
+<td>Nội dung bài viết, tác giả</td>
+<td><code>content.*</code></td>
+<td>Không có dữ liệu của người dùng: <code>authors</code> là hồ sơ tác giả do biên tập viên nhập, không gắn với tài khoản. Không nghe <code>user.deleted</code>.</td>
+</tr>
+<tr>
+<td>Nhật ký gửi thông báo</td>
+<td><code>notification.notifications</code></td>
+<td>Không giữ <code>user_id</code> và không giữ số điện thoại/nội dung — không có gì để xoá hay gỡ liên kết</td>
+</tr>
+<tr>
+<td>Giao dịch, callback cổng thanh toán</td>
+<td><code>payment.*</code></td>
+<td>Không có <code>user_id</code> — không phải làm gì. <code>provider_callbacks.payload</code> giữ làm chứng từ (kiểm với từng cổng xem có trường định danh không)</td>
+</tr>
+<tr>
+<td>Nhật ký quản trị</td>
+<td><code>*.admin_audit_log</code></td>
+<td>Giữ (bằng chứng thao tác quản trị) — chỉ chứa id</td>
+</tr>
+<tr>
+<td>Dữ liệu hành vi trong Kafka (bên AI đọc)</td>
+<td>Kafka <code>user-privacy.v1</code></td>
+<td>Phát <code>user_deleted</code>; tombstone khoá của user trong <code>user-profile.v1</code>; bên AI xoá theo, kể cả bản họ đã tự lưu; event cũ trong Kafka tự hết hạn theo thời gian giữ (<code>backend-plan.html</code> §5.8)</td>
+</tr>
+<tr>
+<td>OTP</td>
+<td>Redis <code>otp:*</code></td>
+<td>Tự hết hạn sau 5 phút; không chứa số điện thoại dạng rõ</td>
+</tr>
+<tr>
+<td>Log tập trung (VictoriaLogs 14 ngày + file Docker 10 MB×5/container)</td>
+<td>VictoriaLogs, Docker</td>
+<td>Giữ <code>user_id</code>, <code>order_id</code> và IP khách (log của Envoy) tới hết 14 ngày, <strong>không</strong> xoá khi xoá tài khoản — <strong>ghi rõ trong chính sách quyền riêng tư</strong></td>
+</tr>
+<tr>
+<td>Backup (PITR 7 ngày), Kafka (7–30 ngày)</td>
+<td>object storage, Kafka</td>
+<td>Tự hết hạn — <strong>ghi rõ khoảng thời gian này trong chính sách quyền riêng tư</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>user_id</code> còn lại sau khi xoá</strong> (có chủ ý, mỗi chỗ có lý do): <code>users.id</code> (hàng giữ, đã scrub), <code>user_consents.user_id</code>, <code>outbox</code> (<code>aggregate_id</code> và payload của <code>user.deleted</code>/<code>consent.changed</code> tới khi relay gửi và job dọn xoá), <code>admin_audit_log</code>, <code>user_roles.granted_by</code>, và ở catalog các cột actor (<code>sku_price_history.changed_by</code>, <code>inventory_movements.created_by</code>). Ngoài danh sách này mà tìm thấy id (hoặc số điện thoại) là lỗi: test quét của từng service (<code>backend/services/user/internal/testdb</code>) kiểm điều đó. Đăng ký lại cùng số điện thoại tạo <strong>tài khoản mới</strong> (id mới), không nối với hàng cũ.</p>
+<p>Bảo vệ ở tầng lưu trữ: phân quyền theo role (§1), backup mã hoá (<code>backend-plan.html</code> §9.3), log không chứa các cột trên (<code>backend-plan.html</code> §8.1). <strong>Không mã hoá từng cột</strong> ở giai đoạn này: số điện thoại phải tra cứu được (đăng nhập) và đọc được để gửi SMS — mã hoá cột mà khoá nằm cùng máy chỉ thêm độ phức tạp, không thêm bảo vệ thật trước kẻ đã vào được máy.</p>
+<hr />
+<h2 id="11-khoi-luong-chia-bang-va-nhung-gi-co-y-chua-lam">11. Khối lượng, chia bảng, và những gì cố ý chưa làm<a class="anchor" href="#11-khoi-luong-chia-bang-va-nhung-gi-co-y-chua-lam" aria-hidden="true">#</a></h2>
+<p>Theo §0 của <code>backend-plan.html</code> (1,5 nghìn đơn/ngày, 150 nghìn người dùng hoạt động/ngày):</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Bảng</th>
+<th>Tăng / quy mô</th>
+<th>Hành động</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>refresh_tokens</code></td>
+<td><strong>~1 triệu dòng/ngày</strong>, 30–45 triệu dòng với 30 ngày giữ — có thể là bảng lớn nhất</td>
+<td>Dọn theo <code>expires_at</code> (§3) hằng ngày, theo lô 10.000 (đo B4.3: 230.000 dòng xoá trong 0,22 giây trên 300.000 dòng); partition theo <code>expires_at</code> khi job dọn chậm</td>
+</tr>
+<tr>
+<td><code>orders</code></td>
+<td>~550 nghìn/năm</td>
+<td>Không cần gì — Postgres xử lý hàng trăm triệu dòng với index đúng</td>
+</tr>
+<tr>
+<td><code>order_items</code>, <code>lot_allocations</code></td>
+<td>~1,5–2 triệu/năm</td>
+<td>Như trên. <code>lot_allocations</code> không bị dọn (thu hồi theo lô)</td>
+</tr>
+<tr>
+<td><code>notifications</code></td>
+<td>~3–5 triệu/năm</td>
+<td>Partition theo tháng khi vượt ~50 triệu dòng</td>
+</tr>
+<tr>
+<td><code>provider_callbacks</code>, <code>shipment_events</code></td>
+<td>vài triệu/năm</td>
+<td>Như <code>notifications</code></td>
+</tr>
+<tr>
+<td><code>outbox</code>, <code>processed_events</code></td>
+<td>ổn định (dọn định kỳ)</td>
+<td>Cảnh báo khi số dòng tăng bất thường (job dọn chết)</td>
+</tr>
+<tr>
+<td><code>stock_reservations</code></td>
+<td>~1–2 triệu/năm</td>
+<td>Job dọn phiếu COMMITTED/RELEASED quá 30 ngày (an toàn vì Restock đọc <code>lot_allocations</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Partition chưa dùng ngay</strong>: partition làm mọi truy vấn phải có khoá partition và làm migration phức tạp hơn. Dưới vài chục triệu dòng, index đúng là đủ.</p>
+<p><strong>Cố ý chưa làm — và thời điểm phải làm nếu dự án trở thành sản phẩm thật:</strong></p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Chưa có</th>
+<th>Làm khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hoá đơn điện tử: thuế suất theo dòng, bảng <code>invoices</code>, mã số thuế người mua</td>
+<td>Ngay khi chốt nhà cung cấp hoá đơn (bối cảnh pháp lý — <code>backend-plan.html</code> §13)</td>
+</tr>
+<tr>
+<td>Đổi/trả một phần đơn (RMA: <code>returns</code>, <code>return_items</code>)</td>
+<td>Trước khi mở tính năng đổi trả cho khách</td>
+</tr>
+<tr>
+<td>Thông tin chuyển khoản để hoàn tiền đơn COD</td>
+<td>Khi mở hoàn tiền COD</td>
+</tr>
+<tr>
+<td>Cấu hình chi tiết NATS/Kafka (dung lượng, cảnh báo tụt lại, tombstone)</td>
+<td>B9 — trước khi lên production</td>
+</tr>
+<tr>
+<td>Xác thực NATS và quyền publish/subscribe theo subject cho từng service (hiện không xác thực: container nào trong mạng <code>dev</code> cũng publish được <code>user.deleted</code>)</td>
+<td>B9 — trước khi lên production</td>
+</tr>
+<tr>
+<td>ACL Redis theo service</td>
+<td>B9 — trước khi lên production</td>
+</tr>
+<tr>
+<td>Dọn <code>merged_guest_carts</code> theo tuổi (mỗi lần gộp một dòng, chỉ lớn lên; xoá theo <code>user_id</code> khi xoá tài khoản đã có)</td>
+<td>Khi bảng vượt vài triệu dòng — một guest cart cũ hơn vài tuần không còn quay lại (B11)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="12-thu-tu-tao-khop-backend-steps-html">12. Thứ tự tạo (khớp <code>backend-steps.html</code>)<a class="anchor" href="#12-thu-tu-tao-khop-backend-steps-html" aria-hidden="true">#</a></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Bước</th>
+<th>Database / thành phần</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>B0.2</td>
+<td>Cụm Postgres, Redis (cấu hình §7.1), NATS</td>
+</tr>
+<tr>
+<td>B1.6</td>
+<td>Phần đầu của <code>catalog</code> §2 (làm sớm vì sqlc cần bảng thật): <code>brands</code>, <code>categories</code>, <code>products</code>, <code>product_translations</code> + <code>unaccent</code>, <code>pg_trgm</code>, <code>f_unaccent</code> — <code>backend/services/catalog/schema/01_products.sql</code>, migration <code>20261002035415_init_products</code></td>
+</tr>
+<tr>
+<td>B2.1</td>
+<td>Phần còn lại của <code>catalog</code> §2: trục biến thể, SKU, combo, lịch giá (+ <code>btree_gist</code>), kho, lô, tồn kho, phiếu giữ kho, sổ cái (trừ <code>reviews</code>) + §1.1 — ✅ <code>schema/00_shared.sql</code> + <code>01_catalog.sql</code> là bản sao nguyên văn các khối SQL ở đây; <code>EXCLUDE</code> và <code>REVOKE</code> chỉ bảng chỉ-ghi-thêm thêm tay vào migration (công cụ diff không sinh)</td>
+</tr>
+<tr>
+<td>B2.7</td>
+<td>Các câu SQL giữ/chốt/nhả/nhập lại kho §2.4, <code>lot_allocations</code>, job đối chiếu</td>
+</tr>
+<tr>
+<td>B2.9</td>
+<td>Database <code>unleash</code></td>
+</tr>
+<tr>
+<td>B4.1–B4.5</td>
+<td><code>user</code> §3, <code>admin_divisions</code> nạp dữ liệu, <code>otp_send_budget</code> — ✅ chỉ phần database: <code>schema/00_shared.sql</code> + <code>01_user.sql</code> là bản sao nguyên văn các khối SQL ở đây (§1.1, §3), <code>admin_divisions</code> mới có dữ liệu giả</td>
+</tr>
+<tr>
+<td>B4.6</td>
+<td>Vai trò quản trị, passkey, <code>admin_audit_log</code></td>
+</tr>
+<tr>
+<td>B4.7</td>
+<td>API quản trị catalog (ghi <code>sku_price_history</code>, <code>inventory_movements</code>, <code>admin_audit_log</code>)</td>
+</tr>
+<tr>
+<td>B5</td>
+<td><code>cart</code> §4 (giỏ, gộp giỏ, yêu thích)</td>
+</tr>
+<tr>
+<td>B6</td>
+<td><code>order</code> §5.1 + stream NATS §8; B6.6 voucher + quà tặng §5.3; B6.7 flash sale §5.3; B6.8 điểm thưởng §5.4</td>
+</tr>
+<tr>
+<td>B7</td>
+<td><code>payment</code> §6.1, <code>order</code> §5.2 (vận chuyển), B7.5 <code>catalog.reviews</code> + job <code>product_stats</code></td>
+</tr>
+<tr>
+<td>B8</td>
+<td><code>content</code> §6.2, <code>notification</code> §6.3, topic Kafka §9</td>
+</tr>
+</tbody>
+</table></div>
+<p>Mỗi migration theo checklist ở <code>backend-plan.html</code> §4.3 (<code>lock_timeout</code>, <code>CREATE INDEX CONCURRENTLY</code> cho bảng đã có dữ liệu, tương thích ngược với bản trước).</p>
+
+</main>
+</div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

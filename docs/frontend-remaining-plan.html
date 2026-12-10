@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frontend — kế hoạch cho phần còn tồn đọng (2026-12-07) · Nhà Bé</title>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+<div class="layout">
+<aside></aside>
+<main>
+<h1 id="frontend-ke-hoach-cho-phan-con-ton-dong-2026-12-07">Frontend — kế hoạch cho phần còn tồn đọng (2026-12-07)</h1>
+<p><strong>Trạng thái (2026-12-07)</strong> — code xong, chưa chạy với backend thật (stack dev cần dựng lại, xem <code>infra/scripts/dev-up.sh</code>):</p>
+<ul>
+<li>A: trang <code>/terms</code> (placeholder) + link từ form đăng nhập. Kịch bản 3 tab chưa thử.</li>
+<li>B: giỏ server (<code>lib/server-cart-store.ts</code>, <code>lib/use-cart.ts</code>), merge giỏ khách sau đăng nhập (<code>guestCartId</code>), thông báo <code>userErrors</code> (<code>CartNoticeToast</code>), nút lưu wishlist trên trang sản phẩm.</li>
+<li>C: trang tài khoản thật — hồ sơ + bé + thông báo, sổ địa chỉ (tỉnh → phường), đơn hàng + điểm (E1), wishlist, quyền riêng tư (consent, tải dữ liệu, xoá tài khoản).</li>
+<li>D: mock (nút đặt hàng ở trang giỏ, không gọi <code>createOrder</code>).</li>
+<li>F, G1, H, K: bài viết thật, <code>Cache-Control</code>, SEO (metadata, JSON-LD, sitemap, robots), Dockerfile standalone + service <code>storefront</code> trong compose + Envoy route <code>/</code>.</li>
+<li>L: <code>apps/admin</code> (passkey, nhân viên, sản phẩm, giá, kho, khuyến mãi, bài viết), xem <code>apps/admin/README.md</code>.</li>
+<li>Chưa: E2, G2, G3, I1, I3, J, K2, checkout thật. Vấn đề mở: next-intl gắn <code>Set-Cookie: NEXT_LOCALE</code> vào mọi trang (CDN sẽ không cache); header cache công khai cũng đi kèm trang lỗi 500.</li>
+</ul>
+<p>Bản nháp, chờ duyệt. Bổ sung cho <code>docs/frontend-steps.html</code>: thêm các bước file đó chưa có (checkout, trang tài khoản thật, đơn hàng, bài viết thật, <code>apps/admin</code>) và sắp lại thứ tự theo những gì backend <strong>đã có hôm nay</strong>. Duyệt xong thì gộp vào <code>frontend-steps.html</code> và xoá file này.</p>
+<p>Ký hiệu: <strong>API</strong> = backend đã có, làm được ngay · <strong>Chờ</strong> = bị chặn bởi bước backend/tài khoản ngoài · <strong>PR</strong> = ước lượng số PR nhỏ, mỗi PR một trạng thái chạy được.</p>
+<h2 id="0-dieu-kien-chung-truoc-moi-phase">0. Điều kiện chung trước mọi phase<a class="anchor" href="#0-dieu-kien-chung-truoc-moi-phase" aria-hidden="true">#</a></h2>
+<ul>
+<li><strong>Stack chạy được</strong>: Vault unseal + <code>vault.sh setup</code> (bạn tự làm), build 8 image, <code>docker compose --profile apps up -d</code>, seed catalog + tỉnh/phường (<code>tools/catalogseed</code>, <code>tools/userseed</code>), <code>tools/contentseed</code>. Không có bước này thì mọi phase dưới đây chỉ kiểm được bằng test giả lập.</li>
+<li><strong>Quy tắc đã chốt, áp cho mọi phase</strong>:
+<ul>
+<li>Mọi lệnh từ trình duyệt đi qua <code>lib/gql.ts</code> (<code>X-CSRF-Token</code>, refresh một lần khi <code>UNAUTHENTICATED</code>/<code>CSRF</code>).</li>
+<li>Mỗi document mới phải <strong>đăng ký trusted documents</strong> cùng PR có UI dùng nó (không đăng ký trước: manifest chứa document chết, gateway ngoài dev từ chối document chưa đăng ký).</li>
+<li><code>userErrors</code> là kết quả bình thường, không phải lỗi: dịch <code>code</code> qua <code>messages/{vi,en}.json</code>.</li>
+<li>Trang cá nhân (giỏ, tài khoản, checkout, đơn) là <code>no-store</code>, khung SSR, dữ liệu tải ở client (SSR không thấy cookie refresh).</li>
+</ul>
+</li>
+<li><strong>Quyết định cần bạn chốt trước Phase B</strong>: xem §Quyết định cuối file.</li>
+</ul>
+<h2 id="phase-a-chot-3-4b-dang-nhap-api-1-pr">Phase A — Chốt 3.4b (đăng nhập) · API · 1 PR<a class="anchor" href="#phase-a-chot-3-4b-dang-nhap-api-1-pr" aria-hidden="true">#</a></h2>
+<ol>
+<li>Chạy thật với gateway + user: OTP qua sender <code>log</code> (đọc mã trong log <code>user</code>), Turnstile khoá test.</li>
+<li>Kịch bản 3 tab của tiêu chí 3.4b (chờ access token hết hạn, 15 phút).</li>
+<li>Trang <code>/[locale]/terms/2026-09-01</code>: văn bản điều khoản tĩnh (vi/en), link từ form đăng nhập. Nội dung pháp lý là của bạn — mình dựng khung + placeholder.</li>
+<li>Commit 3.4b.</li>
+</ol>
+<p><strong>Xong khi</strong>: tiêu chí 3.4b đạt trên trình duyệt; <code>POLICY_OUTDATED</code> thử bằng cách đổi <code>TERMS_VERSION</code> tạm thời.</p>
+<h2 id="phase-b-3-4-gio-hang-server-wishlist-api-3-pr">Phase B — 3.4 Giỏ hàng server + wishlist · API · 3 PR<a class="anchor" href="#phase-b-3-4-gio-hang-server-wishlist-api-3-pr" aria-hidden="true">#</a></h2>
+<ul>
+<li><strong>B1 – Đọc giỏ server</strong>: document <code>Cart</code> (<code>viewer.cart</code>, <code>CartLine.product(locale)</code>). <code>useCart()</code> chọn nguồn: chưa đăng nhập → <code>useCartStore</code> (localStorage, như hiện tại); đã đăng nhập → giỏ server. <code>CartBadge</code> và <code>/cart</code> dùng chung hook này. Dòng <code>buyable=false</code> hoặc <code>availableQty</code> &lt; <code>qty</code> hiện cảnh báo, không cho checkout.</li>
+<li><strong>B2 – Mutation giỏ</strong>: <code>AddToCart</code>, <code>SetCartItemQty</code>, <code>RemoveCartItem</code>. Optimistic: cập nhật UI ngay, thay bằng <code>cart</code> server trả về; <code>userErrors</code> → thông báo (<code>PRICE_CHANGED</code> kèm giá mới + nút &quot;cập nhật giá&quot;, <code>OUT_OF_STOCK</code> kèm số còn, <code>SKU_UNAVAILABLE</code>, <code>LIMIT_REACHED</code>). <code>expectedUnitPrice</code> = <code>sku.price</code> của SKU đã chọn.</li>
+<li><strong>B3 – Merge sau đăng nhập + wishlist</strong>: <code>guestCartId</code> (UUID, sinh một lần, lưu cùng giỏ khách); sau <code>signed-in</code> gọi <code>MergeCart</code>, <strong>chỉ xoá giỏ cục bộ khi mutation trả về</strong>, hiện <code>notes</code>; gọi lại cùng id an toàn (<code>alreadyMerged</code>). Đăng xuất → về giỏ khách rỗng. Wishlist: nút tim trên <code>ProductCard</code>/<code>PurchaseBox</code> (<code>AddToWishlist</code>/<code>RemoveFromWishlist</code>), tab wishlist trong tài khoản (<code>viewer.wishlist</code>). Chưa đăng nhập bấm tim → <code>/login?next=…</code>.</li>
+</ul>
+<p><strong>Test</strong>: unit cho optimistic update + map <code>userErrors</code>; merge không xoá giỏ khi lỗi mạng.
+<strong>Xong khi</strong>: tiêu chí 3.4 (thêm khi chưa đăng nhập → đăng nhập → giỏ còn nguyên); hai tab cùng tài khoản thấy cùng giỏ sau reload; đổi giá trong DB → thêm giỏ hiện <code>PRICE_CHANGED</code> đúng giá mới.</p>
+<h2 id="phase-c-trang-tai-khoan-that-api-4-pr">Phase C — Trang tài khoản thật · API · 4 PR<a class="anchor" href="#phase-c-trang-tai-khoan-that-api-4-pr" aria-hidden="true">#</a></h2>
+<p>Thay <code>AccountDashboard</code> mock bằng dữ liệu <code>Profile</code>. Mỗi PR một tab:</p>
+<ul>
+<li><strong>C1 – Khung + hồ sơ</strong>: tải <code>Profile</code> ở client, skeleton đúng kích thước; chưa đăng nhập → <code>/login?next=/account</code>. Đây là phần &quot;khung rồi dữ liệu&quot; còn thiếu của tiêu chí 3.4b.</li>
+<li><strong>C2 – Sổ địa chỉ</strong>: thêm/sửa/xoá/đặt mặc định; chọn tỉnh → phường (<code>Provinces</code>, <code>Wards</code>), số điện thoại VN, <code>LIMIT_REACHED</code> (20). Form dùng lại cho checkout (Phase D).</li>
+<li><strong>C3 – Hồ sơ bé + consent</strong>: màn consent từ <code>viewer.consents</code> (3 mục đích, mặc định chưa đồng ý, không tick sẵn); <code>CONSENT_REQUIRED</code> khi thêm bé → dẫn tới màn consent; rút <code>CHILD_DATA</code> → hộp thoại nói rõ xoá toàn bộ hồ sơ bé, hiện <code>childrenDeleted</code>. Tuỳ chọn thông báo (<code>UpdateNotificationPreferences</code>).</li>
+<li><strong>C4 – Dữ liệu &amp; xoá tài khoản</strong>: nút tải dữ liệu (<code>&lt;a href=&quot;/api/v1/me/export&quot; download&gt;</code>, xử lý 429/401); xoá tài khoản 2 bước (<code>RequestAccountDeletionOtp</code> → <code>DeleteAccount</code>), <code>ROLE_HELD</code>; xong thì <code>signOut()</code> + về trang chủ.</li>
+</ul>
+<p><strong>Xong khi</strong>: mọi thao tác phản ánh đúng sau reload; access token hết hạn giữa chừng → thao tác vẫn thành công (một refresh); bàn phím dùng được mọi hộp thoại.</p>
+<h2 id="phase-d-checkout-api-online-sandbox-dev-vnpay-that-cho-b7-2-">Phase D — Checkout · API (online: sandbox dev; VNPay thật chờ B7.2) · 3 PR<a class="anchor" href="#phase-d-checkout-api-online-sandbox-dev-vnpay-that-cho-b7-2-" aria-hidden="true">#</a></h2>
+<p>Bước mới, <code>frontend-steps.html</code> chưa có. Route <code>/[locale]/checkout</code> (<code>no-store</code>, cần đăng nhập).</p>
+<ul>
+<li><strong>D1 – Trang checkout</strong>: tóm tắt giỏ server, chọn địa chỉ (form C2 dùng lại), phương thức <code>COD</code> / online, ghi chú, voucher (<code>voucherCode</code>), điểm (<code>points</code>, hiện <code>viewer.loyalty</code>, 1 điểm = 10 ₫). <strong>Chưa có phí ship (B7.4) và chưa có API xem trước giảm giá</strong>: tổng cuối chỉ biết sau <code>createOrder</code> — nói rõ trên UI, không tự tính ở client.</li>
+<li><strong>D2 – Đặt hàng</strong>: <code>CreateOrder</code> với header <code>Idempotency-Key</code> (UUID sinh <strong>một lần cho mỗi lần bấm đặt</strong>, giữ nguyên khi gửi lại cùng nội dung; nội dung đổi → key mới). Nút khoá khi đang gửi. Mất mạng/timeout → gửi lại <strong>cùng key</strong>. <code>userErrors</code>: <code>PRICE_CHANGED</code>/<code>PURCHASE_LIMIT_EXCEEDED</code>/<code>SKU_UNAVAILABLE</code> theo <code>skuId</code>, mã voucher/điểm, mã &quot;đang xử lý&quot; → chờ rồi gửi lại cùng key. Cần: đăng ký <code>createOrder</code> vào trusted documents (hiện chưa) và <code>gql()</code> nhận thêm header.</li>
+<li><strong>D3 – Sau đặt hàng</strong>: COD → <code>/order/[id]</code> &quot;đặt thành công&quot;. Online → <code>window.location = paymentRedirectUrl</code>; trang trả về hỏi <code>viewer.order(id)</code> mỗi 2–3 giây tới khi hết <code>PENDING_PAYMENT</code> (tối đa ~10 phút), hiện thành công / thất bại / hết hạn. Giỏ server sau khi đặt: kiểm khi làm xem backend có tự bỏ các dòng đã đặt không; không thì xoá ở client sau khi đơn được tạo.</li>
+</ul>
+<p><strong>Xong khi</strong>: đặt COD từ giỏ thật → đơn <code>CONFIRMED</code>; online qua sandbox <code>success</code> và <code>fail</code> đều về đúng trang; bấm đặt 2 lần nhanh / tắt mạng rồi bật → chỉ <strong>một</strong> đơn; đổi giá trong DB trước khi bấm → <code>PRICE_CHANGED</code>, không đặt theo giá cũ (= tiêu chí 6.4).</p>
+<h2 id="phase-e-don-hang-diem-api-phan-sau-giao-hang-cho-b7-4-2-pr">Phase E — Đơn hàng &amp; điểm · API (phần sau giao hàng chờ B7.4) · 2 PR<a class="anchor" href="#phase-e-don-hang-diem-api-phan-sau-giao-hang-cho-b7-4-2-pr" aria-hidden="true">#</a></h2>
+<ul>
+<li><strong>E1</strong>: tab &quot;Đơn hàng&quot; (<code>viewer.orders</code>, phân trang <code>after</code>), <code>/[locale]/order/[id]</code> (dòng, giảm giá, địa chỉ, trạng thái, <code>cancelReason</code>), số điểm hiện có.</li>
+<li><strong>E2 – Chờ B7.4</strong>: trạng thái giao hàng/<code>shipment</code> (mã vận đơn), đánh giá sau khi <code>DELIVERED</code> (<code>CreateReview</code>), hiển thị <code>reviews</code> trên trang sản phẩm. Khách tự huỷ đơn: backend chưa có mutation → không làm.</li>
+</ul>
+<h2 id="phase-f-bai-viet-that-api-1-pr">Phase F — Bài viết thật · API · 1 PR<a class="anchor" href="#phase-f-bai-viet-that-api-1-pr" aria-hidden="true">#</a></h2>
+<p><code>/[locale]/article/[slug]</code> từ <code>article(slug, locale)</code> (block → component; slug cũ/ngôn ngữ khác → redirect sang slug đúng; không có → 404), trang danh sách <code>articles</code> có phân trang, khối bài viết ở trang chủ. Xoá mock bài viết. Language switcher dùng <code>slugs</code> của bài (bài viết có slug theo locale, khác sản phẩm — xem bước 2.4).</p>
+<h2 id="phase-g-cache-anh-cdn-giai-doan-4-3-pr">Phase G — Cache, ảnh, CDN (Giai đoạn 4) · 3 PR<a class="anchor" href="#phase-g-cache-anh-cdn-giai-doan-4-3-pr" aria-hidden="true">#</a></h2>
+<ul>
+<li><strong>G1 = 4.1</strong> <code>Cache-Control</code> theo route (<code>s-maxage=60, stale-while-revalidate=600</code> công khai; <code>no-store</code> giỏ/tài khoản/checkout/đơn/đăng nhập). Kiểm bằng <code>curl -I</code>. <strong>API</strong>.</li>
+<li><strong>G2 = 4.3</strong> ảnh: custom loader <code>next/image</code> → imgproxy. <strong>Chờ</strong>: imgproxy chưa có trong compose, chưa có ảnh thật (S3 ở B9.2). Làm loader + <code>width/height</code> trước.</li>
+<li><strong>G3 = 4.4</strong> CDN. <strong>Chờ</strong> tài khoản Cloudflare (B9.3 PR2).</li>
+</ul>
+<h2 id="phase-h-seo-giai-doan-5-2-pr-api">Phase H — SEO (Giai đoạn 5) · 2 PR · API<a class="anchor" href="#phase-h-seo-giai-doan-5-2-pr-api" aria-hidden="true">#</a></h2>
+<ul>
+<li><strong>H1 = 5.1 + 5.2</strong>: <code>generateMetadata</code> theo sản phẩm/bài viết/locale (title, description, OG); JSON-LD <code>Product</code>/<code>Offer</code>/<code>BreadcrumbList</code>, <code>Article</code>.</li>
+<li><strong>H2 = 5.3</strong>: <code>sitemap.ts</code> (vi + en, sản phẩm qua <code>products</code> phân trang, bài viết qua <code>articles</code>), <code>robots.ts</code> (chặn <code>/cart</code>, <code>/account</code>, <code>/checkout</code>, <code>/login</code>, <code>/order</code>), canonical.</li>
+</ul>
+<h2 id="phase-i-chat-luong-giai-doan-6-3-pr">Phase I — Chất lượng (Giai đoạn 6) · 3 PR<a class="anchor" href="#phase-i-chat-luong-giai-doan-6-3-pr" aria-hidden="true">#</a></h2>
+<ul>
+<li><strong>I1 = 6.1</strong> a11y: axe trên mọi trang + các hộp thoại mới; contrast <code>#A89086</code>/<code>#B4A196</code>; luồng mua hàng chỉ bằng bàn phím.</li>
+<li><strong>I2 = 6.2</strong> Playwright: xem → thêm giỏ → đổi số lượng → xoá → đăng nhập (OTP đọc từ log dev) → checkout COD. Chạy local (CI hoãn). <strong>Dependency mới <code>@playwright/test</code> — cần bạn đồng ý.</strong></li>
+<li><strong>I3 = 6.3</strong> web-vitals. <strong>Chờ</strong> endpoint nhận số liệu (có thể dùng chung <code>/api/v1/events</code> của B8.5).</li>
+<li>6.4 (bảo vệ giá) được Phase B + D phủ.</li>
+</ul>
+<h2 id="phase-j-tracking-3-5-cho-b8-5-b8-7-2-pr">Phase J — Tracking (3.5) · Chờ B8.5 + B8.7 · 2 PR<a class="anchor" href="#phase-j-tracking-3-5-cho-b8-5-b8-7-2-pr" aria-hidden="true">#</a></h2>
+<p>Như <code>frontend-steps.html</code> 3.5. Banner consent dùng chung <code>PERSONALIZATION</code> của C3.</p>
+<h2 id="phase-k-dong-goi-giai-doan-7-2-pr">Phase K — Đóng gói (Giai đoạn 7) · 2 PR<a class="anchor" href="#phase-k-dong-goi-giai-doan-7-2-pr" aria-hidden="true">#</a></h2>
+<p>Điều chỉnh theo quyết định &quot;Compose một máy, k8s để sau&quot;:</p>
+<ul>
+<li><strong>K1</strong>: <code>output: 'standalone'</code>, image (Bazel <code>rules_oci</code> hay Dockerfile tạm — §Quyết định), <code>/api/health</code>, service <code>storefront</code> trong compose (<code>apps</code> profile, healthcheck, network <code>front</code>, Envoy route <code>/</code> → storefront), mọi URL lấy từ env (7.3).</li>
+<li><strong>K2 = 7.4</strong>: rolling update không 5xx — với Compose một máy cần 2 bản storefront sau Envoy. Đo bằng <code>curl</code> liên tục.</li>
+</ul>
+<h2 id="phase-l-apps-admin-api-tru-quan-ly-don-7-pr">Phase L — <code>apps/admin</code> · API (trừ quản lý đơn) · ~7 PR<a class="anchor" href="#phase-l-apps-admin-api-tru-quan-ly-don-7-pr" aria-hidden="true">#</a></h2>
+<p>Staff-api đã có: đăng nhập passkey, nhân viên, catalog, giá/lịch giá/combo, nhập kho/kiểm kho, voucher/flash sale, bài viết. <strong>Chưa có API quản lý đơn hàng</strong> (xem/đổi trạng thái/hoàn tiền) — chờ backend.</p>
+<ul>
+<li><strong>L1 – Dựng app</strong>: Next.js ở <code>apps/admin</code>, <code>basePath: /admin</code> sau Envoy cùng origin với storefront (từ 2026-12-07; trước đó cổng 3001 + rewrite <code>/admin/api/*</code> → <code>:8083</code>), Tailwind dùng lại token.</li>
+<li><strong>L2 – Đăng nhập passkey</strong>: <code>/admin/api/v1/auth/*</code> (WebAuthn), đăng ký passkey bằng mã enroll + OTP, đăng xuất, phiên hết → trang đăng nhập.</li>
+<li><strong>L3 – Nhân viên</strong> (ADMIN): danh sách, cấp/thu vai trò, tạo mã enroll; xử lý yêu cầu &quot;đăng nhập passkey trong 15 phút&quot;.</li>
+<li><strong>L4 – Sản phẩm</strong>: danh sách/tạo/sửa, bản dịch + slug, trục biến thể → SKU, trạng thái; <code>version</code> lạc quan → xung đột hiện &quot;đã có người sửa, tải lại&quot;.</li>
+<li><strong>L5 – Giá &amp; combo</strong>: đổi giá (xác nhận khi &gt; 50%), lịch giá CAMPAIGN, combo.</li>
+<li><strong>L6 – Kho</strong>: phiếu nhập (lô, hạn dùng), kiểm kho, tồn theo sản phẩm; id phiếu sinh ở client để gửi lại an toàn.</li>
+<li><strong>L7 – Khuyến mãi &amp; nội dung</strong>: voucher (công khai/riêng theo SĐT), flash sale; tác giả/thẻ/bài viết (nháp → xuất bản → lưu trữ), editor theo block <code>ArticleBlock</code>.</li>
+</ul>
+<p><strong>Xong khi</strong> (mỗi PR): thao tác thật qua staff-api, có dòng audit tương ứng trong <code>admin_audit_log</code>.</p>
+<h2 id="thu-tu-va-phu-thuoc">Thứ tự và phụ thuộc<a class="anchor" href="#thu-tu-va-phu-thuoc" aria-hidden="true">#</a></h2>
+<pre><code>A ─► B ─► D ─► E1
+     └─► C ─┘
+F, H, G1: độc lập, chen vào lúc nào cũng được
+I1/I2 sau D · K sau I2 · L song song với B–E nếu có người thứ hai
+Chờ ngoài: G2 (imgproxy/ảnh), G3 (Cloudflare), E2 (B7.4), J (B8.5/B8.7), I3 (endpoint), VNPay thật (B7.2), quản lý đơn trong admin
+</code></pre>
+<p>Ước lượng: ~33 PR nhỏ; làm được ngay (A–F trừ E2, G1, H, I1–I2, K, L) ~28.</p>
+<h2 id="quyet-dinh-da-chot-2026-12-07">Quyết định đã chốt (2026-12-07)<a class="anchor" href="#quyet-dinh-da-chot-2026-12-07" aria-hidden="true">#</a></h2>
+<ol>
+<li>Không thêm TanStack Query: <code>lib/gql.ts</code> + zustand.</li>
+<li><code>apps/admin</code> là app độc lập (package.json riêng, không pnpm workspace, không <code>package.json</code> ở root).</li>
+<li>Admin song ngữ vi + en, giống storefront.</li>
+<li>Không thêm Playwright: Phase I2 bỏ, kiểm tay theo tiêu chí &quot;Xong khi&quot;.</li>
+<li>Image storefront: Dockerfile multi-stage theo mẫu <code>output: &quot;standalone&quot;</code> chính thức của Next.js (chuẩn cho Next; <code>rules_oci</code> cần dựng <code>aspect_rules_js</code> cho cả cây JS, tốn công mà không lợi gì hơn ở quy mô một máy).</li>
+<li>Trang điều khoản: placeholder do đội dev viết, ghi rõ &quot;bản tạm thời&quot;.</li>
+<li>Checkout (Phase D) tạm để mock: nút đặt hàng ở trang giỏ là bản demo, không gọi <code>createOrder</code> và không xoá giỏ server.</li>
+</ol>
+
+</main>
+</div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

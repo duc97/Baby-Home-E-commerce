@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trọn luồng mua hàng — kế hoạch (bản nháp 2026-12-07) · Nhà Bé</title>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+<div class="layout">
+<aside></aside>
+<main>
+<h1 id="tron-luong-mua-hang-ke-hoach-ban-nhap-2026-12-07">Trọn luồng mua hàng — kế hoạch (bản nháp 2026-12-07)</h1>
+<p>Bản nháp, chờ duyệt. Mục tiêu: một khách thật đi hết <strong>xem → giỏ → đặt (COD hoặc online) → thanh toán → nhân viên giao → nhận hàng → tích điểm</strong>, trên stack dev chạy như production (Envoy, Vault, mọi service trong container). Ba phần, làm theo thứ tự: <strong>P1 dựng và kiểm stack</strong> → <strong>P2 checkout thật</strong> → <strong>P3 quản lý đơn trong admin</strong>. Duyệt xong thì gộp vào <code>docs/frontend-steps.html</code> (bước mới 3.6, 3.7) và <code>docs/frontend-remaining-plan.html</code>, rồi xoá file này.</p>
+<p>Backend <strong>đã có</strong> (không cần làm thêm): <code>createOrder</code> (Idempotency-Key, giữ kho 20 phút, COD → <code>CONFIRMED</code>, online → <code>PENDING_PAYMENT</code> + <code>paymentRedirectUrl</code>, hết 15 phút → <code>CANCELLED</code>), voucher, điểm, quà tặng, flash sale; sandbox thanh toán dev (<code>POST /sandbox/pay/{paymentId}/success|fail</code> trên <code>payment</code>); <code>viewer.order/orders/loyalty</code>; nhân viên: <code>GET /admin/api/v1/orders?status=</code>, <code>GET /admin/api/v1/orders/{id}</code>, huỷ, ghi vận đơn, ghi trạng thái vận đơn, nhập bảng kê COD; <code>DELIVERED</code> → tích điểm; <code>RETURNED</code> → nhập kho + hoàn/đóng tiền; thông báo qua <code>notification</code> (dev: sender <code>log</code>).</p>
+<p>Backend <strong>không có</strong>, plan này <strong>không</strong> làm: phí ship (luôn 0 tới B7.4c), API xem trước giảm giá, khách tự huỷ đơn, VNPay thật (B7.2 PR3), webhook hãng vận chuyển (B7.4c).</p>
+<hr />
+<h2 id="p1-dung-stack-sach-va-kiem-tung-tang">P1 — Dựng stack sạch và kiểm từng tầng<a class="anchor" href="#p1-dung-stack-sach-va-kiem-tung-tang" aria-hidden="true">#</a></h2>
+<p><strong>Vì sao trước</strong>: phần frontend từ 3.4 trở đi chưa từng chạy với backend thật; viết checkout trên nền chưa kiểm là chồng lỗi lên lỗi.</p>
+<h3 id="p1-1-dung-lai-ban-lam-co-key-token">P1.1 Dựng lại (bạn làm — có key/token)<a class="anchor" href="#p1-1-dung-lai-ban-lam-co-key-token" aria-hidden="true">#</a></h3>
+<p>Volume Postgres hiện có trước B9.2 (<code>pg_hba</code> còn <code>trust</code>, thiếu database <code>unleash</code>): script init chỉ chạy trên volume rỗng, nên phải dựng lại.</p>
+<pre><code class="language-bash">cd infra
+docker compose --profile apps down -v          # xoá MỌI dữ liệu dev, kể cả Vault
+docker compose up -d
+scripts/vault.sh init &amp;&amp; scripts/vault.sh unseal &amp;&amp; scripts/vault.sh setup
+scripts/dev-up.sh                               # image, apps, verify, seed
+</code></pre>
+<p>Sau đó tạo nhân viên ADMIN đầu tiên theo <code>infra/README.md</code> &quot;Staff sign-in&quot; (<code>-bootstrap-admin</code>, SĐT nhập qua stdin, rồi <code>-enroll-passkey</code>).</p>
+<h3 id="p1-2-kiem-tung-tang-minh-lam-chi-doc-log-http-khong-dung-sec">P1.2 Kiểm từng tầng (mình làm; chỉ đọc log/HTTP, không đụng secret)<a class="anchor" href="#p1-2-kiem-tung-tang-minh-lam-chi-doc-log-http-khong-dung-sec" aria-hidden="true">#</a></h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Tầng</th>
+<th>Kiểm</th>
+<th>Đạt khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Container</td>
+<td><code>docker compose --profile apps ps</code></td>
+<td>mọi service <code>healthy</code>, không cái nào restart</td>
+</tr>
+<tr>
+<td>Vault → DB</td>
+<td><code>vault.sh verify</code></td>
+<td>ok cho mọi agent</td>
+</tr>
+<tr>
+<td>Gateway</td>
+<td><code>POST /api/graphql</code> qua Envoy (Home, persisted hash)</td>
+<td><code>200</code> + có sản phẩm từ seed</td>
+</tr>
+<tr>
+<td>Trusted documents</td>
+<td>gateway image build <strong>sau</strong> lần <code>pnpm generate</code> cuối</td>
+<td>mọi document của storefront (kể cả <code>CreateOrder</code>) có trong <code>documents.json</code> của image</td>
+</tr>
+<tr>
+<td>Storefront qua Envoy</td>
+<td><code>/vi</code>, <code>/vi/catalog</code>, <code>/vi/product/&lt;slug&gt;</code>, <code>/vi/article</code>, <code>/sitemap.xml</code></td>
+<td><code>200</code>, HTML có dữ liệu thật; <code>Cache-Control</code> đúng loại trang</td>
+</tr>
+<tr>
+<td>Đăng nhập</td>
+<td><code>pnpm dev</code> (:3000) → <code>/vi/login</code> → OTP (mã trong log <code>user</code>, sender <code>log</code>)</td>
+<td>đủ 3 cookie; header đổi icon tài khoản</td>
+</tr>
+<tr>
+<td>Giỏ</td>
+<td>thêm khi khách → đăng nhập → giỏ còn nguyên; đổi số lượng; xoá; đổi giá rồi thêm</td>
+<td>tiêu chí 3.4; <code>PRICE_CHANGED</code> hiện đúng giá mới</td>
+</tr>
+<tr>
+<td>Tài khoản</td>
+<td>thêm địa chỉ (tỉnh → phường), bé (chưa consent → <code>CONSENT_REQUIRED</code>), consent, tải dữ liệu</td>
+<td>phản ánh đúng sau reload</td>
+</tr>
+<tr>
+<td>Refresh 3 tab</td>
+<td>chờ access token hết hạn (15 phút), thao tác ở cả 3 tab</td>
+<td>Network: <strong>một</strong> <code>POST /api/v1/auth/refresh</code></td>
+</tr>
+<tr>
+<td>Admin</td>
+<td><code>http://localhost:8088/admin</code> → passkey → mở sản phẩm theo id, đổi giá, nhập kho</td>
+<td>ghi được, có dòng <code>admin_audit_log</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Lỗi tìm được: sửa ngay, mỗi lỗi một commit <code>fix(...)</code>, kèm test nếu là logic. <strong>Xong khi</strong>: cả bảng đạt; ghi kết quả (kể cả lỗi đã sửa) vào <code>docs/frontend-steps.html</code> dưới 3.4/3.4b.</p>
+<p><strong>Rủi ro đã biết</strong>: image storefront đóng cứng rewrite <code>/api</code> lúc build → gọi thẳng <code>:3002</code> thì <code>/api</code> không tới gateway (qua Envoy thì đúng); mọi trang công khai có <code>Set-Cookie: NEXT_LOCALE</code> (không chặn chạy, chặn CDN — để sau).</p>
+<hr />
+<h2 id="p2-checkout-that-storefront">P2 — Checkout thật (storefront)<a class="anchor" href="#p2-checkout-that-storefront" aria-hidden="true">#</a></h2>
+<h3 id="p2-0-thiet-ke">P2.0 Thiết kế<a class="anchor" href="#p2-0-thiet-ke" aria-hidden="true">#</a></h3>
+<ul>
+<li>
+<p><strong>Route</strong>: <code>/[locale]/checkout</code> (đặt hàng), <code>/[locale]/checkout/result</code> (sau thanh toán online), <code>/[locale]/order/[id]</code> (chi tiết đơn, cũng là trang &quot;đặt thành công&quot;). Cả ba <code>private, no-store</code>, noindex (đã có trong <code>next.config.ts</code>/<code>robots.ts</code> cho <code>/checkout</code>, <code>/order</code>). Chưa đăng nhập → <code>/login?next=…</code> rồi quay lại; <code>next</code> chỉ nhận đường dẫn nội bộ bắt đầu bằng một <code>/</code> (chống open redirect).</p>
+</li>
+<li>
+<p><strong>Trang giỏ</strong> bỏ khối giao hàng/thanh toán mock, còn danh sách + tóm tắt + nút &quot;Đặt hàng&quot; → <code>/checkout</code>. Khách chưa đăng nhập bấm → đăng nhập → giỏ được merge (đã có) → <code>/checkout</code>.</p>
+</li>
+<li>
+<p><strong>Dữ liệu</strong> lấy ở client: giỏ server (<code>useCart</code>), <code>Profile.addresses</code>, <code>viewer.loyalty</code>. <strong>Không tính giảm giá ở client</strong>: không có API xem trước, mọi quy tắc (voucher, điểm ≤ 50%/dòng, sữa công thức, quà, flash sale) chỉ backend biết. Trang hiện <strong>tạm tính</strong> (Σ giá × số lượng), dòng &quot;Giảm giá, điểm và quà được áp dụng khi đặt hàng&quot;, phí ship &quot;Miễn phí&quot;. Tổng thật hiện trên trang đơn.</p>
+</li>
+<li>
+<p><strong>Idempotency-Key</strong> — trọng tâm của thiết kế:</p>
+<ul>
+<li>Sinh <code>crypto.randomUUID()</code> khi khách bấm &quot;Đặt hàng&quot; lần đầu cho <strong>một nội dung</strong> (dòng + địa chỉ + phương thức + ghi chú + voucher + điểm + locale).</li>
+<li>Giữ key trong <code>sessionStorage</code> cùng dấu vân tay nội dung (JSON sắp khoá ổn định). Bấm lại với <strong>cùng nội dung</strong> (sau timeout/mất mạng/reload giữa chừng) → <strong>cùng key</strong> → backend trả đúng đơn cũ, không bao giờ đơn thứ hai. Nội dung đổi → key mới.</li>
+<li>Refusal (<code>userErrors</code>) giải phóng key ở backend: gửi lại cùng key là đúng hợp đồng; nội dung đã đổi thì key mới theo quy tắc trên — cả hai đều an toàn.</li>
+<li><code>IDEMPOTENCY_IN_PROGRESS</code> → chờ 1 s, 2 s, 4 s (tổng ~10 s) rồi gửi lại cùng key; vẫn vậy thì báo &quot;đơn đang xử lý&quot; + link &quot;Đơn hàng của tôi&quot;.</li>
+<li><code>IDEMPOTENCY_KEY_REUSED</code> = lỗi của client → xoá key, báo lỗi chung, không tự thử lại.</li>
+<li>Xoá key khi đã có đơn.</li>
+</ul>
+</li>
+<li>
+<p><strong><code>gql()</code></strong> thêm tham số <code>headers</code> tuỳ chọn (gửi <code>Idempotency-Key</code>). Lần thử lại do refresh (<code>UNAUTHENTICATED</code>/<code>CSRF</code>) dùng lại cùng header — an toàn vì cùng key.</p>
+</li>
+<li>
+<p><strong>Lỗi mạng/timeout</strong> khi <code>createOrder</code> <strong>không</strong> phải thất bại: nút đổi thành &quot;Thử lại&quot; (cùng key). Khách rời trang rồi quay lại với cùng nội dung → cùng key → nhận lại đơn.</p>
+</li>
+<li>
+<p><strong>Giỏ sau khi có đơn</strong>: backend không xoá giỏ. Client gọi <code>removeCartItem</code> cho đúng các SKU vừa đặt (tuần tự), <strong>kể cả đơn online đang chờ thanh toán</strong> (kho đã giữ cho đơn). Đơn online thất bại/hết hạn → nút &quot;Thêm lại vào giỏ&quot; (từ <code>order.lines</code>; <code>PRICE_CHANGED</code> đi qua thông báo giỏ đã có).</p>
+</li>
+<li>
+<p><strong>Thanh toán online</strong>: lưu <code>order.id</code> vào <code>sessionStorage</code> <strong>trước</strong> khi chuyển trang, rồi <code>window.location.assign(paymentRedirectUrl)</code>. Trang kết quả lấy id theo thứ tự <code>?order=</code> → <code>sessionStorage</code> → <code>viewer.orders(first: 1)</code> (đúng hợp đồng trong mô tả <code>viewer.order</code>). Hỏi <code>viewer.order(id)</code> mỗi 2.5 s, tối đa 2 phút: <code>CONFIRMED</code> → thành công; <code>CANCELLED</code> (<code>PAYMENT_FAILED</code>/<code>PAYMENT_EXPIRED</code>) → thất bại + &quot;Thêm lại vào giỏ&quot;; vẫn <code>PENDING_PAYMENT</code> → &quot;Chưa nhận được kết quả, đơn tự huỷ sau 15 phút nếu chưa trả&quot; + link đơn. Dừng hỏi khi tab ẩn, tiếp khi hiện lại.</p>
+</li>
+<li>
+<p><strong>Sandbox dev</strong>: <code>paymentRedirectUrl</code> của sandbox là đường dẫn tương đối <code>/sandbox/pay/{paymentId}</code>; kết quả là <code>POST …/success|fail</code> trên <code>payment</code> (:8086). Thêm trang dev <code>app/sandbox/pay/[id]/page.tsx</code> (ngoài <code>[locale]</code>; 404 khi <code>NODE_ENV=production</code> hoặc thiếu <code>PAYMENT_SANDBOX_URL</code>), hai nút gọi <code>POST /sandbox-api/pay/{id}/{result}</code> — rewrite <strong>chỉ có khi đặt <code>PAYMENT_SANDBOX_URL</code></strong> — rồi chuyển tới <code>/checkout/result</code>. VNPay thật (B7.2 PR3) dùng <code>vnp_ReturnUrl</code> = <code>/&lt;locale&gt;/checkout/result</code>: trang kết quả không đổi gì.</p>
+</li>
+<li>
+<p><strong>Ánh xạ <code>userErrors</code></strong> (messages vi/en, mỗi mã một câu kèm hành động):</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Mã</th>
+<th>UI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PRICE_CHANGED</code></td>
+<td>đánh dấu dòng <code>skuId</code>, hiện <code>currentPrice</code>, nút &quot;Đồng ý giá mới&quot; (đổi <code>expectedUnitPrice</code> → nội dung đổi → key mới)</td>
+</tr>
+<tr>
+<td><code>PURCHASE_LIMIT_EXCEEDED</code></td>
+<td>dòng flash sale: &quot;Đã mua tối đa giá sale, mua tiếp với giá {currentPrice}?&quot;</td>
+</tr>
+<tr>
+<td><code>SKU_UNAVAILABLE</code>, <code>OUT_OF_STOCK</code></td>
+<td>đánh dấu dòng, nút về giỏ để sửa</td>
+</tr>
+<tr>
+<td><code>ADDRESS_NOT_FOUND</code></td>
+<td>tải lại sổ địa chỉ, chọn lại</td>
+</tr>
+<tr>
+<td><code>VOUCHER_*</code></td>
+<td>lỗi ngay dưới ô voucher (5 mã)</td>
+</tr>
+<tr>
+<td><code>POINTS_INSUFFICIENT</code>, <code>POINTS_NOT_APPLICABLE</code></td>
+<td>lỗi dưới ô điểm, gợi ý số điểm hiện có</td>
+</tr>
+<tr>
+<td><code>BAD_USER_INPUT</code> (GraphQL error)</td>
+<td>lỗi chung; validate trước ở client để không xảy ra: ≤ 100 dòng, ghi chú ≤ 500, voucher <code>^[A-Z0-9-]{4,32}$</code> sau khi viết hoa, điểm 0…số dư</td>
+</tr>
+<tr>
+<td><code>RATE_LIMITED</code> (có <code>Retry-After</code>)</td>
+<td>&quot;Thao tác quá nhanh, thử lại sau {n} giây&quot;</td>
+</tr>
+</tbody>
+</table></div>
+</li>
+<li>
+<p><strong>Không có địa chỉ</strong> → form thêm ngay trong checkout (tách form của <code>AddressTab</code> thành <code>AddressForm</code> dùng chung).</p>
+</li>
+<li>
+<p><strong>Dòng không mua được</strong> (<code>buyable=false</code>, <code>qty &gt; availableQty</code>) → chặn nút đặt, chỉ rõ dòng nào (logic ở trang giỏ chuyển thành hàm thuần dùng chung).</p>
+</li>
+<li>
+<p><strong>Riêng tư/bảo mật</strong>: không ghi địa chỉ/SĐT vào <code>sessionStorage</code> hay console, chỉ id đơn và key; <code>customerNote</code> hiển thị như text; nút đặt <code>disabled</code> khi đang gửi (key là lớp chống bấm đôi thứ hai).</p>
+</li>
+<li>
+<p><strong>a11y</strong>: lỗi <code>role=&quot;alert&quot;</code> + focus tới lỗi đầu tiên; phương thức thanh toán là <code>&lt;fieldset&gt;</code>/<code>&lt;legend&gt;</code>; trạng thái chờ ở trang kết quả <code>aria-live=&quot;polite&quot;</code>.</p>
+</li>
+</ul>
+<h3 id="p2-1-pr-nen-logic-thuan-test-lam-duoc-ngay-khong-can-stack">P2.1 PR — nền: logic thuần + test (làm được ngay, không cần stack)<a class="anchor" href="#p2-1-pr-nen-logic-thuan-test-lam-duoc-ngay-khong-can-stack" aria-hidden="true">#</a></h3>
+<p><code>lib/checkout.ts</code> (không import <code>@nhabe/api-client</code>, để <code>node --test</code> chạy):</p>
+<ul>
+<li><code>fingerprint(input)</code>, <code>idempotencyKeyFor(input, storage)</code>, <code>forgetKey(storage)</code>.</li>
+<li><code>blockingLines(lines)</code>, <code>validateCheckout(input, balance)</code>.</li>
+<li><code>nextPoll(state, order, elapsedMs)</code> — máy trạng thái trang kết quả (<code>waiting</code> / <code>succeeded</code> / <code>failed</code> / <code>timedOut</code>).</li>
+<li><code>safeNext(path)</code>.</li>
+</ul>
+<p><code>lib/checkout.test.ts</code>: cùng nội dung → cùng key qua &quot;reload&quot; (storage giả); đổi một trường → key mới; xoá key sau đơn; voucher viết thường được chuẩn hoá; điểm âm/vượt số dư bị chặn; máy trạng thái đủ 4 nhánh và dừng đúng 2 phút; <code>safeNext</code> từ chối <code>//evil.com</code>, <code>https://…</code>, <code>/\evil</code>.</p>
+<p><code>lib/gql.ts</code>: tham số <code>headers</code> tuỳ chọn.</p>
+<h3 id="p2-2-pr-trang-checkout-dat-hang">P2.2 PR — trang checkout + đặt hàng<a class="anchor" href="#p2-2-pr-trang-checkout-dat-hang" aria-hidden="true">#</a></h3>
+<ul>
+<li><code>AddressForm</code> dùng chung.</li>
+<li><code>/[locale]/checkout</code>: tóm tắt giỏ, chọn địa chỉ (mặc định = <code>isDefault</code>), phương thức (COD; online = <code>VNPAY</code>/<code>MOMO</code>/<code>ZALOPAY</code>, dev đều qua sandbox), ghi chú, voucher, điểm (hiện số dư), nút đặt; mọi nhánh ở P2.0.</li>
+<li><code>CreateOrder</code>: thêm field cần cho trang đơn (document đã có, loadtest gọi theo tên nên giữ tên).</li>
+<li>COD/<code>ZERO_TOTAL</code> → bỏ dòng đã đặt khỏi giỏ → <code>/order/{id}?placed=1</code>. Online → bỏ dòng → lưu id → <code>paymentRedirectUrl</code>.</li>
+<li>Trang giỏ bỏ khối mock; &quot;Đặt hàng&quot; → <code>/checkout</code> (khách → <code>/login?next=/checkout</code>); <code>LoginForm</code> đọc <code>next</code> qua <code>safeNext</code>, mặc định <code>/account</code>.</li>
+</ul>
+<h3 id="p2-3-pr-ket-qua-thanh-toan-trang-don-sandbox">P2.3 PR — kết quả thanh toán, trang đơn, sandbox<a class="anchor" href="#p2-3-pr-ket-qua-thanh-toan-trang-don-sandbox" aria-hidden="true">#</a></h3>
+<ul>
+<li><code>/[locale]/checkout/result</code> theo P2.0.</li>
+<li><code>/[locale]/order/[id]</code>: <code>viewer.order(id)</code> (null → &quot;không tìm thấy đơn&quot;), số đơn, trạng thái (nhãn cho mọi giá trị trong mô tả <code>Order.status</code>; giá trị lạ hiện nguyên văn), dòng + giảm giá + điểm + tổng, địa chỉ, vận đơn (hãng + mã + trạng thái), lý do huỷ; <code>?placed=1</code> thêm lời cảm ơn. Tab &quot;Đơn hàng&quot; của tài khoản link tới đây.</li>
+<li>Trang sandbox dev + rewrite có điều kiện.</li>
+<li>Messages vi/en; thêm test kiểm hai file messages đủ khoá như nhau (chép từ admin).</li>
+</ul>
+<h3 id="p2-4-kiem-xong-khi">P2.4 Kiểm (&quot;Xong khi&quot;)<a class="anchor" href="#p2-4-kiem-xong-khi" aria-hidden="true">#</a></h3>
+<ol>
+<li>COD: giỏ 2 dòng → đặt → trang đơn <code>CONFIRMED</code>, giỏ rỗng, log <code>notification</code> có tin <code>order.confirmed</code>, kho giảm (admin → tồn kho).</li>
+<li>Online sandbox <code>success</code> → thành công trong ≤ 5 s; <code>fail</code> → thất bại, &quot;Thêm lại vào giỏ&quot; khôi phục giỏ; bỏ mặc 15 phút → <code>CANCELLED / PAYMENT_EXPIRED</code>, kho trả lại.</li>
+<li>Bấm &quot;Đặt hàng&quot; 2 lần thật nhanh; offline ngay sau khi bấm rồi online + &quot;Thử lại&quot;; reload giữa chừng rồi đặt lại → <strong>luôn đúng một đơn</strong> (kiểm <code>viewer.orders</code> và DB <code>order</code>).</li>
+<li>Đổi giá SKU (admin) khi đang ở checkout → <code>PRICE_CHANGED</code> đúng dòng → &quot;Đồng ý giá mới&quot; → đặt với giá mới (= tiêu chí 6.4).</li>
+<li>Voucher hợp lệ/hết hạn/chưa đủ tối thiểu; điểm vượt số dư; flash sale vượt hạn mức → đúng thông báo, không đơn nào bị tạo.</li>
+<li>Chỉ bàn phím: chọn địa chỉ, phương thức, đặt được.</li>
+<li><code>pnpm test</code>, <code>tsc</code>, <code>lint</code>, <code>build</code>; gateway image rebuild với <code>documents.json</code> mới.</li>
+</ol>
+<hr />
+<h2 id="p3-quan-ly-don-trong-admin">P3 — Quản lý đơn trong admin<a class="anchor" href="#p3-quan-ly-don-trong-admin" aria-hidden="true">#</a></h2>
+<p>API (đọc <code>backend/services/gateway/internal/staffapi/stafforder.go</code> và proto admin của <code>order</code> cho hình dạng JSON chính xác — không đoán): <code>GET /admin/api/v1/orders?status=&amp;pageToken=</code> (status bắt buộc, 50/trang), <code>GET /admin/api/v1/orders/{id}</code>, <code>POST /orders/{id}/cancel</code>, <code>POST /orders/{id}/shipments</code>, <code>POST /shipment-events</code>, <code>POST /cod-statements</code>. Tất cả cần ADMIN.</p>
+<h3 id="p3-1-pr-danh-sach-chi-tiet">P3.1 PR — danh sách + chi tiết<a class="anchor" href="#p3-1-pr-danh-sach-chi-tiet" aria-hidden="true">#</a></h3>
+<ul>
+<li><code>/[locale]/orders</code>: tab theo trạng thái (<code>CONFIRMED</code> mặc định = việc cần giao, <code>PENDING_PAYMENT</code>, <code>SHIPPED</code>, <code>DELIVERY_FAILED</code>, <code>RETURNING_TO_SENDER</code>, <code>DELIVERED</code>, <code>RETURNED</code>, <code>CANCELLED</code>), phân trang <code>pageToken</code>; cột số đơn / giờ đặt / tổng / phương thức (danh sách không có SĐT/địa chỉ — đúng thiết kế backend).</li>
+<li><code>/[locale]/orders/[id]</code>: người nhận, SĐT, địa chỉ, dòng hàng, lịch sử trạng thái, vận đơn sống, tiền COD. Nút hành động chỉ hiện khi trạng thái cho phép (theo <code>model.CanMove</code> của <code>order</code>; server vẫn là bên quyết định).</li>
+<li>Nav &quot;Đơn hàng&quot; cho ADMIN.</li>
+</ul>
+<h3 id="p3-2-pr-hanh-dong">P3.2 PR — hành động<a class="anchor" href="#p3-2-pr-hanh-dong" aria-hidden="true">#</a></h3>
+<ul>
+<li><strong>Huỷ</strong>: hộp xác nhận nói rõ kho được trả và tiền online được hoàn tự động; lỗi <code>ORDER_NOT_CANCELLABLE</code> (còn chờ thanh toán), <code>ORDER_HAS_SHIPMENT</code> (còn vận đơn sống).</li>
+<li><strong>Ghi vận đơn</strong>: hãng (GHN/GHTK/VIETTEL_POST), mã (<code>^[A-Z0-9.-]{1,40}$</code> sau khi viết hoa), cân nặng, phí; gửi lại cùng mã = cùng vận đơn.</li>
+<li><strong>Ghi trạng thái vận đơn</strong>: chỉ các trạng thái kế tiếp hợp lệ, thời điểm (mặc định bây giờ, giờ VN, không cho tương lai); <code>DELIVERED</code> → khách được tích điểm; <code>RETURNED</code> → nhập kho + hoàn/đóng tiền (hộp xác nhận nói rõ không đảo được).</li>
+<li><strong>Bảng kê COD</strong> <code>/[locale]/cod-statements/new</code>: hãng, mã bảng kê, kỳ (≤ 92 ngày, không quá hôm nay), tổng; dòng nhập bằng bảng hoặc dán CSV 2 cột (mã vận đơn, tiền); kiểm tổng dòng = tổng khai trước khi gửi; hiện <code>rejectedLines</code> theo dòng; <code>alreadyImported</code> và <code>STATEMENT_CONFLICT</code> (409) có thông báo riêng; nhắc nhập nhầm không đảo được.</li>
+<li>Mọi lệnh ghi có khoá tự nhiên để gửi lại an toàn (vận đơn theo mã, bảng kê theo hãng + mã); nút khoá khi đang gửi.</li>
+</ul>
+<h3 id="p3-3-kiem">P3.3 Kiểm<a class="anchor" href="#p3-3-kiem" aria-hidden="true">#</a></h3>
+<p>Đơn COD từ P2 → admin thấy ở <code>CONFIRMED</code> → ghi vận đơn → <code>PICKED_UP</code>/<code>IN_TRANSIT</code> (đơn → <code>SHIPPED</code>) → <code>DELIVERED</code> → storefront: trang đơn <code>DELIVERED</code>, điểm tăng → nhập bảng kê COD cho vận đơn đó → payment <code>COD_COLLECTED</code>. Nhánh: huỷ đơn chưa vận đơn → kho trả, khách thấy <code>CANCELLED / STAFF_CANCELLED</code>; huỷ khi có vận đơn → <code>ORDER_HAS_SHIPMENT</code>; giao thất bại → hoàn → <code>RETURNED</code> → kho trả. Mỗi lệnh ghi có dòng <code>admin_audit_log</code>. <code>lint</code>/<code>tsc</code>/<code>build</code>/<code>test</code> của admin.</p>
+<hr />
+<h2 id="thu-tu-va-khoi-luong">Thứ tự và khối lượng<a class="anchor" href="#thu-tu-va-khoi-luong" aria-hidden="true">#</a></h2>
+<pre><code>P1.1 (bạn) → P1.2 → P2.1 → P2.2 → P2.3 → P2.4 → P3.1 → P3.2 → P3.3
+</code></pre>
+<p>P2.1 làm được ngay, không cần stack. Ước lượng: P1.2 ~nửa ngày (+ sửa lỗi phát sinh), P2 3 PR, P3 2 PR.</p>
+<h2 id="ngoai-pham-vi-de-quyet-sau">Ngoài phạm vi, để quyết sau<a class="anchor" href="#ngoai-pham-vi-de-quyet-sau" aria-hidden="true">#</a></h2>
+<ul>
+<li>Khách tự huỷ đơn <code>CONFIRMED</code> chưa giao (cần API backend).</li>
+<li>Báo trong trang khi trạng thái đơn đổi (hiện chỉ thấy khi mở lại trang đơn; tin nhắn đi qua <code>notification</code>).</li>
+<li>Đánh giá sau <code>DELIVERED</code> (<code>createReview</code> đã có) và duyệt đánh giá trong admin (API đã có) — làm ngay sau P3 nếu muốn vòng đời trọn vẹn.</li>
+<li>Kill switch <code>checkout_disabled</code> qua Unleash (gateway đã đọc Unleash) cho sự cố production.</li>
+<li>Cookie <code>NEXT_LOCALE</code> và header cache trên trang lỗi (xem <code>frontend-remaining-plan.html</code>).</li>
+</ul>
+
+</main>
+</div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

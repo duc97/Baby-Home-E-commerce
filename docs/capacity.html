@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capacity — measured, not guessed (B11.4 input) · Nhà Bé</title>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+<div class="layout">
+<aside></aside>
+<main>
+<h1 id="capacity-measured-not-guessed-b11-4-input">Capacity — measured, not guessed (B11.4 input)</h1>
+<p>Filled in from <code>infra/scripts/loadtest.sh</code> runs (B11.1 <code>mix</code>, B11.2 <code>flashsale</code>); nothing below is measured yet. B11.4 turns it into &quot;how much per 100k MAU, what fills first, when one machine is not enough&quot;. Method and the harness: <code>infra/README.md</code> &quot;Load tests&quot;, <code>docs/backend-steps.html</code> B11.1.</p>
+<p><strong>Read the numbers with these limits</strong>: k6 runs on the same host as the stack (pinned to <code>LOADTEST_CPUSET</code>, its own CPU is not measured; the services have CPU quotas, not cpusets, so they share those cores); loopback latency is optimistic; no CDN in front (so the backend sees every page); the catalog is the dev seed. The final B11.4 numbers should come from k6 on another machine.</p>
+<h2 id="runs">Runs<a class="anchor" href="#runs" aria-hidden="true">#</a></h2>
+<p>One row per run. <code>knee</code> = the first read stage (1x = 200 pages/s ≈ 360 backend requests/s (1.8 per page), the §0 evening peak) that failed its SLO (failures &lt; 0.5%, read p99 &lt; 300 ms, no dropped iterations), or &quot;none up to 4x&quot;.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>date</th>
+<th>git</th>
+<th>scenario</th>
+<th>host (cores/RAM)</th>
+<th>k6 cores</th>
+<th>knee</th>
+<th>orders p99</th>
+<th>first saturated component and how it showed (throttled_s, pool waits, Postgres wait events)</th>
+<th>SLO verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="per-container-cpu-seconds-throttled-seconds-peak-ram-of-the-">Per container (CPU-seconds, throttled seconds, peak RAM) of the run at the knee and at 1x<a class="anchor" href="#per-container-cpu-seconds-throttled-seconds-peak-ram-of-the-" aria-hidden="true">#</a></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>container</th>
+<th>cpu_s @1x</th>
+<th>cpu_s @knee</th>
+<th>throttled_s</th>
+<th>peak MiB</th>
+<th>note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="postgres-at-the-knee">Postgres at the knee<a class="anchor" href="#postgres-at-the-knee" aria-hidden="true">#</a></h2>
+<p>Top statements by total time (from <code>pg_stat_statements</code>), wait events sampled every 5 s, connections used against the pools (8 per service, 14 per database, 100 in all).</p>
+<h2 id="flash-sale-b11-2">Flash sale (B11.2)<a class="anchor" href="#flash-sale-b11-2" aria-hidden="true">#</a></h2>
+<p>Sale id, units sold vs quota, per-shopper limit result, losers' p99, any <code>UNAVAILABLE</code> (a 2 s <code>lock_timeout</code>), the catalog inventory row as a second hot spot, what <code>PASS</code>/<code>FAIL</code> the 13 checks printed.</p>
+
+</main>
+</div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

@@ -7,9 +7,25 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
 
+	eventsv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/order/v1"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/model"
 )
+
+// returnType reads the return_type of the order's one order.returned event.
+func (e *env) returnType(orderID string) string {
+	e.t.Helper()
+	var payload []byte
+	if err := e.pool.QueryRow(ctx, `SELECT payload FROM outbox WHERE aggregate_id = $1 AND event_type = 'order.returned'`, orderID).Scan(&payload); err != nil {
+		e.t.Fatal(err)
+	}
+	var ev eventsv1.OrderReturned
+	if err := proto.Unmarshal(payload, &ev); err != nil {
+		e.t.Fatal(err)
+	}
+	return ev.GetReturnType()
+}
 
 // ship records a waybill for the order and returns its id.
 func (e *env) ship(staff uuid.UUID, orderID, tracking string) (model.Shipment, error) {
@@ -62,6 +78,12 @@ func TestAReturnedOrderWalksTheShippingStatuses(t *testing.T) {
 	if e.status(o.ID) != "RETURNED" || e.events(o.ID, "order.returned") != 1 || e.events(o.ID, "order.cancelled") != 0 {
 		t.Errorf("status %s, %d order.returned, %d order.cancelled", e.status(o.ID), e.events(o.ID, "order.returned"), e.events(o.ID, "order.cancelled"))
 	}
+	if got := e.returnType(o.ID); got != model.ReturnDeliveryFailed {
+		t.Errorf("return_type %q, want %q: the goods came back undelivered", got, model.ReturnDeliveryFailed)
+	}
+	if n := e.events(o.ID, "order.delivered"); n != 0 {
+		t.Errorf("%d order.delivered for an order that never arrived", n)
+	}
 	if n := e.count(`SELECT count(*) FROM shipment_events WHERE shipment_id = $1`, sh.ID); n != 6 {
 		t.Errorf("%d shipment events, want 6 (the repeats are recorded once)", n)
 	}
@@ -89,12 +111,18 @@ func TestADeliveredOrderEarnsItsPointsOnce(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM loyalty_lots WHERE order_id = $1`, o.ID); n != 1 {
 		t.Errorf("%d lots, want 1", n)
 	}
+	if n := e.events(o.ID, "order.delivered"); n != 1 {
+		t.Errorf("%d order.delivered, want 1", n)
+	}
 	// the shipment is over: a later word from the carrier, and the same one again, change nothing
 	if res, err := e.carrier(staff, "D1", "DELIVERED", 55); err != nil || res.Applied {
 		t.Errorf("a second DELIVERED: %+v, %v", res, err)
 	}
 	if res, err := e.carrier(staff, "D1", "IN_TRANSIT", 58); err != nil || res.Applied || res.Order != "DELIVERED" || res.Shipment != "DELIVERED" {
 		t.Errorf("IN_TRANSIT after DELIVERED: %+v, %v", res, err)
+	}
+	if n := e.events(o.ID, "order.delivered"); n != 1 {
+		t.Errorf("%d order.delivered after the repeats, want 1", n)
 	}
 	if n := e.count(`SELECT count(*) FROM loyalty_lots WHERE order_id = $1`, o.ID); n != 1 {
 		t.Errorf("%d lots after the repeats, want 1", n)

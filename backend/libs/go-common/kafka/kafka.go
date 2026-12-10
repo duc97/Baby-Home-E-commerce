@@ -1,5 +1,5 @@
-// Package kafka connects a service to Kafka, the log of the user-behaviour stream (docs/backend-plan.md §5.8,
-// docs/database-design.md §9). Business events stay on NATS (package natsjs). A producer is a plain kgo client, made by
+// Package kafka connects a service to Kafka, the log of the user-behaviour stream (docs/backend-plan.html §5.8,
+// docs/database-design.html §9). Business events stay on NATS (package natsjs). A producer is a plain kgo client, made by
 // NewClient: acks from every in-sync replica and idempotence are franz-go's defaults, records with a key go to the
 // partition of the key's murmur2 hash like Kafka's Java client, so a record of one key stays in order. Consume is the
 // consumer loop: a group, offsets committed by hand and only after the records were handled. Kafka is not authenticated
@@ -34,7 +34,10 @@ var topics = map[string]TopicSpec{
 	"commerce-events.v1": {Partitions: 6, RetentionMs: 7 * int64(day)},
 	"user-privacy.v1":    {Partitions: 3, RetentionMs: 30 * int64(day)},
 	"user-consent.v1":    {Partitions: 3, RetentionMs: -1, Compact: true},
-	"user-behavior.dlq":  {Partitions: 1, RetentionMs: 14 * int64(day)},
+	"user-profile.v1":    {Partitions: 3, RetentionMs: -1, Compact: true},
+	"catalog-items.v1":   {Partitions: 3, RetentionMs: -1, Compact: true},
+	// Ours alone (the AI side gets no read access, B8.9): server events tracking could not translate, kept to be replayed.
+	"commerce-events.dlq": {Partitions: 1, RetentionMs: 30 * int64(day)},
 }
 
 // NewClient returns a client of the brokers with the house defaults (records compressed with zstd); opts add to or override

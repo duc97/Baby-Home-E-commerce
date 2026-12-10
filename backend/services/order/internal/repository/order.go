@@ -26,7 +26,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/repository/sqlcdb"
 )
 
-// Order keeps orders and their Idempotency-Keys (docs/database-design.md §5.1).
+// Order keeps orders and their Idempotency-Keys (docs/database-design.html §5.1).
 type Order struct {
 	pool *pgxpool.Pool // not a DBTX: transactions are begun here
 	q    *sqlcdb.Queries
@@ -192,9 +192,13 @@ func (r *Order) settle(ctx context.Context, tx pgx.Tx, o *model.Order, m model.M
 		}
 		return outbox.Append(ctx, tx, "order", id, "order.cancelled", &eventsv1.OrderCancelled{EventId: eventID, OccurredAt: timestamppb.Now(), OrderId: id, Reason: m.Reason})
 	case model.Returned:
-		return outbox.Append(ctx, tx, "order", id, "order.returned", &eventsv1.OrderReturned{EventId: eventID, OccurredAt: timestamppb.Now(), OrderId: id})
+		// only an undelivered order can reach RETURNED until returns exist (model.moves)
+		return outbox.Append(ctx, tx, "order", id, "order.returned", &eventsv1.OrderReturned{EventId: eventID, OccurredAt: timestamppb.Now(), OrderId: id, ReturnType: model.ReturnDeliveryFailed})
 	case model.Delivered:
-		return r.EarnPoints(ctx, tx, id)
+		if err := r.EarnPoints(ctx, tx, id); err != nil {
+			return err
+		}
+		return outbox.Append(ctx, tx, "order", id, "order.delivered", &eventsv1.OrderDelivered{EventId: eventID, OccurredAt: timestamppb.Now(), OrderId: id})
 	case model.Shipped, model.DeliveryFailed, model.Returning: // nobody listens to these yet
 		return nil
 	}

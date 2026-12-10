@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nhà Bé: Kubernetes plan</title>
+<style>
+  :root {
+    --bg: #fbf8f4; --panel: #ffffff; --ink: #2b2622; --muted: #6f665e; --line: #e6ddd3;
+    --accent: #b3452f; --accent-soft: #fbe9e4; --code-bg: #f3ede6; --ok: #2f7d4f; --ok-bg: #e5f3ea;
+    --warn: #a8620b; --warn-bg: #fdf3e0; --info: #2f5f8a; --info-bg: #e7f0f8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1b1917; --panel: #24211e; --ink: #ece6df; --muted: #a59c93; --line: #3a3530;
+      --accent: #ef8d76; --accent-soft: #3a2621; --code-bg: #2d2925; --ok: #7fcf9c; --ok-bg: #1f3227;
+      --warn: #f0b458; --warn-bg: #3a2e19; --info: #8dbbe6; --info-bg: #1e2a36;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1b1917; --panel: #24211e; --ink: #ece6df; --muted: #a59c93; --line: #3a3530;
+    --accent: #ef8d76; --accent-soft: #3a2621; --code-bg: #2d2925; --ok: #7fcf9c; --ok-bg: #1f3227;
+    --warn: #f0b458; --warn-bg: #3a2e19; --info: #8dbbe6; --info-bg: #1e2a36;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 32px; max-width: 1180px; margin: 0 auto; padding: 32px 16px 80px; }
+  aside { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow-y: auto; }
+  aside .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  aside h4 { margin: 0 0 6px; font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  aside ol { list-style: none; margin: 0; padding: 0; font-size: .92rem; }
+  aside li { margin: 2px 0; }
+  aside a { color: var(--ink); text-decoration: none; display: flex; justify-content: space-between; gap: 8px; padding: 5px 10px; border-radius: 6px; }
+  aside a:hover, aside a.active { background: var(--accent-soft); color: var(--accent); }
+  aside .pct { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .82rem; }
+  aside a.done .pct { color: var(--ok); }
+  main { min-width: 0; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; text-wrap: balance; }
+  .lede { color: var(--muted); margin: 0 0 16px; max-width: 70ch; }
+  .status { display: inline-block; background: var(--warn-bg); color: var(--warn); border-radius: 999px; padding: 4px 14px; font-size: .85rem; font-weight: 600; }
+  h2 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin: 48px 0 12px; }
+  h3 { margin: 0 0 8px; font-size: 1.15rem; }
+  p { margin: 8px 0; }
+  ul { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { background: var(--code-bg); border-radius: 4px; padding: 1px 5px; font: .88em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  pre { margin: 10px 0; background: var(--code-bg); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font: .84rem/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 16px 0; }
+  .warn { background: var(--warn-bg); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+  .warn b { color: var(--warn); }
+  .note { background: var(--info-bg); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+  .note b { color: var(--info); }
+  .tablewrap { overflow-x: auto; margin: 10px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  th { background: var(--code-bg); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.total td { font-weight: 700; background: var(--accent-soft); }
+
+  .progress-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 20px 0 0; }
+  .bar { flex: 1 1 240px; height: 10px; background: var(--code-bg); border-radius: 999px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .3s; }
+  .bar.small { height: 6px; flex: 1 1 120px; }
+  .btn { border: 1px solid var(--line); background: var(--panel); color: var(--muted); border-radius: 8px; font: .82rem system-ui, sans-serif; padding: 4px 10px; cursor: pointer; }
+  .btn:hover { color: var(--accent); border-color: var(--accent); }
+
+  .timeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+  .tl { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; text-decoration: none; color: var(--ink); display: block; }
+  .tl:hover { border-color: var(--accent); }
+  .tl .k { font-weight: 800; color: var(--accent); }
+  .tl .t { font-size: .9rem; display: block; margin: 2px 0 6px; }
+  .tl .w { font-size: .78rem; color: var(--muted); }
+  .tl.done { border-color: var(--ok); }
+  .tl.done .k { color: var(--ok); }
+
+  .phase { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin: 20px 0; overflow: hidden; }
+  .phase > header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .phase > header .badge { background: var(--accent); color: var(--panel); border-radius: 8px; padding: 4px 12px; font-weight: 800; }
+  .phase.done > header .badge { background: var(--ok); }
+  .phase > header h3 { margin: 0; flex: 1 1 200px; }
+  .phase > header .meta { font-size: .85rem; color: var(--muted); display: flex; align-items: center; gap: 10px; flex: 1 1 200px; }
+  .phase .body { padding: 4px 20px 18px; }
+  .goal { font-weight: 500; margin: 12px 0; }
+  .block { margin: 16px 0 0; }
+  .block > h5 { margin: 0 0 6px; font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .block.dw > h5 { color: var(--ok); }
+  .block.learn { background: var(--info-bg); border-radius: 8px; padding: 10px 14px; }
+  .block.learn > h5 { color: var(--info); }
+  ul.checks { list-style: none; padding: 0; }
+  ul.checks li { margin: 6px 0; }
+  ul.checks label { display: grid; grid-template-columns: 20px 1fr; gap: 8px; cursor: pointer; }
+  ul.checks input { margin: 4px 0 0; accent-color: var(--ok); width: 16px; height: 16px; }
+  ul.checks input:checked + span { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+  .block.dw ul.checks li { background: var(--ok-bg); border-radius: 8px; padding: 6px 10px; }
+
+  .arch { display: grid; gap: 8px; }
+  .layer { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: stretch; }
+  .layer .lbl { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding-top: 8px; }
+  .layer .row { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px dashed var(--line); border-radius: 10px; }
+  .chip { background: var(--code-bg); border-radius: 6px; padding: 4px 10px; font-size: .85rem; }
+  .chip.hot { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .arrow { text-align: center; color: var(--muted); font-size: .85rem; line-height: 1; }
+  .filter { width: 100%; max-width: 360px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    aside { position: static; max-height: none; }
+    .layer { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .layer .lbl { padding-top: 0; }
+  }
+  @media print { aside, .btn, .filter { display: none; } .layout { display: block; } }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<aside>
+  <div class="box">
+    <h4>Mục lục</h4>
+    <ol>
+      <li><a href="#gate">0. Có nên chuyển?</a></li>
+      <li><a href="#arch">1. Kiến trúc đích</a></li>
+      <li><a href="#decisions">1.1 Quyết định</a></li>
+      <li><a href="#env">1.2 Môi trường</a></li>
+      <li><a href="#budget">1.3 Ngân sách</a></li>
+      <li><a href="#mapping">2. Compose → k8s</a></li>
+      <li><a href="#phases">3. Các giai đoạn</a></li>
+    </ol>
+    <h4 style="margin-top:12px">Giai đoạn</h4>
+    <ol id="toc-phases"></ol>
+    <h4 style="margin-top:12px">Tham khảo</h4>
+    <ol>
+      <li><a href="#pitfalls">4. Bẫy hay gặp</a></li>
+      <li><a href="#learn">5. Lộ trình học</a></li>
+    </ol>
+  </div>
+</aside>
+
+<main>
+  <span class="status">Bản nháp · chờ duyệt · 2026-12-10</span>
+  <h1>Đưa Nhà Bé từ Docker Compose lên Kubernetes</h1>
+  <p class="lede">Kế hoạch từng giai đoạn, mỗi giai đoạn có <b>mục tiêu → làm gì → xong khi nào (kiểm được) → học gì</b>. Mở rộng <code>backend-plan.html</code> §9.5 và <code>backend-steps.html</code> B12. Tick vào ô để theo dõi tiến độ — lưu trong trình duyệt này.</p>
+
+  <div class="progress-head">
+    <b>Tiến độ tổng: <span id="overall-txt">0/0</span></b>
+    <div class="bar"><i id="overall-bar"></i></div>
+    <button class="btn" id="export">Xuất tiến độ</button>
+    <button class="btn" id="reset">Xoá tiến độ</button>
+  </div>
+
+  <h2 id="gate">0. Có nên chuyển chưa? — cổng vào K0</h2>
+  <p>Kubernetes <b>không làm app nhanh hơn</b>. Nó mua ba thứ: chạy trên nhiều máy, tự đưa workload sang máy khác khi một máy chết, và deploy cuốn chiếu không rớt request. Đổi lại, bạn vận hành thêm cả một hệ phân tán. Chỉ chuyển khi <b>đo được</b> ít nhất một tín hiệu (<code>backend-plan.html</code> §12):</p>
+  <div class="tablewrap"><table>
+    <tr><th>Tín hiệu</th><th>Đo ở đâu</th></tr>
+    <tr><td>Một máy không còn đủ CPU/RAM lúc cao điểm</td><td>B11.4, <code>docs/capacity.html</code></td></tr>
+    <tr><td>Cần site sống khi mất một máy</td><td>Yêu cầu kinh doanh (SLA)</td></tr>
+    <tr><td>Số request lỗi mỗi lần deploy không chấp nhận được</td><td>B9.4</td></tr>
+  </table></div>
+  <div class="note"><b>Chưa có tín hiệu nào?</b> Vẫn làm được K1–K2 (phòng lab trên laptop) để học — gần như mọi thứ học ở đó đều dùng lại được. Managed k8s (EKS/GKE) bỏ được phần control plane; repo đã chọn tự host bằng kubeadm, và plan giữ lựa chọn đó vì nó buộc bạn hiểu mọi lớp.</div>
+
+  <h2 id="arch">1. Kiến trúc đích</h2>
+  <div class="card arch">
+    <div class="layer"><div class="lbl">Biên</div><div class="row"><span class="chip">Internet</span><span class="chip">Cloudflare CDN · WAF · DDoS</span><span class="chip hot">cloudflared ×2 (Tunnel, không mở port)</span></div></div>
+    <div class="arrow">▼</div>
+    <div class="layer"><div class="lbl">Cổng vào</div><div class="row"><span class="chip hot">Envoy Gateway ×2 (Gateway API, cứng hoá §6.4)</span></div></div>
+    <div class="arrow">▼</div>
+    <div class="layer"><div class="lbl">Web</div><div class="row"><span class="chip">storefront (Next.js, HPA)</span><span class="chip">admin</span><span class="chip">gateway (GraphQL, HPA)</span><span class="chip">tracking</span><span class="chip">imgproxy / media</span></div></div>
+    <div class="arrow">▼ gRPC (connect, h2c)</div>
+    <div class="layer"><div class="lbl">Ứng dụng</div><div class="row"><span class="chip">catalog</span><span class="chip">user</span><span class="chip">cart</span><span class="chip">order</span><span class="chip">payment</span><span class="chip">content</span><span class="chip">notification</span></div></div>
+    <div class="arrow">▼</div>
+    <div class="layer"><div class="lbl">Dữ liệu</div><div class="row"><span class="chip hot">CloudNativePG (primary + replica sync, PgBouncer)</span><span class="chip">NATS JetStream ×3</span><span class="chip">Redis cache</span><span class="chip">Kafka (Strimzi ×3)</span><span class="chip">Unleash</span></div></div>
+    <div class="layer"><div class="lbl">Bảo mật</div><div class="row"><span class="chip hot">Vault HA (raft ×3, auto-unseal)</span><span class="chip">Agent Injector → file <code>_FILE</code></span><span class="chip">Kyverno + PSA restricted</span><span class="chip">cert-manager</span></div></div>
+    <div class="layer"><div class="lbl">Quan sát</div><div class="row"><span class="chip">VictoriaMetrics / Logs</span><span class="chip">Tempo</span><span class="chip">Grafana</span><span class="chip">Alertmanager → Telegram</span><span class="chip">Fluent Bit DaemonSet</span></div></div>
+    <div class="layer"><div class="lbl">Nền tảng</div><div class="row"><span class="chip">kubeadm · 3 node · etcd xếp chồng</span><span class="chip">kube-vip (VIP API)</span><span class="chip">Cilium (CNI, thay kube-proxy, Hubble)</span><span class="chip">TopoLVM (ổ cục bộ)</span><span class="chip">Flux (GitOps)</span><span class="chip">kured</span></div></div>
+  </div>
+
+  <h2 id="decisions">1.1 Các quyết định chính và lý do</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Lớp</th><th>Chọn</th><th>Vì sao</th><th>Không chọn, vì</th></tr>
+    <tr><td>Phân phối</td><td><b>kubeadm</b> (upstream)</td><td>Đã chốt; là chuẩn CKA, hiểu từng thành phần</td><td>k3s: đã loại (§9.5); Talos: thêm một thứ mới phải học cùng lúc</td></tr>
+    <tr><td>OS node</td><td>Ubuntu 24.04 LTS / Debian 12, containerd</td><td>Phổ biến, tài liệu nhiều</td><td>—</td></tr>
+    <tr><td>HA API server</td><td><b>kube-vip</b></td><td>Không có LB của cloud; kubeadm cần địa chỉ API ổn định</td><td>HAProxy + keepalived: nhiều thành phần hơn</td></tr>
+    <tr><td>CNI</td><td><b>Cilium</b></td><td>eBPF, thay kube-proxy, policy L3–L7, <b>egress theo tên miền (<code>toFQDNs</code>)</b>, Hubble</td><td>Calico: thiếu egress FQDN ở bản miễn phí, mà Compose đang cần đúng thứ đó</td></tr>
+    <tr><td>Cổng vào</td><td><b>Envoy Gateway</b> + Gateway API</td><td>Đã chốt; dùng lại cứng hoá §6.4</td><td>ingress-nginx: Ingress API cũ, sắp hết hỗ trợ</td></tr>
+    <tr><td>Ra Internet</td><td><b>cloudflared trong cụm</b></td><td>Node không mở port → không cần MetalLB</td><td>MetalLB + mở port: thêm bề mặt tấn công</td></tr>
+    <tr><td>Storage</td><td><b>Ổ cục bộ (TopoLVM)</b></td><td>Postgres/NATS/Kafka tự replicate; thêm storage phân tán là replicate hai lần</td><td>Longhorn/Ceph: chỉ khi có workload không tự replicate</td></tr>
+    <tr><td>Postgres</td><td><b>CloudNativePG</b></td><td>Đã chốt; failover, backup, Pooler đều là CRD</td><td>Patroni tự dựng: nhiều việc tay</td></tr>
+    <tr><td>GitOps</td><td><b>Flux + Kustomize</b>, Helm qua <code>HelmRelease</code></td><td>Đã chốt; deploy kiểu pull khớp B9.4</td><td>ArgoCD: thêm UI/RBAC cần bảo vệ</td></tr>
+    <tr><td>Policy</td><td><b>PSA restricted + Kyverno</b></td><td>Kiểm chữ ký cosign, bắt có limits, cấm <code>latest</code></td><td>OPA Gatekeeper: Rego khó hơn</td></tr>
+    <tr><td>Secret</td><td><b>Vault HA + Agent Injector + Kubernetes auth</b></td><td>Service vẫn đọc file <code>_FILE</code>; credential Postgres động giữ nguyên</td><td>External Secrets: chép vào k8s Secret (etcd), mất credential sống ngắn</td></tr>
+    <tr><td>Secret khởi động</td><td><b>SOPS + age</b> (Flux giải mã)</td><td>Cho thứ phải có trước Vault</td><td>—</td></tr>
+    <tr><td>Autoscale</td><td><b>HPA</b> (CPU) + <b>KEDA</b> (độ trễ consumer NATS)</td><td>Web theo CPU, worker theo việc đang chờ</td><td>—</td></tr>
+    <tr><td>Observability</td><td><b>victoria-metrics-k8s-stack</b> + Fluent Bit + Tempo</td><td>Giữ stack đang chạy, chỉ đổi cách cài</td><td>Prometheus thuần: tốn RAM hơn</td></tr>
+  </table></div>
+
+  <h2 id="env">1.2 Môi trường</h2>
+  <ul>
+    <li><b><code>nhabe-prod</code></b> và <b><code>nhabe-staging</code></b>: mỗi môi trường một namespace chứa mọi thứ của app (service, CNPG cluster riêng, NATS, cache).</li>
+    <li>Staging dùng <b>PriorityClass thấp nhất</b> + <b>ResourceQuota</b> → thiếu tài nguyên thì staging bị đuổi trước.</li>
+    <li>Namespace nền tảng dùng chung: <code>flux-system</code>, <code>kube-system</code>, <code>envoy-gateway-system</code>, <code>cnpg-system</code>, <code>strimzi</code>, <code>vault</code>, <code>kyverno</code>, <code>cert-manager</code>, <code>observability</code>.</li>
+    <li>Phân tầng trong namespace bằng label <code>tier=edge|web|app|data</code> + NetworkPolicy, thay cho mạng Docker. Giữ quy tắc §9.1: <code>storefront</code> không bao giờ tới được Postgres.</li>
+  </ul>
+  <div class="note"><b>Bigtech</b> thường tách cụm prod/non-prod. Với 3 node, một cụm có ưu tiên rõ ràng là đánh đổi hợp lý; tách khi staging ảnh hưởng prod (đo được) hoặc khi cần thử nâng cấp k8s trước.</div>
+
+  <h2 id="budget">1.3 Ngân sách — vì sao 3 × 16 GB không đủ</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Thành phần (prod)</th><th>RAM</th></tr>
+    <tr><td>Control plane + OS + Cilium agent (~2 GB/node)</td><td class="num">6 GB</td></tr>
+    <tr><td>Postgres primary + replica đồng bộ (4 GB mỗi bản, §9.2)</td><td class="num">8 GB</td></tr>
+    <tr><td>Kafka 3 broker × ~1,5 GB</td><td class="num">4,5 GB</td></tr>
+    <tr><td>8 service Go × 2 bản × 128 MB</td><td class="num">2 GB</td></tr>
+    <tr><td>storefront ×2, admin, imgproxy</td><td class="num">~1,6 GB</td></tr>
+    <tr><td>NATS ×3, cache, Unleash, cloudflared ×2, Envoy ×2</td><td class="num">~1,5 GB</td></tr>
+    <tr><td>Vault ×3 + agent sidecar</td><td class="num">~1 GB</td></tr>
+    <tr><td>Operator + nền tảng (Flux, Kyverno, CNPG, Strimzi, Envoy Gateway, cert-manager)</td><td class="num">~2,5 GB</td></tr>
+    <tr><td>Observability</td><td class="num">~2 GB</td></tr>
+    <tr class="total"><td>Tổng prod</td><td class="num">~29 GB</td></tr>
+  </table></div>
+  <div class="warn"><b>Quy tắc N−1:</b> mất 1 node thì 2 node còn lại phải chứa hết: 2 × 16 = 32 GB, không còn chỗ cho đột biến hay staging. <b>Đề xuất 3 × (8 vCPU / 32 GB)</b>, hoặc 3 × 16 GB nhưng không chạy staging trong cụm và Kafka 1 broker. Đây là ước lượng — đo lại ở K3. CPU mới là rủi ro chính (SSR của Next.js): đặt <code>requests</code> theo số đo.</div>
+
+  <h2 id="mapping">2. Bảng chuyển đổi Compose → Kubernetes</h2>
+  <p>Mọi khái niệm k8s đều có "người anh em" trong Compose mà bạn đã chạy.</p>
+  <input class="filter" id="mapfilter" type="search" placeholder="Lọc, ví dụ: vault, probe, nats…" aria-label="Lọc bảng chuyển đổi">
+  <div class="tablewrap"><table id="maptable">
+    <tr><th>Trong Compose</th><th>Trên k8s</th><th>Ghi chú</th></tr>
+    <tr><td><code>services.catalog</code></td><td><code>Deployment</code> + <code>Service</code> (ClusterIP)</td><td>Service = tên DNS ổn định, giống tên container</td></tr>
+    <tr><td><code>deploy.resources.limits</code></td><td><code>requests</code> + <code>limits</code></td><td><b>requests</b> quyết định xếp node; <b>limits</b> là trần. Service quan trọng: requests.memory = limits.memory (QoS Guaranteed)</td></tr>
+    <tr><td><code>healthcheck</code></td><td>liveness <code>/livez</code>, readiness <code>/readyz</code>, startupProbe</td><td>Theo <code>HEALTH-CONTRACT.html</code>: liveness không kiểm DB</td></tr>
+    <tr><td><code>stop_grace_period</code></td><td><code>terminationGracePeriodSeconds</code> + <code>preStop: sleep 5–10s</code></td><td>Sleep để Endpoint kịp gỡ pod, nếu không rớt request khi deploy</td></tr>
+    <tr><td><code>networks: [svc, data]</code></td><td><code>NetworkPolicy</code> default-deny + mở theo <code>tier</code></td><td>Cilium thực thi</td></tr>
+    <tr><td><code>egress_user</code>, <code>egress_alert</code></td><td><code>CiliumNetworkPolicy</code> <code>toFQDNs</code></td><td>Giải hạn chế "không allow-list" của Compose</td></tr>
+    <tr><td><code>&lt;svc&gt;-migrate</code> job</td><td><code>Job</code> + Flux <code>dependsOn</code> + <code>wait: true</code></td><td>Không dùng initContainer: chạy ở mọi replica</td></tr>
+    <tr><td><code>vault-agent-&lt;svc&gt;</code></td><td>Vault <b>Agent Injector</b> (sidecar qua annotation)</td><td>Auth: ServiceAccount thay AppRole</td></tr>
+    <tr><td>Volume Postgres + pgBackRest</td><td>CNPG <code>Cluster</code> + <code>ScheduledBackup</code> + Barman Cloud</td><td>PITR lên object storage, mã hoá</td></tr>
+    <tr><td><code>nats</code> 1 container</td><td>NATS Helm chart, 3 bản, stream <code>replicas: 3</code></td><td>Phải tăng replicas của stream, không chỉ số pod</td></tr>
+    <tr><td><code>kafka</code> profile</td><td>Strimzi <code>Kafka</code> + <code>KafkaNodePool</code>, RF 3, <code>min.insync.replicas=2</code></td><td>Đã chốt §9.5</td></tr>
+    <tr><td><code>envoy</code> + <code>envoy.yaml</code></td><td><code>Gateway</code>, <code>HTTPRoute</code>, <code>ClientTrafficPolicy</code>, <code>BackendTrafficPolicy</code>, <code>EnvoyProxy</code></td><td>Mỗi mục cứng hoá §6.4 → một trường CRD; chạy lại <code>edge-test.sh</code></td></tr>
+    <tr><td>Docker <code>fluentd</code> driver → fluent-bit</td><td>Fluent Bit <b>DaemonSet</b></td><td>App vẫn chỉ ghi stdout</td></tr>
+    <tr><td>node-exporter, <code>host-metrics.sh</code> + systemd timer</td><td>DaemonSet, kube-state-metrics, <code>CronJob</code></td><td></td></tr>
+    <tr><td><code>.env</code> + <code>_FILE</code></td><td><code>ConfigMap</code> + file từ Vault</td><td>Không để secret service trong k8s <code>Secret</code></td></tr>
+    <tr><td>Script deploy kiểu pull (B9.4)</td><td>Flux: merge PR đổi digest → cụm tự áp</td><td>Cùng mô hình §9.4</td></tr>
+    <tr><td><code>docker compose up -d</code></td><td>Rolling update <code>maxUnavailable: 0</code>, <code>maxSurge: 1</code></td><td>Lý do chính để chuyển</td></tr>
+    <tr><td>—</td><td><code>PodDisruptionBudget</code>, <code>topologySpreadConstraints</code></td><td>Mới: không để 2 bản cùng node</td></tr>
+    <tr><td>—</td><td><code>PriorityClass</code></td><td>Mới: luồng mua hàng được giữ khi thiếu tài nguyên</td></tr>
+  </table></div>
+
+  <h2 id="phases">3. Các giai đoạn</h2>
+  <p>Mỗi giai đoạn có cổng <b>"xong khi"</b> phải qua trước khi sang giai đoạn sau. Bấm vào ô để nhảy tới.</p>
+  <div class="timeline" id="timeline"></div>
+  <div id="phase-list"></div>
+
+  <h2 id="pitfalls">4. Bẫy hay gặp — biết trước đỡ trả giá</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Bẫy</th><th>Hậu quả</th><th>Tránh</th></tr>
+    <tr><td>Liveness kiểm DB</td><td>DB chậm → restart mọi pod cùng lúc</td><td>Liveness chỉ kiểm process</td></tr>
+    <tr><td>Không có preStop sleep</td><td>Rớt request mỗi lần deploy</td><td><code>preStop: sleep</code> 5–10 s</td></tr>
+    <tr><td>Không đặt requests</td><td>Quá tải một node; HPA không tính được %</td><td>requests theo số đo</td></tr>
+    <tr><td>CPU limit quá chặt</td><td>Bị throttle, p99 tăng vọt</td><td>Theo dõi <code>cfs_throttled</code>; với Go cân nhắc chỉ đặt requests</td></tr>
+    <tr><td>Migration trong initContainer</td><td>Chạy N lần song song</td><td><code>Job</code> riêng</td></tr>
+    <tr><td>Advisory lock qua PgBouncer transaction mode</td><td>Hai relay outbox cùng là leader → gửi trùng, sai thứ tự</td><td>Kết nối giữ lock đi thẳng vào Postgres</td></tr>
+    <tr><td>gRPC qua ClusterIP</td><td>Một replica gánh hết tải</td><td>Giới hạn tuổi kết nối phía server</td></tr>
+    <tr><td>Stream NATS vẫn <code>replicas: 1</code></td><td>Mất một pod = mất stream</td><td>Kiểm <code>nats stream info</code></td></tr>
+    <tr><td>Storage phân tán dưới Postgres</td><td>Replicate hai lần, chậm</td><td>Ổ cục bộ + replication của CNPG</td></tr>
+    <tr><td>Secret service trong k8s <code>Secret</code></td><td>Nằm trong etcd</td><td>Vault Agent → file</td></tr>
+    <tr><td><code>kubectl apply</code> tay lên prod</td><td>Lệch giữa git và cụm</td><td>Chỉ qua Flux</td></tr>
+    <tr><td>Nhảy nhiều minor khi nâng cấp</td><td>Cụm hỏng</td><td>Mỗi lần một minor</td></tr>
+    <tr><td>etcd chung ổ với dữ liệu</td><td>etcd timeout → control plane chập chờn</td><td>Ổ SSD riêng</td></tr>
+    <tr><td>Tag thay vì digest</td><td>Image đổi mà manifest không đổi</td><td>Digest + Kyverno <code>verifyImages</code></td></tr>
+  </table></div>
+
+  <h2 id="learn">5. Lộ trình học song song</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Khi làm</th><th>Học</th><th>Nguồn</th></tr>
+    <tr><td>K1</td><td>Pod, Deployment, Service, probe, resource, QoS</td><td>kubernetes.io → Concepts; sách "Kubernetes Up &amp; Running"</td></tr>
+    <tr><td>K2</td><td>Kustomize, Helm</td><td>kubectl.docs.kubernetes.io; helm.sh/docs</td></tr>
+    <tr><td>K3</td><td>Control plane, etcd, PKI, CNI</td><td><b>Kubernetes The Hard Way</b>; tài liệu kubeadm; Cilium docs</td></tr>
+    <tr><td>K4</td><td>GitOps, admission, operator, Gateway API</td><td>fluxcd.io; kyverno.io; gateway.envoyproxy.io; Vault "Kubernetes auth"</td></tr>
+    <tr><td>K5</td><td>Postgres HA, backup</td><td>cloudnative-pg.io/documentation</td></tr>
+    <tr><td>K6</td><td>HPA, NetworkPolicy, gRPC LB</td><td>Cilium docs; "gRPC Load Balancing" trên grpc.io</td></tr>
+    <tr><td>K8</td><td>SRE, SLO, postmortem</td><td>Sách <b>Google SRE</b> (sre.google)</td></tr>
+  </table></div>
+  <div class="note"><b>Chứng chỉ:</b> CKA khớp K1–K3, CKS khớp K4 và K6. <b>Cách học hiệu quả nhất:</b> phá trước, sửa sau — mọi mục "xong khi" là một lần cố tình làm hỏng rồi đo hệ thống phản ứng.</div>
+</main>
+</div>
+
+<script>
+// shortcut: progress keys are phase id + list index, so reordering items moves ticks; fine for a personal tracker.
+const PHASES = [
+  { id: 'K0', title: 'Điều kiện tiên quyết', where: 'repo', result: 'CI ký image, app sẵn sàng',
+    goal: 'App và pipeline đã ở trạng thái k8s cần, để K1–K7 chỉ là việc hạ tầng.',
+    tasks: [
+      '<b>CI (B9.4) — đang hoãn, nhưng bắt buộc:</b> image trên GHCR, ký cosign keyless, pin digest, SBOM, quét Trivy. Không có CI thì Flux không có gì để kéo.',
+      '<code>/livez</code> <code>/readyz</code> trên cổng ops (đã có)',
+      'SIGTERM → <code>/readyz</code> trả <code>draining</code> → xử lý nốt → thoát (đã có, B1.3)',
+      'Config qua env/<code>_FILE</code>, không ghi vào filesystem image (để chạy <code>readOnlyRootFilesystem</code>)',
+      'Chạy được với user không phải root (distroless <code>nonroot</code>)',
+      '<code>GOMEMLIMIT</code> ~90% memory limit (§9.2)',
+      'Mọi job nền an toàn khi nhiều replica: relay outbox có leader (B6.2); kiểm từng sweeper/cleanup còn lại',
+      'Mọi consumer idempotent (đã có, <code>processed_events</code>)',
+      'Viết ADR trong <code>docs/adr/</code> cho quyết định chuyển k8s, kèm số đo kích hoạt',
+    ],
+    done: [
+      '<code>cosign verify</code> một image vừa build thành công',
+      'Checklist trên tick đủ cho 8 service + storefront + admin',
+    ],
+    learn: '12-factor app; supply chain (SLSA, cosign keyless, Sigstore); vì sao job nền cần leader election.' },
+  { id: 'K1', title: 'Phòng lab: học bằng tay', where: 'kind trên laptop', result: 'Hiểu khái niệm cốt lõi',
+    goal: 'Nắm khái niệm cốt lõi bằng cách tự viết YAML và tự phá, trước khi tự động hoá bất cứ gì. Cụm kind: 1 control plane + 2 worker.',
+    tasks: [
+      'Deploy <code>catalog</code> + Postgres đơn giản (StatefulSet thường, chỉ để học) bằng <code>kubectl apply</code>',
+      'Xoá pod → Deployment tạo lại (<code>kubectl get pods -w</code>)',
+      'Readiness sai → pod không nhận traffic; xem <code>kubectl get endpointslices</code>',
+      'Memory limit quá thấp → thấy <code>OOMKilled</code> trong <code>kubectl describe</code>',
+      'Rolling update khi k6 chạy: lần đầu không có preStop sleep, lần hai có — so số lỗi',
+      '<code>kubectl drain</code> một node có PDB và không có PDB',
+      'Áp NetworkPolicy default-deny rồi mở dần',
+      'Ghi điều bất ngờ vào <code>docs/k8s-lab-notes.md</code>',
+    ],
+    done: [
+      'Rolling update có preStop → <b>0 request lỗi</b> trên k6 ở 50 req/s; không có preStop → có lỗi. Tự giải thích được vì sao.',
+    ],
+    learn: 'Pod lifecycle, controller pattern (reconcile loop), Service/EndpointSlice/kube-proxy, QoS class, scheduler đọc requests, PDB.' },
+  { id: 'K2', title: 'Đóng gói app thành manifest', where: 'kind', result: 'infra/k8s/ chạy cả stack',
+    goal: 'Toàn bộ stack mô tả bằng code trong infra/k8s/, đúng chuẩn, chạy được trên kind.',
+    pre: `infra/k8s/
+  clusters/prod/  clusters/lab/   # điểm vào Flux, Kustomization + dependsOn
+  platform/      # HelmRelease: cilium, cert-manager, kyverno, envoy-gateway,
+                 #   vault, cnpg, strimzi, keda, observability, kured
+  policies/      # Kyverno ClusterPolicy
+  data/base/  data/staging/  data/prod/
+  apps/base/<svc>/   # deployment, service, hpa, pdb, netpol, migrate-job, sa
+  apps/components/   # go-service: probes, securityContext, preStop, vault, spread
+  apps/staging/  apps/prod/   # digest image, replicas, resources`,
+    tasks: [
+      'Label chuẩn <code>app.kubernetes.io/{name,part-of,version,component}</code> + <code>tier</code>',
+      '<code>securityContext</code>: runAsNonRoot, readOnlyRootFilesystem, no privilege escalation, drop ALL, seccomp RuntimeDefault',
+      '<code>automountServiceAccountToken: false</code> trừ khi cần',
+      'Probes startup → liveness <code>/livez</code> → readiness <code>/readyz</code> cổng 9090',
+      '<code>preStop: sleep 10s</code>, <code>terminationGracePeriodSeconds: 40</code>',
+      '<code>topologySpreadConstraints</code> theo hostname; rolling <code>maxUnavailable: 0, maxSurge: 1</code>',
+      'Image pin theo digest',
+      'Kiểm tĩnh: <code>kustomize build</code> mọi overlay → <code>kubeconform</code> → <code>kyverno apply</code>',
+    ],
+    done: [
+      'kind dựng toàn bộ stack từ <code>clusters/lab</code> bằng một lệnh',
+      '<code>edge-test.sh</code> và luồng checkout e2e chạy qua',
+      'Các bước kiểm tĩnh sạch',
+    ],
+    learn: 'Kustomize (base/overlay/component), Helm chart và values; Helm cho phần mềm người khác, Kustomize cho app của mình.' },
+  { id: 'K3', title: 'Dựng cụm thật', where: '3 node', result: 'Cụm HA, chịu reboot một node',
+    goal: 'Cụm kubeadm HA 3 node, sống được khi một node reboot.',
+    tasks: [
+      'Chuẩn bị node bằng script/Ansible có version (không gõ tay): tắt swap, module <code>overlay</code>/<code>br_netfilter</code>, sysctl, containerd (cgroup systemd), ghim version kubeadm/kubelet/kubectl, SSH qua Tailscale, firewall chỉ mở cổng giữa các node',
+      '<b>kube-vip</b> static pod → VIP cho API server',
+      '<code>kubeadm init --control-plane-endpoint &lt;VIP&gt; --upload-certs --skip-phases=addon/kube-proxy</code>, join 2 node control-plane, gỡ taint',
+      '<b>Cilium</b> (kube-proxy replacement, Hubble bật)',
+      '<b>TopoLVM</b> trên VG riêng; tách ổ OS / etcd / dữ liệu',
+      'CronJob <code>etcdctl snapshot save</code> → object storage, mã hoá',
+      '<b>kured</b>: reboot sau bản vá kernel, từng node, tôn trọng PDB',
+    ],
+    done: [
+      '3 node Ready; <code>cilium status</code> và <code>cilium connectivity test</code> qua',
+      'Tắt nguồn một node: API vẫn trả lời qua VIP; etcd còn 2/3 healthy',
+      'Khôi phục etcd từ snapshot trên cụm thử, có ghi lại các bước',
+      'Đo RAM nền thật mỗi node, cập nhật bảng ngân sách §1.3',
+    ],
+    learn: 'etcd, apiserver, scheduler, controller-manager; quorum Raft (vì sao 3 chứ không 2); PKI kubeadm; CNI, CSI. Nên làm "Kubernetes The Hard Way" một lần.' },
+  { id: 'K4', title: 'Nền tảng qua GitOps', where: 'cụm', result: 'Flux, policy, gateway, Vault, observability',
+    goal: 'Từ đây không ai kubectl apply tay lên cụm nữa. Mọi thay đổi đi qua git → Flux.',
+    pre: `crds → platform-core (cert-manager, kyverno, cilium policies)
+     → platform (envoy-gateway, vault, cnpg/strimzi/keda, observability)
+     → data → migrations → apps        (mỗi lớp wait: true)`,
+    tasks: [
+      '<code>flux bootstrap</code>; SOPS + age cho secret khởi động',
+      'PSA <code>restricted</code> cho namespace app; Kyverno: <code>verifyImages</code> (chỉ image ký bởi CI repo này), bắt requests/limits, cấm <code>latest</code>, cấm <code>hostPath</code>. Audit 1 tuần rồi Enforce',
+      'Envoy Gateway: chuyển từng mục cứng hoá <code>infra/envoy/envoy.yaml</code> sang CRD; kiểm <code>X-Edge-Secret</code>',
+      'cloudflared Deployment 2 bản → Service Envoy Gateway',
+      'Vault HA raft ×3, <b>auto-unseal</b> (KMS cloud hoặc transit ngoài cụm); Kubernetes auth, mỗi service một role gắn ServiceAccount',
+      'victoria-metrics-k8s-stack, Fluent Bit → VictoriaLogs, Tempo; chuyển <code>rules.yml</code> sang <code>VMRule</code>; thêm alert cụm (node NotReady, crash-loop, PVC đầy, etcd mất leader, cert hết hạn, Flux lỗi)',
+      'kubeconfig admin, Grafana, Hubble UI, Unleash chỉ qua Tailscale/Cloudflare Access',
+    ],
+    done: [
+      'Xoá tay một Deployment nền tảng → Flux tạo lại ≤ 10 phút',
+      'Image chưa ký bị Kyverno từ chối (thử thật, có log)',
+      'Restart pod Vault → tự unseal, service không mất credential',
+      '<code>edge-test.sh</code> qua trên Envoy Gateway',
+      'Alert test tới Telegram',
+    ],
+    learn: 'GitOps (reconcile, drift), admission control, CRD + operator pattern, Gateway API, Vault Kubernetes auth.' },
+  { id: 'K5', title: 'Dữ liệu có trạng thái', where: 'cụm', result: 'HA + backup đã diễn tập',
+    goal: 'Mọi dữ liệu có HA và backup, đã diễn tập restore.',
+    tasks: [
+      'CNPG <code>instances: 2</code>, <code>synchronous</code> + <code>dataDurability: preferred</code> (mất replica vẫn ghi tiếp)',
+      'Mỗi service một database + role (§4.1); Vault database engine trỏ vào Service <code>-rw</code>',
+      '<code>Pooler</code> PgBouncer transaction mode — <b>advisory lock của outbox relay đi thẳng Postgres, không qua Pooler</b>',
+      'Backup Barman Cloud → R2/B2, mã hoá, WAL liên tục + base hằng ngày, PITR 7 ngày',
+      'Chuyển tham số <code>infra/postgres/</code> sang <code>spec.postgresql.parameters</code>',
+      'NATS 3 bản; tạo lại stream §8 với <code>replicas: 3</code>',
+      'Redis 1 bản, mật khẩu từ Vault (cache mất được)',
+      'Strimzi KRaft 3 broker, RF 3, <code>min.insync.replicas=2</code>, retention theo dung lượng',
+      'Unleash + database riêng trên CNPG',
+    ],
+    done: [
+      'Xoá pod primary khi k6 đặt hàng: replica lên &lt; 30 s; <b>không mất đơn đã trả thành công</b> (đếm DB vs log k6)',
+      'Restore PITR vào CNPG cluster mới; dữ liệu khớp',
+      'Xoá một pod NATS khi event đang chảy: không mất event',
+      'Tắt một broker Kafka: producer <code>tracking</code> không lỗi',
+    ],
+    learn: 'StatefulSet vs operator, replication đồng bộ/bất đồng bộ, RPO/RTO, pooling session vs transaction mode, Raft trong NATS/KRaft.' },
+  { id: 'K6', title: 'Ứng dụng lên staging', where: 'nhabe-staging', result: 'Toàn bộ service, HPA, PDB, policy',
+    goal: 'Toàn bộ Nhà Bé chạy trên nhabe-staging, đúng như prod sẽ chạy.',
+    tasks: [
+      'Migration: mỗi service một <code>Job</code> (tên gắn digest), Kustomization <code>migrations</code> → <code>apps</code>; expand → migrate → contract giữ nguyên',
+      '<code>gateway</code>, <code>storefront</code>, <code>catalog</code>: ≥ 2 bản, HPA CPU 60–70%',
+      '<code>order</code>, <code>payment</code>, <code>cart</code>, <code>user</code>: 2 bản',
+      '<code>notification</code>: KEDA theo số message chờ NATS',
+      'PDB <code>minAvailable: 1</code> cho mọi service ≥ 2 bản',
+      'PriorityClass: <code>nhabe-critical</code> (gateway, order, payment, catalog, cart, user, envoy, cloudflared, CNPG) · <code>standard</code> · <code>batch</code> (tracking, Kafka, observability) · <code>staging</code>',
+      'NetworkPolicy default-deny ingress + egress, mở theo §9.1; chỉ <code>user</code> ra Turnstile qua <code>toFQDNs</code>',
+      'gRPC: giới hạn tuổi kết nối phía server (GOAWAY sau 1–5 phút) trong <code>go-common/server</code>',
+      'Annotation Vault injector; bỏ toàn bộ <code>vault-agent-*</code> của Compose',
+    ],
+    done: [
+      'Test e2e checkout (<code>checkout-e2e-plan.html</code>) qua trên staging',
+      '3 bản <code>catalog</code> dưới tải: mỗi bản 33% ± 10% request',
+      'Rolling deploy <code>gateway</code> ở 200 req/s: <b>0 lỗi 5xx</b>',
+      'Load test B11 chạy lại; HPA scale lên rồi về; so với số đo Compose',
+      'Hubble: không flow nào ngoài các đường đã cho phép',
+    ],
+    learn: 'HPA/KEDA, PriorityClass và preemption, NetworkPolicy, bẫy L4 load balancing với HTTP/2.' },
+  { id: 'K7', title: 'Chuyển production', where: 'nhabe-prod', result: 'Traffic thật, có đường lui',
+    goal: 'Chuyển traffic thật sang cụm, luôn có đường quay lại Compose cho tới khi ổn định.',
+    tasks: [
+      'Chọn cách chuyển Postgres: <b>đơn giản</b> — bảo trì 15–30 phút, <code>maintenance_mode</code> qua Unleash, <code>pg_dump</code>/<code>pg_restore</code>, đối soát số dòng + checksum; hoặc <b>gần không downtime</b> — logical replication / CNPG import',
+      'Để Compose xử lý hết event (outbox rỗng, consumer bắt kịp) trước khi tắt ghi; không chuyển dữ liệu stream',
+      'Trỏ Cloudflare Tunnel sang cloudflared của cụm; rollback = trỏ lại',
+      'Giữ máy Compose chỉ đọc 1–2 tuần rồi mới tắt',
+      'Runbook chuyển đổi (lệnh, người làm, cách kiểm, điểm quay lại), tập trên staging ít nhất một lần',
+    ],
+    done: [
+      'Traffic thật 7 ngày, SLO đạt (burn-rate không bắn)',
+      'Backup prod đầu tiên đã restore thử thành công',
+    ],
+    learn: 'Kế hoạch cutover, đóng băng ghi, đối soát dữ liệu, thiết kế điểm quay lui.' },
+  { id: 'K8', title: 'Vận hành ngày-2', where: 'prod', result: 'Diễn tập, nâng cấp, SLO, DR',
+    goal: 'Không có "xong" — việc thường xuyên. Bigtech khác người mới ở chính giai đoạn này.',
+    tasks: [
+      'Runbook: node chết, primary Postgres chết, Vault sealed, ổ gần đầy, Flux kẹt, rollback deploy, cert hết hạn, mất khoá age',
+      'Renovate mở PR nâng operator/chart; staging trước, prod sau 1 tuần',
+      'VPA chế độ recommend-only; xem lại requests/limits hằng tháng',
+      'Postmortem không đổ lỗi cho mọi sự cố ảnh hưởng khách',
+    ],
+    done: [
+      '<b>Game day</b> (quý): tắt nguồn một node khi có tải; SLO giữ; ghi thời gian hồi phục (k8s chờ ~5 phút mới đuổi pod khỏi node chết)',
+      'Failover Postgres có chủ đích (<code>kubectl cnpg promote</code>), không mất đơn (quý)',
+      'Restore PITR + restore etcd (tháng / quý)',
+      '<b>DR toàn phần</b>: dựng cụm mới từ git + backup, đo RTO (nửa năm)',
+      'Nâng cấp k8s mỗi lần một minor (<code>kubeadm upgrade</code>), thử trên kind trước (~2 lần/năm)',
+    ],
+    learn: 'SRE: SLO, error budget, postmortem không đổ lỗi, chaos engineering.' },
+];
+
+const KEY = 'nhabe_k8s_plan_progress_v1';
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { state = {}; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage blocked: ticks last only for this tab */ } }
+
+function checklist(phaseId, kind, items) {
+  return '<ul class="checks">' + items.map((html, i) => {
+    const id = `${phaseId}-${kind}-${i}`;
+    return `<li><label><input type="checkbox" data-id="${id}"${state[id] ? ' checked' : ''}><span>${html}</span></label></li>`;
+  }).join('') + '</ul>';
+}
+
+const list = document.getElementById('phase-list');
+list.innerHTML = PHASES.map(p => `
+  <section class="phase" id="${p.id}">
+    <header>
+      <span class="badge">${p.id}</span>
+      <h3>${p.title}</h3>
+      <div class="meta"><span>${p.where}</span><div class="bar small"><i data-bar="${p.id}"></i></div><span data-txt="${p.id}"></span></div>
+    </header>
+    <div class="body">
+      <p class="goal">🎯 ${p.goal}</p>
+      ${p.pre ? `<pre>${p.pre.replace(/</g, '&lt;')}</pre>` : ''}
+      <div class="block"><h5>Làm gì</h5>${checklist(p.id, 't', p.tasks)}</div>
+      <div class="block dw"><h5>✓ Xong khi</h5>${checklist(p.id, 'd', p.done)}</div>
+      <div class="block learn"><h5>Học gì</h5><p>${p.learn}</p></div>
+    </div>
+  </section>`).join('');
+
+document.getElementById('timeline').innerHTML = PHASES.map(p =>
+  `<a class="tl" href="#${p.id}" data-tl="${p.id}"><span class="k">${p.id}</span><span class="t">${p.title}</span><span class="w">${p.result}</span></a>`).join('');
+document.getElementById('toc-phases').innerHTML = PHASES.map(p =>
+  `<li><a href="#${p.id}" data-toc="${p.id}"><span>${p.id} ${p.title}</span><span class="pct" data-tocpct="${p.id}"></span></a></li>`).join('');
+
+function refresh() {
+  let all = 0, ticked = 0;
+  for (const p of PHASES) {
+    const boxes = document.querySelectorAll(`#${p.id} input[type=checkbox]`);
+    const n = boxes.length, c = [...boxes].filter(b => b.checked).length;
+    all += n; ticked += c;
+    const pct = n ? Math.round(c / n * 100) : 0, done = n > 0 && c === n;
+    document.querySelector(`[data-bar="${p.id}"]`).style.width = pct + '%';
+    document.querySelector(`[data-txt="${p.id}"]`).textContent = `${c}/${n}`;
+    document.querySelector(`[data-tocpct="${p.id}"]`).textContent = pct + '%';
+    document.getElementById(p.id).classList.toggle('done', done);
+    document.querySelector(`[data-tl="${p.id}"]`).classList.toggle('done', done);
+    document.querySelector(`[data-toc="${p.id}"]`).classList.toggle('done', done);
+  }
+  document.getElementById('overall-txt').textContent = `${ticked}/${all} (${all ? Math.round(ticked / all * 100) : 0}%)`;
+  document.getElementById('overall-bar').style.width = (all ? ticked / all * 100 : 0) + '%';
+}
+
+list.addEventListener('change', e => {
+  const id = e.target.dataset.id;
+  if (!id) return;
+  if (e.target.checked) state[id] = new Date().toISOString().slice(0, 10); else delete state[id];
+  save(); refresh();
+});
+
+document.getElementById('reset').addEventListener('click', () => {
+  state = {}; save();
+  document.querySelectorAll('ul.checks input').forEach(b => { b.checked = false; });
+  refresh();
+});
+
+document.getElementById('export').addEventListener('click', () => {
+  const lines = PHASES.map(p => {
+    const boxes = [...document.querySelectorAll(`#${p.id} input[type=checkbox]`)];
+    return `${p.id} ${p.title}: ${boxes.filter(b => b.checked).length}/${boxes.length}`;
+  });
+  const blob = new Blob([lines.join('\n') + '\n\n' + JSON.stringify(state, null, 2)], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'k8s-plan-progress.txt'; a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+document.getElementById('mapfilter').addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('#maptable tr').forEach((tr, i) => {
+    if (i === 0) return;
+    tr.style.display = !q || tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+});
+
+const links = [...document.querySelectorAll('aside a')];
+const io = new IntersectionObserver(entries => {
+  for (const en of entries) if (en.isIntersecting) {
+    links.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id));
+  }
+}, { rootMargin: '0px 0px -70% 0px' });
+document.querySelectorAll('h2[id], section.phase').forEach(el => io.observe(el));
+
+refresh();
+</script>
+</body>
+</html>

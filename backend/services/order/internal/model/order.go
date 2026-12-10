@@ -124,6 +124,10 @@ var moves = map[string][]string{
 // CanMove says an order may go from one status to the other.
 func CanMove(from, to string) bool { return slices.Contains(moves[from], to) }
 
+// ReturnDeliveryFailed is order.returned's return_type for goods that came back undelivered. CUSTOMER_RETURN waits for
+// returns (B7.4).
+const ReturnDeliveryFailed = "DELIVERY_FAILED"
+
 // Why an order was cancelled.
 const (
 	ReasonPaymentFailed  = "PAYMENT_FAILED"

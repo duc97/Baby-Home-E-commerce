@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Sinh docs/database-diagram.html từ các khối CREATE TABLE trong docs/database-design.md.
+"""Sinh docs/database-diagram.html từ các khối CREATE TABLE trong docs/database-design.html.
 
 Chạy từ gốc repo:   python3 docs/tools/gen_db_diagram.py
-Chỉ dùng thư viện chuẩn của Python. Sửa schema trong database-design.md → chạy lại lệnh này.
+Chỉ dùng thư viện chuẩn của Python. Sửa schema trong database-design.html → chạy lại lệnh này.
 
-Tham chiếu mềm giữa các database (cột uuid, không phải khoá ngoại — database-design.md §1)
+Tham chiếu mềm giữa các database (cột uuid, không phải khoá ngoại — database-design.html §1)
 được khai báo tay ở SOFT bên dưới; script dừng với lỗi nếu một tham chiếu trỏ tới bảng/cột
 không còn tồn tại, để sơ đồ không lặng lẽ lệch khỏi schema.
 """
 import json
+import html
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DOC = ROOT / "docs" / "database-design.md"
+DOC = ROOT / "docs" / "database-design.html"
 TEMPLATE = Path(__file__).with_name("db_diagram_template.html")
 OUT = ROOT / "docs" / "database-diagram.html"
 
@@ -70,6 +71,19 @@ SOFT = [
 ]
 
 CONSTRAINT_PREFIXES = ("CONSTRAINT", "PRIMARY", "UNIQUE", "FOREIGN", "EXCLUDE", "CHECK")
+
+
+def page_lines(page):
+    """Dựng lại dạng dòng "## tiêu đề" và khối ```sql từ trang HTML, đủ cho sql_chunks()."""
+    lines = []
+    for m in re.finditer(r'<h([1-6])[^>]*>(.*?)</h\1>|<pre><code class="language-sql">(.*?)</code></pre>', page, re.S):
+        if m.group(3) is not None:
+            lines += ["```sql", *html.unescape(m.group(3)).rstrip("\n").split("\n"), "```"]
+        else:
+            text = re.sub(r'<a class="anchor".*?</a>', "", m.group(2), flags=re.S)
+            text = re.sub(r"</?code>", "`", text)
+            lines.append("#" * int(m.group(1)) + " " + html.unescape(re.sub(r"<[^>]+>", "", text)))
+    return "\n".join(lines)
 
 
 def sql_chunks(text):
@@ -184,7 +198,7 @@ def parse(text):
 
 
 def main():
-    model = parse(DOC.read_text(encoding="utf-8"))
+    model = parse(page_lines(DOC.read_text(encoding="utf-8")))
     names = {f"{t['db']}.{t['name']}": t for t in model["tables"]}
     soft = []
     for frm, col, to in SOFT:

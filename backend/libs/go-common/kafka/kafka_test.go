@@ -216,6 +216,26 @@ func TestKafka(t *testing.T) {
 		if got := setting("user-behavior.v1", "retention.bytes"); got != fmt.Sprint(1<<30) {
 			t.Errorf("user-behavior.v1 retention.bytes = %q", got)
 		}
+		// The AI side's state topics are compacted; the dead-letter topic of the server events is ours alone, kept 30 days.
+		want := map[string]struct {
+			parts  int
+			policy string
+		}{"catalog-items.v1": {3, "compact"}, "user-profile.v1": {3, "compact"}, "commerce-events.dlq": {1, "delete"}}
+		for name, w := range want {
+			if err := kafka.EnsureTopics(ctx, cl, 1, name); err != nil {
+				t.Fatal(err)
+			}
+			made, err := adm.ListTopics(ctx, name)
+			if err != nil || len(made[name].Partitions) != w.parts || setting(name, "cleanup.policy") != w.policy {
+				t.Errorf("%s: %d partitions, cleanup.policy %q, %v; want %d, %q", name, len(made[name].Partitions), setting(name, "cleanup.policy"), err, w.parts, w.policy)
+			}
+		}
+		if got := setting("commerce-events.dlq", "retention.ms"); got != fmt.Sprint(30*24*60*60*1000) {
+			t.Errorf("commerce-events.dlq retention.ms = %q, want 30 days", got)
+		}
+		if err := kafka.EnsureTopics(ctx, cl, 1, "user-behavior.dlq"); err == nil { // nothing forwards to the AI side any more
+			t.Error("user-behavior.dlq is not in §9 any more: EnsureTopics must reject it")
+		}
 		// Drifted settings are set back; the partitions of a topic made with another number are never touched.
 		if _, err := adm.AlterTopicConfigs(ctx, []kadm.AlterConfig{{Op: kadm.SetConfig, Name: "retention.ms", Value: kadm.StringPtr("1000")}}, "user-behavior.v1"); err != nil {
 			t.Fatal(err)

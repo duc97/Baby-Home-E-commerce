@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kế hoạch tăng bảo mật cho khu quản trị (admin) — chuẩn production · Nhà Bé</title>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+<div class="layout">
+<aside></aside>
+<main>
+<h1 id="ke-hoach-tang-bao-mat-cho-khu-quan-tri-admin-chuan-productio">Kế hoạch tăng bảo mật cho khu quản trị (admin) — chuẩn production</h1>
+<p>Ngày: 2026-12-08. Trạng thái: <strong>bản chốt</strong> — quyết định ở §5, đã qua review bảo mật (<code>/security-audit</code>) và phản biện
+(§7). Ràng buộc cố định: admin <strong>chung origin</strong> với storefront (<code>/admin</code> sau cùng Envoy, <code>backend-steps.html</code> ghi chú
+2026-12-07) — không tách host.</p>
+<h2 id="0-tom-tat">0. Tóm tắt<a class="anchor" href="#0-tom-tat" aria-hidden="true">#</a></h2>
+<p>Chung origin nghĩa là: <strong>một lỗ XSS ở bất kỳ trang storefront nào = mã độc chạy cùng origin với admin</strong>. Nó gửi được
+request tới <code>/admin/api/*</code> kèm cookie quản trị của người đang đăng nhập (đọc lẫn ghi), mở được <code>/admin</code> trong tab mới
+và điều khiển tab đó, bật được hộp thoại passkey. <code>SameSite</code>, <code>Sec-Fetch-Site</code>, CSRF token đều không chặn được, vì
+request hợp lệ về mặt trình duyệt. Kế hoạch đánh theo ba hướng:</p>
+<ol>
+<li><strong>Giảm xác suất có XSS</strong> — CSP, header, cấm HTML thô, chặn service worker (P1).</li>
+<li><strong>Cô lập và giới hạn thiệt hại khi XSS đã xảy ra</strong> — cắt quan hệ opener giữa storefront và tab admin (P1), xác
+nhận passkey theo từng thao tác ghi nguy hiểm (P2), bảo vệ dữ liệu cá nhân khi đọc (P2b), duyệt hai người cho
+thao tác cực nhạy (P3), công tắc đóng băng ghi (P6).</li>
+<li><strong>Thu hẹp ai tới được admin và phát hiện nhanh</strong> — quản lý passkey (P4), phiên (P5), cảnh báo (P6), Cloudflare
+Access kiểm tại origin (P7).</li>
+</ol>
+<p><strong>Trần bảo mật, nói thẳng</strong>: chung origin thì không cô lập hoàn toàn được. Sau kế hoạch này, một XSS ở storefront
+trong lúc admin đang đăng nhập có thể: đọc dữ liệu đã che (không đọc hàng loạt được, P2b), và lừa admin chạm khoá cho
+<strong>một</strong> thao tác mỗi lần chạm (P2). Rào duy nhất đứng vững trước cả kịch bản đó là <strong>duyệt hai người (P3)</strong>.</p>
+<h2 id="1-hien-trang-da-kiem-trong-code">1. Hiện trạng (đã kiểm trong code)<a class="anchor" href="#1-hien-trang-da-kiem-trong-code" aria-hidden="true">#</a></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Đã có</th>
+<th>Ở đâu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Passkey bắt buộc khi đăng ký: UV required, resident key; không password cho admin</td>
+<td><code>user/internal/service/adminauth.go:76</code></td>
+</tr>
+<tr>
+<td>Token admin riêng (<code>aud=admin</code>, khoá <code>admin_jwt_keys</code>), service đích tự kiểm role</td>
+<td><code>go-common/authn</code>, catalog/order/content</td>
+</tr>
+<tr>
+<td>Phiên admin trong Redis: idle 30 phút, tối đa 8 giờ; <code>AuthorizeStaff</code> kiểm phiên sống + role trong Postgres ở <strong>mọi</strong> lời gọi (cả đọc)</td>
+<td><code>model/passkey.go:14-15</code>, <code>gateway/internal/staffapi/staffcatalog.go</code></td>
+</tr>
+<tr>
+<td>Thay đổi nhân sự cần đăng nhập passkey ≤ 15 phút</td>
+<td><code>service/staff.go:58</code></td>
+</tr>
+<tr>
+<td>Tối đa 5 ADMIN, không thu hồi ADMIN cuối cùng</td>
+<td><code>repository/roles.go</code></td>
+</tr>
+<tr>
+<td><code>admin_audit_log</code> trong cùng transaction, runtime role bị <code>REVOKE UPDATE, DELETE</code></td>
+<td><code>go-common/audit</code>, <code>database-design.html</code> §1.1</td>
+</tr>
+<tr>
+<td>staff-api: strict same-origin <strong>cho POST/PATCH</strong> (GET dựa vào <code>SameSite=Strict</code>), JSON bắt buộc, cookie <code>__Host-admin-*</code> <code>Strict</code>, giới hạn theo IP cho begin</td>
+<td><code>gateway/internal/auth</code></td>
+</tr>
+<tr>
+<td>Edge: X-Edge-Secret + IP thật trên <code>/admin/api</code>, <code>/admin</code> không nhận secret</td>
+<td><code>infra/envoy/envoy.yaml</code>, <code>edge-test.sh</code></td>
+</tr>
+<tr>
+<td>FE: chỉ 1 <code>dangerouslySetInnerHTML</code> (JSON-LD, đã escape <code>&lt;</code>); không có service worker; không có tham số <code>returnTo</code></td>
+<td><code>components/seo/JsonLd.tsx</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Chưa chắc</strong>: UV lúc <em>đăng nhập</em> — <code>BeginDiscoverableLogin()</code> không truyền option (<code>adminauth.go:290</code>), dựa vào mặc
+định của config → thêm test chứng minh UV=false bị từ chối (P2).</p>
+<p><strong>Chưa có</strong>: CSP/COOP/HSTS; trang admin đang <strong>prerender tĩnh</strong> (<code>generateStaticParams</code> ở <code>admin/app/[locale]/layout.tsx</code>)
+và không có <code>Cache-Control</code>; step-up theo thao tác; bảo vệ đọc; duyệt hai người; tự quản lý passkey; cảnh báo sự kiện
+admin; công tắc đóng băng; Cloudflare Access.</p>
+<h2 id="2-mo-hinh-de-doa">2. Mô hình đe doạ<a class="anchor" href="#2-mo-hinh-de-doa" aria-hidden="true">#</a></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Đe doạ</th>
+<th>Hướng chặn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T1</td>
+<td>XSS ở storefront gọi <code>/admin/api</code> bằng phiên admin (ghi)</td>
+<td>P2, P3, P6 (kill switch)</td>
+</tr>
+<tr>
+<td>T1b</td>
+<td>XSS ở storefront <strong>đọc</strong> đơn hàng/SĐT/địa chỉ/danh sách nhân sự hàng loạt</td>
+<td>P2b</td>
+</tr>
+<tr>
+<td>T1c</td>
+<td>XSS ở storefront mở tab <code>/admin</code> và điều khiển nó (sửa <code>fetch</code>/<code>credentials.get</code>, giả màn xác nhận)</td>
+<td>P1 (COOP <code>noopener-allow-popups</code>)</td>
+</tr>
+<tr>
+<td>T1d</td>
+<td>XSS tự lưu trú (service worker, localStorage dùng chung)</td>
+<td>P1 (chặn SW), P1 (validate localStorage)</td>
+</tr>
+<tr>
+<td>T2</td>
+<td>XSS trong chính app admin</td>
+<td>P1 (CSP nonce), P2</td>
+</tr>
+<tr>
+<td>T3</td>
+<td>Clickjacking trang admin</td>
+<td>P1 (<code>frame-ancestors 'none'</code>)</td>
+</tr>
+<tr>
+<td>T4</td>
+<td>Passkey đồng bộ bị chiếm (tài khoản iCloud/Google) — <strong>rủi ro chấp nhận</strong> (§5)</td>
+<td>P4, P6</td>
+</tr>
+<tr>
+<td>T5</td>
+<td>Một ADMIN bị chiếm/làm bậy: tự cấp, thu hồi đồng nghiệp để độc chiếm</td>
+<td>P3, P6</td>
+</tr>
+<tr>
+<td>T6</td>
+<td>Dò/tấn công trang đăng nhập admin từ Internet</td>
+<td>P7</td>
+</tr>
+<tr>
+<td>T7</td>
+<td>Phiên bị bỏ quên trên máy chung</td>
+<td>P5</td>
+</tr>
+<tr>
+<td>T8</td>
+<td>Chuỗi cung ứng JS</td>
+<td>P8</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="3-cac-giai-doan">3. Các giai đoạn<a class="anchor" href="#3-cac-giai-doan" aria-hidden="true">#</a></h2>
+<p>Mỗi giai đoạn là một hoặc vài commit độc lập, có tiêu chí kiểm chứng. Ước lượng theo ngày công.</p>
+<h3 id="p1-header-csp-co-lap-tab-admin-3-ngay">P1 — Header, CSP, cô lập tab admin (≈ 3 ngày)<a class="anchor" href="#p1-header-csp-co-lap-tab-admin-3-ngay" aria-hidden="true">#</a></h3>
+<p><strong>Admin phải render động trước.</strong> Bỏ <code>generateStaticParams</code> ở layout admin (hoặc gọi <code>connection()</code>), đặt
+<code>Cache-Control: private, no-store</code> cho mọi <code>/admin/*</code> (Next <code>headers()</code>), và quy tắc CDN bypass cho <code>/admin*</code> khi có
+Cloudflare. Thiếu bước này, CSP nonce làm hỏng app (trang tĩnh không có nonce).</p>
+<p><strong>Header ở Envoy</strong>, đặt ở cấp virtual host (một chỗ, không lặp trên từng route), <strong>không ghi đè</strong> header upstream đã
+đặt (<code>append_action: ADD_IF_ABSENT</code>): <code>X-Content-Type-Options: nosniff</code>,
+<code>Referrer-Policy: strict-origin-when-cross-origin</code>, <code>Permissions-Policy: camera=(), microphone=(), geolocation=()</code>,
+<code>Cross-Origin-Opener-Policy: same-origin</code> (mặc định cho storefront). HSTS: chỉ production, sau khi HTTPS ổn và đã liệt
+kê mọi subdomain trước khi bật <code>includeSubDomains</code>.</p>
+<p><strong>Cắt opener giữa storefront và admin (T1c).</strong> Mọi document dưới <code>/admin</code> gửi
+<code>Cross-Origin-Opener-Policy: noopener-allow-popups</code> (do app admin đặt, Envoy không ghi đè): khi storefront dùng
+<code>window.open('/admin/…')</code>, nó không giữ được handle tới tab admin dù cùng origin. Giá trị này hiện chỉ Chromium hỗ trợ
+→ <strong>chính sách nhân sự: dùng Chrome/Edge bản mới cho admin</strong>; app admin hiện cảnh báo chặn nếu trình duyệt không hỗ
+trợ (kiểm <code>window.opener</code> + UA).</p>
+<p><strong>Chặn service worker (T1d)</strong>: Envoy trả 403 cho request có header <code>Service-Worker: script</code> (repo không dùng SW).</p>
+<p><strong>CSP admin — nonce, enforce.</strong> <code>apps/admin/proxy.ts</code> sinh nonce mỗi request (đúng hướng dẫn
+<code>node_modules/next/dist/docs/01-app/02-guides/content-security-policy.md</code>):</p>
+<pre><code>default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self' 'nonce-…';
+style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self';
+object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+</code></pre>
+<p><code>style-src-attr 'unsafe-inline'</code> vì React render thuộc tính <code>style=&quot;…&quot;</code> phía server (vd. màu icon). Trusted Types
+(<code>require-trusted-types-for 'script'</code>) chỉ ở <strong>Report-Only</strong> — app không render HTML thô nên chi phí enforce không
+đáng.</p>
+<p><strong>CSP storefront — Report-Only trước, enforce sau 7 ngày không vi phạm hợp lệ.</strong> Trang <code>private, no-store</code>: nonce
+thật. Trang công khai cache CDN 60 s: nonce đi kèm HTML được cache (dùng lại trong 60 s — rủi ro còn lại, ghi nhận).
+Bổ sung <code>signup</code>, <code>forgot-password</code> vào quy tắc <code>private, no-store</code> hiện có (<code>storefront/next.config.ts:27</code> đang thiếu).</p>
+<p><strong>Nơi nhận báo cáo CSP</strong>: handler riêng <code>POST /api/v1/csp-report</code> ở gateway — nhận
+<code>application/csp-report</code> và <code>application/reports+json</code> (bộ decode chung chỉ nhận <code>application/json</code>), body ≤ 8 KiB,
+giới hạn theo IP, <strong>không log nội dung</strong>, chỉ tăng counter <code>csp_violation_total{directive}</code>.</p>
+<p><strong>Quy tắc code</strong>:</p>
+<ul>
+<li>ESLint <code>react/no-danger</code> = error ở cả hai app; ngoại lệ duy nhất <code>JsonLd.tsx</code>. Nội dung bài viết/đánh giá/sản phẩm
+chỉ render dạng block có kiểu.</li>
+<li>Dữ liệu admin đọc từ <code>localStorage</code> (vd. <code>nhabe_admin_recent_products</code>, <code>admin/lib/catalog.ts</code>) phải validate định
+dạng id trước khi dùng (storefront XSS ghi được vào đó).</li>
+<li>Storefront không bao giờ chuyển tiếp hay log header <code>Cookie</code> thô (cookie <code>__Host-admin-*</code> <code>Path=/</code> đi kèm mọi
+request storefront).</li>
+<li>Mọi tham số chuyển hướng sau này (<code>returnTo</code>…) chỉ nhận đường dẫn nội bộ từ allowlist.</li>
+</ul>
+<p><strong>Kiểm chứng</strong>: <code>edge-test.sh</code> kiểm header trên <code>/</code>, <code>/vi/account</code>, <code>/admin/vi</code> (COOP admin = <code>noopener-allow-popups</code>,
+không bị Envoy ghi đè), và <code>Service-Worker: script</code> → 403; HTML admin có <code>nonce=</code> trên mọi <code>&lt;script&gt;</code>, <code>Cache-Control</code>
+no-store; trình duyệt không lỗi CSP ở các luồng chính; kiểm tay <code>window.open('/admin/vi')</code> từ console storefront trả
+handle không truy cập được document.</p>
+<h3 id="p2-xac-nhan-passkey-theo-tung-thao-tac-ghi-nguy-hiem-5-ngay-">P2 — Xác nhận passkey theo từng thao tác ghi nguy hiểm (≈ 5 ngày) · lõi<a class="anchor" href="#p2-xac-nhan-passkey-theo-tung-thao-tac-ghi-nguy-hiem-5-ngay-" aria-hidden="true">#</a></h3>
+<p>Mỗi thao tác nguy hiểm cần một chữ ký passkey mới, ràng buộc với <strong>đúng request</strong> sẽ gửi. Thay quy tắc
+<code>AdminGrantFreshness</code> (15 phút) cho các thao tác nhân sự.</p>
+<p><strong>Luồng</strong></p>
+<ol>
+<li>App admin bấm &quot;Lưu&quot; → hiện màn xác nhận ghi rõ thao tác → <code>POST /admin/api/v1/auth/step-up/begin {method, path, bodyHash}</code> với <code>bodyHash = base64url(sha256(raw body bytes))</code> — chính các byte app sẽ gửi.</li>
+<li>Gateway → <code>user.BeginStepUp</code> (danh tính từ <code>X-Staff-Token</code>): <code>user</code> tạo challenge 32 byte, lưu Redis
+<code>admin:stepup:&lt;id&gt;</code> = <code>{userId, sid, binding = sha256(method ‖ path ‖ bodyHash), challenge}</code> TTL 2 phút, trả
+<code>{id, options}</code> (<code>allowCredentials</code> = khoá của chính người đó, <code>userVerification: required</code>).</li>
+<li><code>navigator.credentials.get()</code> → <code>POST …/step-up/finish {id, assertion}</code> → <code>user.FinishStepUp</code>: kiểm chữ ký, UV,
+sign counter, phiên còn sống, <code>userId/sid</code> khớp → trạng thái <code>verified</code> (vẫn TTL 2 phút).</li>
+<li>App gửi request thật, <strong>đúng các byte đã băm</strong>, kèm header <code>X-Step-Up: &lt;id&gt;</code>.</li>
+<li>Middleware <code>requireStepUp</code> ở gateway (gắn theo bảng route, xem dưới) đọc body (đã giới hạn kích thước), tính
+<code>binding</code> từ <code>r.Method</code>, <code>r.URL.Path</code> (sau chuẩn hoá của Envoy) và sha256 của <strong>byte thô</strong>, gọi
+<code>user.ConsumeStepUp{id, binding}</code>; <code>user</code> kiểm <code>userId/sid</code> từ <code>X-Staff-Token</code> khớp bản ghi, khớp <code>binding</code>, rồi
+xoá khoá <strong>nguyên tử</strong> (Lua <code>GET</code>+so khớp+<code>DEL</code>). Không khớp → <code>403 STEP_UP_REQUIRED</code>. Body được trả lại cho
+handler phía sau nguyên vẹn.</li>
+<li>Audit ghi thêm <code>step_up_id</code>. <strong>Step-up đã tiêu kể cả khi lời gọi phía sau thất bại</strong> (vd. xung đột <code>version</code>) — app
+phải xin step-up mới khi thử lại.</li>
+</ol>
+<p>Không còn &quot;canonical JSON&quot;: băm byte thô nên Go và TS không cần cùng một cách sắp xếp khoá.</p>
+<p><strong>Route cần step-up</strong> (một bảng trong gateway; test liệt kê mọi route ghi đã đăng ký và fail nếu route nằm trong danh
+sách mà thiếu middleware, hoặc route ghi mới chưa được phân loại):</p>
+<ul>
+<li>Nhân sự: cấp/thu hồi role, cấp mã enroll.</li>
+<li>Giá: đổi giá, tạo/kết thúc lịch giá, tạo combo.</li>
+<li>Khuyến mãi: tạo voucher, đổi giới hạn dùng, gán/bỏ gán voucher theo SĐT, tạo flash sale, tạo gift rule.</li>
+<li>Đơn/tiền: huỷ đơn, nhập sao kê COD.</li>
+<li>Kho: điều chỉnh tồn (<code>inventory/adjustments</code>). Nhập hàng, sửa bài viết: không (đã chốt).</li>
+<li>Passkey: thu hồi khoá (P4).</li>
+</ul>
+<p><strong>Bảo vệ endpoint step-up</strong>: begin giới hạn 10/phút mỗi phiên; chỉ <strong>chữ ký sai</strong> (không tính huỷ hộp thoại hay hết
+hạn) mới đếm, 5 lần liên tiếp → huỷ phiên + cảnh báo P6.</p>
+<p><strong>Rủi ro còn lại (ghi trung thực)</strong>: XSS ở storefront vẫn tự gọi begin/finish và bật hộp thoại passkey ngay trên tab
+storefront; hộp thoại chỉ ghi tên miền. Mỗi lần admin chạm khoá nhầm = <strong>một</strong> thao tác cho kẻ tấn công. Giảm thiểu:
+hướng dẫn &quot;chỉ chạm khoá khi chính mình vừa bấm Lưu trong tab /admin&quot;; P3 cho thao tác cực nhạy; P6 báo mọi step-up
+ngoài giờ và mọi chữ ký sai.</p>
+<p><strong>Kiểm chứng (test Go, dùng authenticator phần mềm sẵn có <code>authenticator_test.go</code>)</strong>: step-up của route/body A dùng cho
+B bị từ chối; body đổi 1 byte bị từ chối; dùng lại id bị từ chối; quá 2 phút bị từ chối; phiên khác / người khác dùng
+id bị từ chối; phiên đã thu hồi bị từ chối; hai consume song song chỉ một thắng; UV=false lúc đăng nhập và lúc step-up
+bị từ chối; bảng route phủ đủ.</p>
+<h3 id="p2b-bao-ve-du-lieu-ca-nhan-khi-doc-2-3-ngay">P2b — Bảo vệ dữ liệu cá nhân khi đọc (≈ 2–3 ngày)<a class="anchor" href="#p2b-bao-ve-du-lieu-ca-nhan-khi-doc-2-3-ngay" aria-hidden="true">#</a></h3>
+<p>Đọc không có step-up, nên XSS đọc được mọi thứ qua GET trong phiên admin (đơn hàng gồm SĐT + địa chỉ người nhận,
+danh sách nhân sự gồm SĐT đầy đủ). Theo Nghị định 13/2023, rò hàng loạt là sự cố phải xử lý.</p>
+<ul>
+<li><strong>Che mặc định trong danh sách</strong>: danh sách đơn, danh sách nhân sự trả SĐT/địa chỉ đã che (<code>091****678</code>, chỉ
+tỉnh/thành). Bản đầy đủ chỉ qua endpoint <code>…/{id}/contact</code> cho <strong>từng bản ghi</strong>, ghi audit <code>pii.reveal</code>.
+(Điều này thay đổi tính năng vừa làm &quot;admin xem SĐT đầy đủ của admin khác&quot;: vẫn xem được, nhưng từng người một, có
+audit.)</li>
+<li><strong>Giới hạn đọc theo phiên</strong> ở gateway: ví dụ 300 GET/10 phút và 50 lần reveal/giờ mỗi phiên admin; vượt → 429 +
+cảnh báo P6.</li>
+<li><strong>Bỏ oracle SĐT</strong>: <code>vouchers/{id}/assignments/remove</code> (và <code>assignments</code>) trả <strong>số lượng</strong> khớp/không khớp, không trả
+danh sách SĐT (<code>staffpromotion.go</code>); cả hai đã nằm trong danh sách step-up.</li>
+<li><code>GET /api/v1/me/staff</code> (gợi ý hiện mục &quot;Trang quản trị&quot;): giữ, chấp nhận rằng nó cho XSS biết nạn nhân là nhân sự.</li>
+</ul>
+<p><strong>Kiểm chứng</strong>: test gateway — danh sách không chứa SĐT đầy đủ; reveal ghi audit; vượt ngưỡng → 429.</p>
+<h3 id="p3-duyet-hai-nguoi-5-6-ngay-chia-hai-buoc">P3 — Duyệt hai người (≈ 5–6 ngày, chia hai bước)<a class="anchor" href="#p3-duyet-hai-nguoi-5-6-ngay-chia-hai-buoc" aria-hidden="true">#</a></h3>
+<p><strong>P3a (trong <code>user</code>)</strong>: cấp role ADMIN, <strong>thu hồi role ADMIN</strong> (chặn một ADMIN bị chiếm loại đồng nghiệp để độc chiếm),
+cấp mã enroll passkey.
+<strong>P3b (<code>catalog</code>, <code>order</code>)</strong>: đổi giá giảm &gt; 50 % (ngưỡng đã có ở B4.7b), voucher vượt ngưỡng §5.</p>
+<p><strong>Thiết kế</strong>: bảng <code>pending_admin_actions</code> trong database của service sở hữu thao tác — <code>id, action, target, payload jsonb, payload_hash, requested_by, requested_at, approved_by, approved_at, status (PENDING|REJECTED|EXPIRED|EXECUTED), expires_at (24h)</code>; ràng buộc <code>CHECK (approved_by &lt;&gt; requested_by)</code>. Tạo bằng
+step-up của người A; người B (ADMIN khác) duyệt bằng step-up của chính B. <strong>Thực thi trong cùng transaction với việc
+duyệt</strong>: <code>SELECT … FOR UPDATE</code> dòng pending, kiểm còn <code>PENDING</code> + chưa hết hạn + payload_hash, áp dụng thay đổi theo
+khoá optimistic (<code>version</code>) ghi trong payload — đối tượng đã đổi từ lúc tạo yêu cầu thì từ chối (không TOCTOU), ghi
+audit cả hai người, đặt <code>EXECUTED</code>. DDL vào <code>database-design.html</code> trước, rồi migration (quy trình repo).</p>
+<p><strong>Không tự khoá mình</strong>: khi chỉ có <strong>một</strong> ADMIN đang hoạt động, không ai duyệt được việc cấp ADMIN thứ hai, và
+<code>-bootstrap-admin</code> từ chối khi đã có ADMIN. Thêm lệnh CLI người vận hành <code>-grant-admin</code> (SĐT qua stdin, audit actor 0,
+chỉ chạy trên máy chủ) làm lối thoát; cảnh báo P6 mức critical mỗi lần dùng.</p>
+<p><strong>Kiểm chứng</strong>: A không tự duyệt được; B duyệt thì chạy đúng một lần (hai lần duyệt song song chỉ một thắng); hết hạn
+không chạy; đối tượng đã đổi <code>version</code> thì từ chối; thu hồi ADMIN cần người thứ hai.</p>
+<p><strong>Đã làm (P3a)</strong>: bảng <code>pending_admin_actions</code> (<code>action, target_user, role, requested_by, status, decided_by, expires_at</code>;
+<code>CHECK</code> người duyệt ≠ người yêu cầu; không có <code>payload</code>/<code>payload_hash</code>: yêu cầu chỉ gồm hành động + đối tượng + vai trò,
+mọi điều kiện kiểm lại lúc duyệt trong transaction giữ khoá roles + <code>FOR UPDATE</code> dòng pending, nên đối tượng đổi
+trạng thái thì <code>NotFound</code>, yêu cầu vẫn mở). Cấp/thu <strong>ADMIN</strong> và mã đăng ký passkey chỉ gửi yêu cầu (<code>pendingId</code>); cấp/thu
+vai trò khác vẫn chạy ngay (có step-up). Người yêu cầu không tự duyệt hay từ chối được (<code>Forbidden</code>); mã đăng ký trả cho
+người duyệt. RPC <code>ListApprovals/ApproveAction/RejectAction</code>, route <code>GET staff/approvals</code> và <code>POST staff/approvals/{id}/{approve,reject}</code>
+(step-up), trang <code>/staff</code> có mục &quot;Chờ duyệt&quot;. CLI <code>-grant-admin</code>. Đã bỏ quy tắc 15 phút (<code>AdminGrantFreshness</code>, <code>STALE_SESSION</code>).
+Chưa làm: cảnh báo P6 mỗi lần dùng <code>-grant-admin</code>; yêu cầu không có nút huỷ bởi người tạo (chờ hết hạn 24 giờ).</p>
+<p><strong>Đã làm (P3b, phần <code>catalog</code>)</strong>: bảng <code>pending_price_changes</code> (cùng mẫu P3a: <code>CHECK</code> người duyệt ≠ người yêu cầu, hết hạn 24 giờ,
+<code>version</code> sản phẩm lúc yêu cầu thay cho <code>payload_hash</code>). Giảm giá thường <strong>hơn 50 %</strong> không còn chạy ngay dù có <code>confirmLargeChange</code>: <code>SetSkuPrice</code>
+chỉ ghi yêu cầu (<code>AdminProduct.pendingId</code>, audit <code>price.request</code>); tăng hơn 50 % vẫn chỉ cần xác nhận như cũ. RPC <code>ListPriceApprovals/ApprovePriceChange/ RejectPriceChange</code>, route <code>GET catalog/price-approvals</code> và <code>POST catalog/price-approvals/{id}/{approve,reject}</code> (step-up); duyệt chạy đúng logic
+<code>SetSkuPrice</code> trong cùng transaction khoá dòng yêu cầu, sản phẩm đã đổi từ lúc yêu cầu → <code>VERSION_CONFLICT</code> (yêu cầu vẫn mở), người yêu cầu duyệt/từ chối →
+<code>OWN_REQUEST</code>. Trang giá của sản phẩm có mục &quot;Giá giảm chờ duyệt&quot;.
+<strong>Đã làm (P3b, phần <code>order</code>)</strong>: bảng <code>pending_voucher_actions</code> (cùng mẫu; <code>payload jsonb</code> là voucher đã kiểm hợp lệ, hoặc <code>{usage_limit}</code>).
+<code>CreateVoucher</code> vượt ngưỡng — giảm cố định ≥ <code>ORDER_APPROVAL_FIXED_VND</code> (500.000), giảm % ≥ <code>ORDER_APPROVAL_PERCENT_BP</code> (5000 = 50 %), giới hạn dùng ≥
+<code>ORDER_APPROVAL_USES</code> (1.000) hoặc không giới hạn — và <code>SetVoucherUsageLimit</code> nâng lên ≥ ngưỡng lượt chỉ ghi yêu cầu (<code>Voucher.pendingId</code>, audit <code>voucher.request</code>);
+mã đã bị dùng thì từ chối ngay lúc yêu cầu. RPC <code>ListVoucherApprovals/ApproveVoucherAction/RejectVoucherAction</code>, route <code>GET promotions/voucher-approvals</code> và
+<code>POST promotions/voucher-approvals/{id}/{approve,reject}</code> (step-up); duyệt tạo voucher / nâng giới hạn trong cùng transaction khoá dòng yêu cầu, audit
+<code>voucher.create</code> / <code>voucher.usage_limit</code> mang tên người duyệt; mã bị lấy mất lúc duyệt → <code>CODE_TAKEN</code>, yêu cầu vẫn mở. Danh sách chờ duyệt nằm trên trang voucher.
+Chưa làm: cảnh báo P6 riêng cho yêu cầu mới; người yêu cầu không huỷ được (chờ hết hạn 24 giờ).</p>
+<h3 id="p4-quan-ly-passkey-1-ngay">P4 — Quản lý passkey (≈ 1 ngày)<a class="anchor" href="#p4-quan-ly-passkey-1-ngay" aria-hidden="true">#</a></h3>
+<p>Không bắt khoá vật lý (§5), passkey đồng bộ được chấp nhận. Bù lại:</p>
+<ul>
+<li>Trang &quot;Khoá của tôi&quot;: liệt kê (tên, ngày đăng ký, lần dùng cuối, có phải passkey đồng bộ — cờ <code>backup_eligible</code> đã
+lưu), thu hồi khoá (step-up P2; không thu hồi được khoá cuối).</li>
+<li>Mỗi lần đăng ký khoá mới → cảnh báo P6.</li>
+<li>Khuyến nghị (không bắt buộc) ≥ 2 passkey mỗi admin.</li>
+</ul>
+<p><strong>Kiểm chứng</strong>: khoá đã thu hồi không đăng nhập/step-up được; không thu hồi được khoá cuối.</p>
+<p><strong>Đã làm (P4)</strong>: RPC <code>ListMyPasskeys/RevokeMyPasskey</code> (mọi vai trò staff, chỉ khoá của chính mình; khoá của người khác → <code>NotFound</code>),
+route <code>GET /admin/api/v1/passkeys</code> và <code>POST /admin/api/v1/passkeys/{id}/revoke</code> (step-up), trang <code>/passkeys</code> (ngày đăng ký, lần dùng
+cuối, đồng bộ được/gắn thiết bị, nhắc đăng ký thêm khi chỉ có 1 khoá). Khoá cuối → <code>LAST_PASSKEY</code> (409) — đếm và xoá trong một transaction
+giữ khoá dòng <code>users</code>; audit <code>passkey.revoke</code>. Cảnh báo đăng ký khoá mới đã có từ P6 (<code>PasskeyEnrolled</code>). Chưa làm: tên (<code>label</code>) cho khoá
+— cột có sẵn nhưng chưa có chỗ đặt khi đăng ký; xoá phiên Redis khi thu hồi khoá là P5.</p>
+<h3 id="p5-phien-admin-1-ngay">P5 — Phiên admin (≈ 1 ngày)<a class="anchor" href="#p5-phien-admin-1-ngay" aria-hidden="true">#</a></h3>
+<p>Đã có idle 30 phút / tối đa 8 giờ, và kiểm phiên sống ở mọi lời gọi. Bổ sung:</p>
+<ul>
+<li>Trang &quot;Phiên đang mở&quot; + &quot;Đăng xuất mọi nơi&quot;.</li>
+<li>Xoá <strong>mọi</strong> phiên Redis của một người khi: bị thu hồi role, thu hồi khoá, 5 chữ ký step-up sai.</li>
+<li>Không giới hạn số phiên đồng thời (giá trị thấp vì phiên đã bị kiểm ở mọi lời gọi).</li>
+</ul>
+<p><strong>Đã làm (P5)</strong>: một mốc <code>admin:epoch:&lt;userId&gt;</code> trong cache (ghi một lần, sống 8 giờ): phiên bắt đầu trước hoặc đúng mốc là chết, ở cả
+ba chỗ đọc phiên (refresh, step-up, <code>actor</code>). Mốc được ghi khi: &quot;Đăng xuất mọi nơi&quot; (RPC <code>LogoutAllSessions</code>, <code>POST /admin/api/v1/sessions/end</code>,
+nút ở trang <code>/passkeys</code>), thu một vai trò (kể cả ADMIN sau khi duyệt) — phiên của người bị thu, thu hồi khoá — phiên của chính người đó,
+và 5 chữ ký step-up sai. Chưa làm: <strong>danh sách &quot;Phiên đang mở&quot;</strong> — cần chỉ mục phiên theo người trong Redis (cache hiện chỉ có Get/Set/Del);
+đăng xuất mọi nơi đã bao phủ T7. CLI <code>-revoke-role</code> không ghi mốc (không có cache): phiên cũ chết khi refresh kế tiếp (≤ 5 phút).</p>
+<h3 id="p6-phat-hien-canh-bao-cong-tac-dong-bang-2-3-ngay">P6 — Phát hiện, cảnh báo, công tắc đóng băng (≈ 2–3 ngày)<a class="anchor" href="#p6-phat-hien-canh-bao-cong-tac-dong-bang-2-3-ngay" aria-hidden="true">#</a></h3>
+<p><strong>Metric</strong> (không nhãn user id/SĐT; nhãn <code>route</code> là <strong>pattern</strong> route, không phải đường dẫn thật):
+<code>user</code>: <code>admin_signin_total{result}</code>, <code>admin_stepup_total{result}</code>, <code>staff_change_total{action}</code>,
+<code>passkey_enrolled_total</code>, <code>admin_cli_total{command}</code>; gateway: <code>staff_write_total{route,status}</code>,
+<code>staff_read_limited_total</code>, <code>pii_reveal_total</code>, <code>csp_violation_total{directive}</code>.</p>
+<p><strong>Rule</strong> trong <code>infra/observability/rules.yml</code> (+ <code>rules_test.yml</code>), nhãn <code>category=&quot;security&quot;</code>, gửi chung kênh
+Telegram vận hành (§5):</p>
+<ul>
+<li>critical: <code>StaffRoleChanged</code>, <code>AdminCLIUsed</code>, <code>PasskeyEnrolled</code>, <code>StepUpBadSignatures</code>, <code>AdminReadLimited</code>
+(chạm ngưỡng đọc/reveal), <code>AdminWriteFrozen</code> (công tắc đang bật).</li>
+<li>warning: <code>AdminSignInFailures</code> (&gt; 5/10 phút), <code>AdminWriteOffHours</code> (ngoài 07:00–22:00 giờ VN — PromQL <code>hour()</code> là
+UTC: 22:00–07:00 giờ VN = 15:00–24:00 UTC, nên điều kiện là <code>hour() &gt;= 15</code>), <code>CSPViolationsSpike</code>
+(khi enforce).</li>
+<li><strong>Không</strong> báo mỗi lần đăng nhập thành công (kênh chung sẽ bị tắt tiếng vì nhiễu).</li>
+</ul>
+<p><strong>Công tắc đóng băng ghi</strong>: flag <code>admin_writes_frozen</code> trong Unleash (<code>go-common/flags</code>, đã có): gateway trả
+<code>503 ADMIN_FROZEN</code> cho mọi POST/PATCH trên staff-api trừ sign-in/sign-out. Dùng khi nghi admin bị chiếm; đọc vẫn chạy
+để điều tra. Ghi vào runbook.</p>
+<h3 id="p7-cloudflare-access-kiem-tai-origin-2-ngay-can-tai-khoan-cl">P7 — Cloudflare Access, kiểm tại origin (≈ 2 ngày, cần tài khoản Cloudflare)<a class="anchor" href="#p7-cloudflare-access-kiem-tai-origin-2-ngay-can-tai-khoan-cl" aria-hidden="true">#</a></h3>
+<ul>
+<li>Ứng dụng Cloudflare Access cho <code>nhabe.vn/admin*</code> (cùng host): SSO/OTP email công ty, có thể thêm quốc gia/thiết bị.</li>
+<li><strong>Kiểm <code>Cf-Access-Jwt-Assertion</code> tại Envoy</strong> bằng filter <code>jwt_authn</code> (issuer, <code>aud</code>, <code>exp</code>, JWKS của team) trên <strong>cả
+hai</strong> route <code>/admin/api</code> và <code>/admin</code>, chạy sau chuẩn hoá đường dẫn của Envoy — không dựa vào việc Cloudflare khớp
+path (biến thể như <code>//admin</code> có thể lọt luật path của Cloudflare). Thiếu/sai → 403. Chỉ bật ở cấu hình production.</li>
+<li><code>edge-test.sh</code> thêm: không có JWT → 403 trên <code>/admin</code>, <code>//admin</code>, <code>/admin/api/…</code>; JWT sai <code>aud</code> → 403.</li>
+<li>Runbook break-glass khi Access hỏng: CLI trên máy chủ, không mở <code>/admin</code> công khai.</li>
+</ul>
+<h3 id="p8-chuoi-cung-ung-va-runbook-1-ngay-song-song">P8 — Chuỗi cung ứng và runbook (≈ 1 ngày, song song)<a class="anchor" href="#p8-chuoi-cung-ung-va-runbook-1-ngay-song-song" aria-hidden="true">#</a></h3>
+<ul>
+<li>App admin không nạp script/font bên thứ ba.</li>
+<li><code>pnpm audit --prod</code> + <code>govulncheck</code> trước mỗi release (đến khi có CI, B9.4).</li>
+<li>Giới hạn tần suất ghi theo tài khoản (ví dụ 60 ghi/phút).</li>
+<li>Runbook sự cố trong <code>infra/README.md</code>: bật <code>admin_writes_frozen</code> → <code>-revoke-role</code> → xoá phiên Redis → thu hồi khoá →
+xoay <code>admin_jwt_keys</code> (Vault) và restart <code>user</code> → tra <code>admin_audit_log</code> theo <code>actor_user_id</code>.</li>
+</ul>
+<p><strong>Đã làm (P8)</strong>: giới hạn ghi theo phiên admin (<code>ratelimit.AllowStaffWrite</code>, 60 ghi/phút, 429 <code>RATE_LIMITED</code> + <code>Retry-After</code>, đếm vào
+<code>staff_read_limited_total{kind=&quot;write&quot;}</code>) trong guard <code>write</code> của gateway, cùng bộ giới hạn với đọc/xem SĐT (fail-open khi cache chết); tính theo <strong>phiên</strong>, không
+theo tài khoản (nhiều phiên = nhiều xô, nhưng mỗi phiên đã cần passkey). Runbook sự cố + lệnh audit trước release trong <code>infra/README.md</code>.
+Đã kiểm: <code>apps/admin</code> không có URL ngoài và không dùng <code>next/font/google</code>. Chưa chạy <code>pnpm audit</code>/<code>govulncheck</code> (cần mạng, do người chạy).</p>
+<p><strong>Sửa sau review độc lập (P8)</strong>: (1) <code>ApproveBy</code> của <code>user</code> kiểm lại người yêu cầu <strong>còn là ADMIN</strong>, nếu không coi như yêu cầu đã chết (<code>NOT_FOUND</code>);
+<code>catalog</code>/<code>order</code> không thấy vai trò nên nghe sự kiện: <code>revoke</code> của <code>user</code> ghi outbox <code>user.role_revoked</code> (cùng transaction, mọi role), <code>catalog</code> và <code>order</code> có consumer
+<code>&lt;svc&gt;-role-revoked</code> (<code>consume.RoleRevoked</code>, chỉ role ADMIN) chờ đến <code>occurred_at + 1 phút</code> — một yêu cầu nộp sát lúc thu quyền vẫn kịp vào DB — rồi đặt <code>VOIDED</code> mọi yêu cầu
+<code>PENDING</code> của người đó nộp đến mốc ấy (<code>pending_price_changes</code>, <code>pending_voucher_actions</code>; migration <code>void_pending_requests</code>) và ghi audit <code>price.void</code>/<code>voucher.void</code>.
+Còn hở: trong ~1 phút đó B vẫn duyệt được; tài khoản bị LOCKED (không thu role) không phát sự kiện. (2) <code>GetOrder</code> trả tên người nhận
+đã che (<code>N*** V*** A***</code>); tên đầy đủ chỉ qua <code>GetOrderContact</code> (reveal + audit). (3) Công tắc đóng băng miễn cho các lệnh chỉ thu hẹp quyền: <code>sessions/end</code>,
+<code>passkeys/{id}/revoke</code> và mọi <code>/reject</code>. Ghi nhận, chưa làm: nếu gateway khởi động lúc Unleash chết thì cờ đóng băng trả mặc định <code>false</code> (SDK giữ giá trị cuối cùng khi đã từng kết nối).
+Giá: &quot;giảm quá nửa&quot; tính từ <strong>giá cao nhất của 7 ngày</strong> (<code>sku_price_history.old_price</code>), nên giảm 100k → 50k → 40k vẫn phải có người duyệt; lịch giá CAMPAIGN
+sâu hơn 50% so với giá thường bị từ chối (hạ giá thường trước, qua duyệt). Voucher: thêm ngưỡng <strong>tổng phơi nhiễm</strong> (giảm tối đa mỗi lượt × số lượt ≥ 50.000.000 ₫,
+<code>ORDER_APPROVAL_BUDGET_VND</code>), cả khi tạo lẫn khi nâng giới hạn lượt; % không có trần thì không tính. Còn mở: combo và flash sale chưa có ngưỡng giá; nhiều mã nhỏ
+cộng lại (chưa có tổng toàn hệ thống).</p>
+<p><strong>Sửa tiếp (P8)</strong>: <code>-revoke-role</code> ghi epoch phiên ngay (<code>service.EndSessions</code>, cần <code>USER_CACHE_URL_FILE</code>; thiếu hoặc lỗi chỉ cảnh báo, phiên vẫn chết sau ≤5 phút).
+Cảnh báo <code>StaffRoleChanged</code> (<code>staff_change_total</code>) giờ cũng nổ cho yêu cầu giá/voucher chờ duyệt (<code>price_request</code>, <code>voucher_request</code>) và cho lệnh vận hành
+(<code>cli_grant_admin</code>, <code>cli_revoke</code>, <code>cli_bootstrap</code>, <code>cli_enroll_code</code>): lệnh dòng lệnh đẩy một metric rồi thoát, cần <code>USER_OTLP_ENDPOINT</code> trong môi trường <code>exec</code>.</p>
+<p><strong>Sửa tiếp (P8), khoảng trễ duyệt</strong>: ở gateway, route duyệt giá/voucher (<code>requesterHoldsAdmin</code>) tra người yêu cầu (từ danh sách chờ) trong <code>ListStaff</code> và từ chối <code>NOT_FOUND</code>
+nếu họ không còn ADMIN — không cần RPC mới hay khoá mới giữa <code>catalog</code>/<code>order</code> và <code>user</code>; khoảng ~1 phút trước khi consumer huỷ được đóng. Chưa phủ tài khoản LOCKED (vẫn còn dòng vai trò).
+Cờ đóng băng: không lưu bản sao cờ ra volume (container gateway <code>read_only</code>, volume tên không ghi được bởi uid không phải root — chưa kiểm được); thay vào đó
+<code>flags_error_total</code> đếm mỗi lần poll Unleash lỗi và cảnh báo <code>FlagsUnreachable</code> nổ khi &gt;20 lỗi/5 phút, để biết lúc công tắc không bật được.</p>
+<p><strong>Sửa tiếp (P2)</strong>: <code>step-up/begin</code> giờ tính giới hạn theo <strong>phiên</strong> (<code>AllowStaffStepUp</code>, 10/phút) thay vì theo IP dùng chung với đăng nhập, nên nhiều admin cùng một IP văn phòng không tranh một xô.
+Chưa làm (giá trị thấp, server đã chặn): ẩn nút Duyệt trên yêu cầu của chính mình (cần <code>userId</code> trong phiên admin: thêm trường proto + 3 chỗ trả phiên), người yêu cầu tự huỷ,
+tên passkey (cần đi qua luồng đăng ký), danh sách &quot;Phiên đang mở&quot; (cần chỉ mục phiên theo người trong Redis), màn hình xác nhận trước step-up (cần câu mô tả cho từng loại thao tác).</p>
+<h3 id="p9-kiem-chung-tong-truoc-production">P9 — Kiểm chứng tổng trước production<a class="anchor" href="#p9-kiem-chung-tong-truoc-production" aria-hidden="true">#</a></h3>
+<ul>
+<li>Test tự động mọi giai đoạn xanh; <code>edge-test.sh</code>, <code>rules-test.sh</code> xanh.</li>
+<li>Kiểm tay: script chèn vào trang storefront (dev) khi admin đang đăng nhập <strong>không</strong> đổi được giá, <strong>không</strong> đọc được
+hàng loạt SĐT, <strong>không</strong> điều khiển được tab <code>/admin</code> mở bằng <code>window.open</code>; clickjacking <code>/admin</code> bị chặn; A không
+tự duyệt được; công tắc đóng băng chặn mọi ghi.</li>
+<li>Review bảo mật độc lập / pentest <code>/admin</code> trước khi mở bán.</li>
+</ul>
+<h2 id="4-thu-tu-va-thoi-gian">4. Thứ tự và thời gian<a class="anchor" href="#4-thu-tu-va-thoi-gian" aria-hidden="true">#</a></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Bước</th>
+<th>Phụ thuộc</th>
+<th>Ước lượng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P1 Header + CSP + COOP admin (storefront Report-Only)</td>
+<td>—</td>
+<td>3 ngày</td>
+</tr>
+<tr>
+<td>P2 Step-up theo thao tác</td>
+<td>—</td>
+<td>5 ngày</td>
+</tr>
+<tr>
+<td>P2b Bảo vệ đọc</td>
+<td>—</td>
+<td>2–3 ngày</td>
+</tr>
+<tr>
+<td>P6 Cảnh báo + công tắc đóng băng</td>
+<td>P2, P2b (metric)</td>
+<td>2–3 ngày</td>
+</tr>
+<tr>
+<td>P3a Duyệt hai người (nhân sự) + <code>-grant-admin</code></td>
+<td>P2</td>
+<td>3 ngày</td>
+</tr>
+<tr>
+<td>P4 Quản lý passkey</td>
+<td>P2</td>
+<td>1 ngày</td>
+</tr>
+<tr>
+<td>P5 Phiên</td>
+<td>—</td>
+<td>1 ngày</td>
+</tr>
+<tr>
+<td>P3b Duyệt hai người (giá, voucher)</td>
+<td>P3a</td>
+<td>2–3 ngày</td>
+</tr>
+<tr>
+<td>P1b Enforce CSP storefront</td>
+<td>P1 + 7 ngày số liệu</td>
+<td>0.5 ngày</td>
+</tr>
+<tr>
+<td>P7 Cloudflare Access</td>
+<td>tài khoản Cloudflare, B9.3 PR2</td>
+<td>2 ngày</td>
+</tr>
+<tr>
+<td>P8</td>
+<td>song song</td>
+<td>1 ngày</td>
+</tr>
+</tbody>
+</table></div>
+<p>Tổng ≈ 22–26 ngày công. Thứ tự giá trị: P1 → P2 → P2b → P6 (~2,5 tuần).</p>
+<h2 id="5-quyet-dinh-da-chot-2026-12-08">5. Quyết định đã chốt (2026-12-08)<a class="anchor" href="#5-quyet-dinh-da-chot-2026-12-08" aria-hidden="true">#</a></h2>
+<ol>
+<li><strong>Thao tác step-up</strong>: danh sách P2 (không gồm nhập hàng, sửa bài viết).</li>
+<li><strong>Duyệt hai người</strong>: P3a + P3b. Ngưỡng voucher mặc định (cấu hình được, <code>ORDER_APPROVAL_*</code>): giảm cố định
+≥ 500.000 ₫/lượt, hoặc giảm % ≥ 50 %, hoặc giới hạn dùng ≥ 1.000 lượt, hoặc không giới hạn lượt.</li>
+<li><strong>Khoá vật lý: không bắt buộc</strong> — chấp nhận passkey đồng bộ (T4 là rủi ro chấp nhận, bù bằng P4 + P6).</li>
+<li><strong>Giờ làm việc</strong>: 07:00–22:00 giờ Việt Nam.</li>
+<li><strong>Kênh cảnh báo</strong>: chung bot/nhóm Telegram vận hành, nhãn <code>category=security</code>.</li>
+<li>(Từ review) <strong>Trình duyệt nhân sự</strong>: Chrome/Edge bản mới (cần cho COOP <code>noopener-allow-popups</code>).</li>
+<li>(Từ review) <strong>SĐT/địa chỉ trong danh sách admin bị che</strong>, xem đầy đủ từng bản ghi có audit (P2b).</li>
+</ol>
+<h2 id="6-khong-lam-va-ly-do">6. Không làm (và lý do)<a class="anchor" href="#6-khong-lam-va-ly-do" aria-hidden="true">#</a></h2>
+<ul>
+<li>Tách host admin — bị loại theo yêu cầu; vẫn là phương án mạnh nhất nếu sau này đổi ý.</li>
+<li>Cookie admin <code>Path=/admin/api</code> — không chặn được XSS cùng origin, lại phải bỏ tiền tố <code>__Host-</code>.</li>
+<li>Kiểm <code>Referer</code>/<code>Origin</code> để phân biệt trang admin với storefront — JS cùng origin đặt được <code>referrer</code> tuỳ ý.</li>
+<li>Mật khẩu admin thêm vào passkey — không tăng gì so với passkey có UV.</li>
+<li>Canonical JSON dùng chung Go/TS — thay bằng băm byte thô (đơn giản hơn, không lệch).</li>
+<li>Giới hạn số phiên đồng thời — phiên đã bị kiểm ở mọi lời gọi.</li>
+<li>Enforce Trusted Types ở admin — app không render HTML thô; để Report-Only.</li>
+<li>Cảnh báo mỗi lần đăng nhập thành công — gây nhiễu kênh chung.</li>
+</ul>
+<h2 id="7-nhat-ky-review-va-phan-bien">7. Nhật ký review và phản biện<a class="anchor" href="#7-nhat-ky-review-va-phan-bien" aria-hidden="true">#</a></h2>
+<p>Review bằng subagent dùng skill <code>/security-audit</code> (2026-12-08), đối chiếu code; sau đó phản biện từng điểm.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Phát hiện của review</th>
+<th>Kết luận</th>
+<th>Đã sửa ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HIGH: XSS storefront <code>window.open('/admin')</code> điều khiển tab admin, giả màn xác nhận</td>
+<td><strong>Đồng ý.</strong> Thêm COOP <code>noopener-allow-popups</code> cho admin + yêu cầu Chromium; viết lại rủi ro còn lại</td>
+<td>P1, P2, §0, §5.6</td>
+</tr>
+<tr>
+<td>HIGH: đọc không được bảo vệ (đơn hàng, SĐT nhân sự)</td>
+<td><strong>Đồng ý</strong> (đã kiểm <code>staffcatalog.go:97</code>). Che mặc định + reveal có audit + giới hạn đọc</td>
+<td>P2b, §5.7</td>
+</tr>
+<tr>
+<td>HIGH: P3 tự khoá khi chỉ 1 ADMIN; thu hồi ADMIN không cần duyệt</td>
+<td><strong>Đồng ý</strong> (đã kiểm <code>-bootstrap-admin</code> từ chối khi có ADMIN). Thêm <code>-grant-admin</code> CLI + đưa thu hồi ADMIN vào P3a</td>
+<td>P3</td>
+</tr>
+<tr>
+<td>MEDIUM: ràng buộc step-up quá hẹp, canonical JSON dễ lệch, thiếu kiểm userId/sid lúc consume</td>
+<td><strong>Đồng ý</strong>, đơn giản hơn: băm <code>method ‖ path ‖ byte thô</code></td>
+<td>P2</td>
+</tr>
+<tr>
+<td>MEDIUM: admin đang prerender tĩnh, nonce sẽ hỏng</td>
+<td><strong>Đồng ý</strong> (đã kiểm <code>generateStaticParams</code>). Ép render động + <code>no-store</code></td>
+<td>P1</td>
+</tr>
+<tr>
+<td>MEDIUM: endpoint báo cáo CSP sẽ từ chối content-type của trình duyệt</td>
+<td><strong>Đồng ý</strong> — handler riêng, chỉ đếm</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>MEDIUM: <code>style-src</code> nonce chặn thuộc tính <code>style=</code></td>
+<td><strong>Đồng ý</strong> — <code>style-src-attr 'unsafe-inline'</code></td>
+<td>P1</td>
+</tr>
+<tr>
+<td>MEDIUM: kiểm JWT Access tại origin, không chỉ staff-api</td>
+<td><strong>Đồng ý</strong> — <code>jwt_authn</code> ở Envoy cho cả <code>/admin</code></td>
+<td>P7</td>
+</tr>
+<tr>
+<td>MEDIUM: <code>assignments/remove</code> là oracle SĐT không cần step-up</td>
+<td><strong>Đồng ý</strong> (đã kiểm) — trả số lượng + đưa vào step-up</td>
+<td>P2, P2b</td>
+</tr>
+<tr>
+<td>MEDIUM: cookie admin đi kèm mọi request storefront</td>
+<td><strong>Đồng ý một phần</strong> — không rò hiện tại; ghi thành quy tắc code</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>LOW: header ở cấp vhost, không ghi đè upstream; HSTS subdomain</td>
+<td>Đồng ý</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>LOW: localStorage dùng chung, service worker, <code>returnTo</code>, <code>/api/v1/me/staff</code></td>
+<td>Đồng ý (validate, chặn SW, allowlist, chấp nhận rủi ro)</td>
+<td>P1, P2b</td>
+</tr>
+<tr>
+<td>LOW: chỉ đếm chữ ký sai; bỏ alert mỗi lần đăng nhập; <code>hour()</code> UTC; nhãn route</td>
+<td>Đồng ý</td>
+<td>P2, P6</td>
+</tr>
+<tr>
+<td>Thiếu công tắc đóng băng ghi</td>
+<td><strong>Đồng ý</strong>, giá trị cao cho ứng cứu sự cố</td>
+<td>P6, P8</td>
+</tr>
+<tr>
+<td>Mâu thuẫn: P9 &quot;passkey đồng bộ bị từ chối&quot;; storefront thiếu <code>signup</code>/<code>forgot-password</code> trong no-store</td>
+<td>Đồng ý</td>
+<td>P9, P1</td>
+</tr>
+<tr>
+<td>§1 &quot;strict same-origin&quot; quá rộng; UV lúc đăng nhập chưa chứng minh</td>
+<td>Đồng ý — sửa bảng, thêm test</td>
+<td>§1, P2</td>
+</tr>
+<tr>
+<td>Rút gọn P3 chỉ còn nhân sự, giá/voucher chỉ step-up + cảnh báo</td>
+<td><strong>Không đồng ý toàn bộ</strong>: phạm vi giá/voucher do chủ dự án chốt (§5.2) và cảnh báo chỉ phát hiện, không ngăn. Thoả hiệp: chia P3a (nhân sự, làm trước) / P3b (giá, voucher)</td>
+<td>P3</td>
+</tr>
+<tr>
+<td>Bỏ giới hạn phiên đồng thời; Trusted Types chỉ Report-Only</td>
+<td>Đồng ý</td>
+<td>P5, P1, §6</td>
+</tr>
+</tbody>
+</table></div>
+<p>Phản biện bổ sung (ngoài review):</p>
+<ul>
+<li>COOP <code>noopener-allow-popups</code> không chặn XSS tự bật hộp thoại passkey trên tab storefront; vì vậy rào cuối vẫn là P3,
+đã ghi ở §0 và P2.</li>
+<li>Che SĐT trong danh sách nhân sự đảo một phần tính năng vừa làm (admin xem SĐT đầy đủ của admin khác): vẫn đạt mục
+đích (xem được), thêm một thao tác + audit. Đã ghi ở P2b và §5.7.</li>
+<li>Các hành vi trình duyệt (COOP, CSP style, khớp path của Cloudflare) là suy luận, chưa thử thật — mỗi mục có bước
+kiểm chứng riêng trong giai đoạn của nó.</li>
+</ul>
+
+</main>
+</div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

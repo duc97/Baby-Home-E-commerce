@@ -6,7 +6,7 @@
     <title>Sơ đồ database Nhà Bé</title>
     <meta
       name="description"
-      content="Sơ đồ quan hệ giữa các bảng PostgreSQL của từng service, sinh từ docs/database-design.md."
+      content="Sơ đồ quan hệ giữa các bảng PostgreSQL của từng service, sinh từ docs/database-design.html."
     />
     <style>
       :root {
@@ -632,7 +632,7 @@
           <h1>Sơ đồ database Nhà Bé</h1>
           <p class="sub">
             PostgreSQL — mỗi service một database. Sinh từ
-            <code>docs/database-design.md</code> bằng
+            <code>docs/database-design.html</code> bằng
             <code>python3 docs/tools/gen_db_diagram.py</code> — không sửa tay
             file này.
           </p>
@@ -681,7 +681,7 @@
         Đường liền: khoá ngoại thật trong cùng một database. Đường/nhãn nét đứt:
         tham chiếu mềm sang database khác — chỉ là cột <code>uuid</code>, không
         có khoá ngoại vì mỗi service một database (<code
-          >database-design.md</code
+          >database-design.html</code
         >
         §1).
       </p>
@@ -941,7 +941,7 @@
         <b>${d.id} <span>· ${tablesOf(d.id).length} bảng</span></b><span>${esc(d.desc)}</span></button>`,
       ).join("")}</div>
       <p class="sub" style="margin-top:12px">Không có database: <code>gateway</code>, <code>tracking</code>. Unleash có database riêng nhưng schema do nó tự quản.
-        NoSQL (Redis, NATS, Kafka) không có bảng — xem <code>database-design.md</code> §7–§9.</p>
+        NoSQL (Redis, NATS, Kafka) không có bảng — xem <code>database-design.html</code> §7–§9.</p>
     </div>
     <div class="panel" style="grid-column: 1 / -1">
       <h2>Chi tiết các tham chiếu mềm (${SOFT.length})</h2>
