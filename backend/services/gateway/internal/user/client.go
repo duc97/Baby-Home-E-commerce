@@ -136,9 +136,9 @@ type SignIn struct {
 }
 
 // VerifyOtp checks a code and returns the account it opens and the tokens that sign it in.
-// termsVersion is the terms text the shopper accepted by signing in.
-func (c *Client) VerifyOtp(ctx context.Context, mode, requestID, phone, code, termsVersion, fullName, password string) (SignIn, error) {
-	m, err := call(ctx, c, c.rpc.VerifyOtp, &userv1.VerifyOtpRequest{RequestId: requestID, Phone: phone, Otp: code, TermsVersion: termsVersion, Mode: authModes[mode], FullName: fullName, Password: password})
+// termsVersion is the terms text the shopper accepted by signing in; anonymousID (optional) is the id of the client, for user.logged_in.
+func (c *Client) VerifyOtp(ctx context.Context, mode, requestID, phone, code, termsVersion, fullName, password, anonymousID string) (SignIn, error) {
+	m, err := call(ctx, c, c.rpc.VerifyOtp, &userv1.VerifyOtpRequest{RequestId: requestID, Phone: phone, Otp: code, TermsVersion: termsVersion, Mode: authModes[mode], FullName: fullName, Password: password, AnonymousId: anonymousID})
 	if err != nil {
 		return SignIn{}, err
 	}

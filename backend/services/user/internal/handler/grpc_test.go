@@ -27,6 +27,8 @@ func (f fake) VerifyOtp(context.Context, model.AuthMode, string, string, string,
 	return "uid", true, f.err
 }
 
+func (f fake) RecordLogin(context.Context, string, string) error { return nil }
+
 func (f fake) ResetPassword(context.Context, string, string, string, string) error { return f.err }
 
 type fakeSessions struct{ err error }
@@ -126,5 +128,41 @@ func TestRefreshAndRevoke(t *testing.T) {
 	_, err = userv1connect.NewUserServiceClient(http.DefaultClient, srv.URL).RefreshSession(context.Background(), connect.NewRequest(&userv1.RefreshSessionRequest{}))
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Errorf("invalid token → %v", connect.CodeOf(err))
+	}
+}
+
+// loginRecorder is a fake that remembers the sign-ins reported to the analytics side.
+type loginRecorder struct {
+	fake
+	calls  []string
+	record error
+}
+
+func (l *loginRecorder) RecordLogin(_ context.Context, userID, anonymousID string) error {
+	l.calls = append(l.calls, userID+"/"+anonymousID)
+	return l.record
+}
+
+func verifyWith(t *testing.T, l *loginRecorder) (*connect.Response[userv1.VerifyOtpResponse], error) {
+	t.Helper()
+	srv := httptest.NewServer(mount(l))
+	t.Cleanup(srv.Close)
+	return userv1connect.NewUserServiceClient(http.DefaultClient, srv.URL).VerifyOtp(context.Background(),
+		connect.NewRequest(&userv1.VerifyOtpRequest{Mode: userv1.AuthMode_AUTH_MODE_LOGIN, AnonymousId: "anon-0123456789abcdef"}))
+}
+
+// A completed sign-in is reported with the anonymous_id the client gave; one that failed is not; a failed report never fails the sign-in.
+func TestSignInIsReportedToAnalytics(t *testing.T) {
+	ok := &loginRecorder{}
+	if _, err := verifyWith(t, ok); err != nil || len(ok.calls) != 1 || ok.calls[0] != "uid/anon-0123456789abcdef" {
+		t.Errorf("completed sign-in: err %v, calls %v", err, ok.calls)
+	}
+	refused := &loginRecorder{fake: fake{err: model.ErrInvalidCode}}
+	if _, err := verifyWith(t, refused); err == nil || len(refused.calls) != 0 {
+		t.Errorf("refused sign-in: err %v, calls %v", err, refused.calls)
+	}
+	broken := &loginRecorder{record: errors.New("outbox is down")}
+	if v, err := verifyWith(t, broken); err != nil || v.Msg.GetAccessToken() == "" {
+		t.Errorf("failed report: err %v, answer %v: the shopper must still be signed in", err, v)
 	}
 }

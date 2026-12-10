@@ -31,6 +31,7 @@ go_test(
         "approvals_test.go",
         "authenticator_test.go",
         "consent_test.go",
+        "login_test.go",
         "mypasskeys_test.go",
         "otp_test.go",
         "profile_test.go",

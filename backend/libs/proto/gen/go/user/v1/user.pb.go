@@ -3148,7 +3148,7 @@ type VerifyOtpRequest struct {
 	Phone     string                 `protobuf:"bytes,2,opt,name=phone,proto3" json:"phone,omitempty"`
 	// The 6 digits.
 	Otp string `protobuf:"bytes,3,opt,name=otp,proto3" json:"otp,omitempty"`
-	// The terms version the shopper accepted by signing in (docs/backend-steps.md B4.5b). Required at
+	// The terms version the shopper accepted by signing in (docs/backend-steps.html B4.5b). Required at
 	// every verify, checked before the code is consumed: a version that is not the current one is
 	// FAILED_PRECONDITION with the error-reason header POLICY_OUTDATED and the code stays usable.
 	TermsVersion string `protobuf:"bytes,4,opt,name=terms_version,json=termsVersion,proto3" json:"terms_version,omitempty"`
@@ -3156,8 +3156,11 @@ type VerifyOtpRequest struct {
 	Mode AuthMode `protobuf:"varint,5,opt,name=mode,proto3,enum=user.v1.AuthMode" json:"mode,omitempty"`
 	// SIGN_UP only: the name (1-100 characters after trimming) and the password (10-128 characters), checked
 	// before the code is consumed (WEAK_PASSWORD, INVALID_ARGUMENT), stored as argon2id.
-	FullName      string `protobuf:"bytes,6,opt,name=full_name,json=fullName,proto3" json:"full_name,omitempty"`
-	Password      string `protobuf:"bytes,7,opt,name=password,proto3" json:"password,omitempty"`
+	FullName string `protobuf:"bytes,6,opt,name=full_name,json=fullName,proto3" json:"full_name,omitempty"`
+	Password string `protobuf:"bytes,7,opt,name=password,proto3" json:"password,omitempty"`
+	// Optional: the id the client gave itself before signing in (16-64 of letters, digits, '-' and '_'). When it is well formed and
+	// the sign-in completes, user.logged_in carries it (events/user/v1/logged_in.proto); anything else is ignored, never an error.
+	AnonymousId   string `protobuf:"bytes,8,opt,name=anonymous_id,json=anonymousId,proto3" json:"anonymous_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3237,6 +3240,13 @@ func (x *VerifyOtpRequest) GetFullName() string {
 func (x *VerifyOtpRequest) GetPassword() string {
 	if x != nil {
 		return x.Password
+	}
+	return ""
+}
+
+func (x *VerifyOtpRequest) GetAnonymousId() string {
+	if x != nil {
+		return x.AnonymousId
 	}
 	return ""
 }
@@ -5485,7 +5495,7 @@ const file_user_v1_user_proto_rawDesc = "" +
 	"\bpassword\x18\x05 \x01(\tR\bpassword\"3\n" +
 	"\x12RequestOtpResponse\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\"\xde\x01\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\"\x81\x02\n" +
 	"\x10VerifyOtpRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x14\n" +
@@ -5494,7 +5504,8 @@ const file_user_v1_user_proto_rawDesc = "" +
 	"\rterms_version\x18\x04 \x01(\tR\ftermsVersion\x12%\n" +
 	"\x04mode\x18\x05 \x01(\x0e2\x11.user.v1.AuthModeR\x04mode\x12\x1b\n" +
 	"\tfull_name\x18\x06 \x01(\tR\bfullName\x12\x1a\n" +
-	"\bpassword\x18\a \x01(\tR\bpassword\"\xd5\x01\n" +
+	"\bpassword\x18\a \x01(\tR\bpassword\x12!\n" +
+	"\fanonymous_id\x18\b \x01(\tR\vanonymousId\"\xd5\x01\n" +
 	"\x11VerifyOtpResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x15\n" +
 	"\x06is_new\x18\x02 \x01(\bR\x05isNew\x12!\n" +

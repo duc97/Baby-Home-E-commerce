@@ -6,9 +6,13 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/outbox"
+	eventsv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/user/v1"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/model"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/repository/sqlcdb"
 )
@@ -117,6 +121,17 @@ func (r *Users) FindOrCreate(ctx context.Context, id, phone, termsVersion string
 		return model.User{}, false, err
 	}
 	return u, created, nil
+}
+
+// RecordLogin writes the user.logged_in event of a completed sign-in: one row, on its own, not under the user's lock (nothing is
+// read or changed besides the row). The caller has checked the anonymous_id.
+func (r *Users) RecordLogin(ctx context.Context, userID, anonymousID string, at time.Time) error {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return err
+	}
+	msg := &eventsv1.UserLoggedIn{EventId: id.String(), OccurredAt: timestamppb.New(at), UserId: userID, AnonymousId: anonymousID}
+	return outbox.Append(ctx, r.pool, "user", userID, "user.logged_in", msg)
 }
 
 // ConsumeBudget counts one send in the hour starting at hour; ok is false when limit sends are

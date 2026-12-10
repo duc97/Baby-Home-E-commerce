@@ -11,14 +11,14 @@ import (
 type Querier = pgtest.Querier
 
 // Allowed is where the id of a deleted user may still be found in the user database, each with
-// its reason (docs/database-design.md §10). "table.*" allows every column of a table. Any other
+// its reason (docs/database-design.html §10). "table.*" allows every column of a table. Any other
 // hit is a leftover. Services B5-B8 keep their own list next to a scan of their own database; the
 // catalog database's actor columns (sku_price_history.changed_by, inventory_movements.created_by)
 // are allowed there for the same reason as admin_audit_log here: who changed a price is history.
 var Allowed = map[string]string{
 	"users.id":              "the row is kept, scrubbed (never hard-deleted: user_consents and granted_by point at it)",
 	"user_consents.user_id": "consent history is the legal evidence of what the person agreed to; append-only",
-	"outbox.aggregate_id":   "the user.deleted event (and the consent.changed ones before it) name the id until the relay sends them and the cleanup removes them (B6.2)",
+	"outbox.aggregate_id":   "the user.deleted event (and the consent.changed and user.logged_in ones before it) name the id until the relay sends them and the cleanup removes them (B6.2)",
 	"outbox.payload":        "protobuf with the user id as a string, same reason as aggregate_id",
 	"admin_audit_log.*":     "append-only history of what staff did; an actor's id stays",
 	"user_roles.granted_by": "rows the deleted user granted to others: the id is a pseudonym and the grant is history",

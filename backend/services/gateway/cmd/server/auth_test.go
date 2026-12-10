@@ -241,11 +241,11 @@ func TestPasswordsAndNamesReachUserAndAResetSignsNobodyIn(t *testing.T) {
 		t.Errorf("the password is in the answer: %s", raw)
 	}
 
-	signup := `{"requestId":"0123456789abcdef0123456789abcdef","phone":"0901234567","otp":"123456","termsVersion":"2026-09-01","mode":"signup","fullName":"Mai Lan","password":"a long password"}`
+	signup := `{"requestId":"0123456789abcdef0123456789abcdef","phone":"0901234567","otp":"123456","termsVersion":"2026-09-01","mode":"signup","fullName":"Mai Lan","password":"a long password","anonymousId":"anon-0123456789abcdef"}`
 	if resp, e, raw := send(t, base, verifyPath, "application/json", signup); resp.StatusCode != 200 || !e.Success {
 		t.Errorf("sign-up verify: %d %s", resp.StatusCode, raw)
 	}
-	if g := u.gotVerf; g.GetFullName() != "Mai Lan" || g.GetPassword() != "a long password" || g.GetMode() != userv1.AuthMode_AUTH_MODE_SIGN_UP {
+	if g := u.gotVerf; g.GetFullName() != "Mai Lan" || g.GetPassword() != "a long password" || g.GetMode() != userv1.AuthMode_AUTH_MODE_SIGN_UP || g.GetAnonymousId() != "anon-0123456789abcdef" {
 		t.Errorf("user got %v", g)
 	}
 

@@ -22,6 +22,7 @@ import (
 type OTPUseCases interface {
 	RequestOtp(ctx context.Context, mode model.AuthMode, phone, password, clientIP, captchaToken string) (requestID string, err error)
 	VerifyOtp(ctx context.Context, mode model.AuthMode, requestID, phone, code, termsVersion, fullName, password string) (userID string, isNew bool, err error)
+	RecordLogin(ctx context.Context, userID, anonymousID string) error
 	ResetPassword(ctx context.Context, requestID, phone, code, password string) error
 }
 
@@ -156,6 +157,12 @@ func (s *UserServer) VerifyOtp(ctx context.Context, req *connect.Request[userv1.
 	token, err := s.tokens.Issue(id, family)
 	if err != nil {
 		return nil, s.toConnect(ctx, err) // not a known error: logged, answered as INTERNAL
+	}
+	// Last, so only a sign-in that completed is reported; a failure is the analytics side's loss, never the shopper's.
+	recordCtx, cancel := context.WithTimeout(ctx, time.Second) // a slow database must not hold the sign-in for an analytics row
+	defer cancel()
+	if err := s.uc.RecordLogin(recordCtx, id, req.Msg.GetAnonymousId()); err != nil {
+		s.log.WarnContext(ctx, "user.logged_in not recorded", "error", err)
 	}
 	return connect.NewResponse(&userv1.VerifyOtpResponse{
 		UserId: id, IsNew: isNew, AccessToken: token, RefreshToken: refresh, RefreshExpiresAt: timestamppb.New(expires),

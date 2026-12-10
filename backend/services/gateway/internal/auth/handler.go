@@ -1,4 +1,4 @@
-// Package auth serves the REST authentication endpoints (docs/backend-plan.md §3.1): OTP request
+// Package auth serves the REST authentication endpoints (docs/backend-plan.html §3.1): OTP request
 // and verify, refresh and logout (B4.3). They are POST with a small JSON body, answer in the project's envelope
 // {success, data, error, meta}, and never echo what the client sent. A successful verify sets the access and refresh cookies.
 //
@@ -36,7 +36,7 @@ const (
 // OTP is the user service as this package needs it (user.Client).
 type OTP interface {
 	RequestOtp(ctx context.Context, mode, phone, password, ip, captchaToken string) (requestID string, err error)
-	VerifyOtp(ctx context.Context, mode, requestID, phone, code, termsVersion, fullName, password string) (user.SignIn, error)
+	VerifyOtp(ctx context.Context, mode, requestID, phone, code, termsVersion, fullName, password, anonymousID string) (user.SignIn, error)
 	ResetPassword(ctx context.Context, requestID, phone, code, newPassword string) error
 }
 
@@ -88,6 +88,9 @@ type verifyBody struct {
 	// FullName and Password are a sign-up's; for "reset" Password is the new one.
 	FullName string `json:"fullName"`
 	Password string `json:"password"`
+	// AnonymousID is the id the browser or app gave itself (the one it sends with its behavior events): user ties it to the account
+	// when the sign-in completes. Optional, passed on as it is; user ignores one that is not well formed.
+	AnonymousID string `json:"anonymousId"`
 }
 
 func (h *Handler) request(w http.ResponseWriter, r *http.Request) {
@@ -130,7 +133,7 @@ func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
 		rest.OK(w, map[string]bool{"reset": true})
 		return
 	}
-	in, err := h.otp.VerifyOtp(r.Context(), b.Mode, b.RequestID, b.Phone, b.OTP, b.TermsVersion, b.FullName, b.Password)
+	in, err := h.otp.VerifyOtp(r.Context(), b.Mode, b.RequestID, b.Phone, b.OTP, b.TermsVersion, b.FullName, b.Password, b.AnonymousID)
 	if err != nil {
 		h.fail(w, r, err)
 		return

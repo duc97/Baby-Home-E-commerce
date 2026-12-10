@@ -187,7 +187,7 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 	for _, spec := range []pipeline.Spec{
 		{Stream: "ORDERS", Durable: serviceName + "-orders", Subjects: []string{"order.confirmed", "order.cancelled", "order.delivered", "order.returned"}},
 		{Stream: "CARTS", Durable: serviceName + "-carts", Subjects: []string{"cart.wishlist_changed"}},
-		{Stream: "USERS", Durable: serviceName + "-users", Subjects: []string{"consent.changed", "user.deleted"}},
+		{Stream: "USERS", Durable: serviceName + "-users", Subjects: []string{"consent.changed", "user.deleted", "user.logged_in"}},
 	} {
 		jobs.Go(func() {
 			select {

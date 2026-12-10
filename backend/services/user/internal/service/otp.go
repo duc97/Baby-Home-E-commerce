@@ -35,6 +35,7 @@ type OTPStore interface {
 // Users is the Postgres side (repository.Users).
 type Users interface {
 	FindOrCreate(ctx context.Context, id, phone, termsVersion string, create *model.NewAccount) (u model.User, created bool, err error)
+	RecordLogin(ctx context.Context, userID, anonymousID string, at time.Time) error
 	Credentials(ctx context.Context, phone string) (c model.Credentials, found bool, err error)
 	SetPassword(ctx context.Context, phone, hash string, now time.Time) (userID string, err error)
 	ConsumeBudget(ctx context.Context, hour time.Time, limit int) (sent int, ok bool, err error)
@@ -46,7 +47,7 @@ type Captcha interface {
 	Verify(ctx context.Context, token, ip string) error
 }
 
-// Sender delivers a code (Strategy, docs/backend-plan.md §10.2: Zalo ZNS, then SMS). The phone
+// Sender delivers a code (Strategy, docs/backend-plan.html §10.2: Zalo ZNS, then SMS). The phone
 // is the E.164 number; it is the only place that may use it.
 type Sender interface {
 	Send(ctx context.Context, phone, code, requestID string) error
@@ -86,6 +87,8 @@ func NewOTP(store OTPStore, users Users, captcha Captcha, sender Sender, cfg Con
 var (
 	requestIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	codePattern      = regexp.MustCompile(`^[0-9]{6}$`)
+	// anonymousIDPattern is the id a browser or app gave itself (the same shape POST /api/v1/events accepts).
+	anonymousIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 )
 
 // RequestOtp sends a code to phone and returns the id of the request. Order matters: the cheap
@@ -292,6 +295,15 @@ func (s *OTP) VerifyOtp(ctx context.Context, mode model.AuthMode, requestID, pho
 		return "", false, model.ErrAccountLocked
 	}
 	return u.ID, created, nil
+}
+
+// RecordLogin tells the analytics side that userID has just signed in from the client that calls itself anonymousID (user.logged_in,
+// the source of the identify event). An id that is not well formed is ignored: a sign-in is never refused for it.
+func (s *OTP) RecordLogin(ctx context.Context, userID, anonymousID string) error {
+	if !anonymousIDPattern.MatchString(anonymousID) {
+		return nil
+	}
+	return s.users.RecordLogin(ctx, userID, anonymousID, s.cfg.Clock())
 }
 
 // ResetPassword sets password as the new one of the account of phone, with a code requested in

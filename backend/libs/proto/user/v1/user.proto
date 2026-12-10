@@ -5,7 +5,7 @@ package user.v1;
 import "google/protobuf/timestamp.proto";
 
 // UserService is user's internal API, served with connect-go on its API port. Only the gateway
-// calls it (docs/backend-plan.md §3.1), and every call must carry the gateway's service token
+// calls it (docs/backend-plan.html §3.1), and every call must carry the gateway's service token
 // (X-Service-Token, go-common/authn): UNAUTHENTICATED without a valid one, PERMISSION_DENIED
 // from a caller that may not call the procedure. That is what stops a container on the network
 // from forging client_ip.
@@ -117,7 +117,7 @@ service UserService {
   // RevokeAdminSession ends the session; an unknown token succeeds too.
   rpc RevokeAdminSession(RevokeAdminSessionRequest) returns (RevokeAdminSessionResponse);
 
-  // Step-up (docs/admin-security-plan.md P2): one fresh passkey signature for one dangerous write, bound to the
+  // Step-up (docs/admin-security-plan.html P2): one fresh passkey signature for one dangerous write, bound to the
   // method, path and sha256 of the body the app will send. The caller is the X-Staff-Token's admin.
   rpc BeginStepUp(BeginStepUpRequest) returns (BeginStepUpResponse);
   // FinishStepUp verifies the signature (user verification required) and marks the step-up usable for 2 minutes.
@@ -134,7 +134,7 @@ service UserService {
 
   // ListStaff lists every account that holds a role.
   rpc ListStaff(ListStaffRequest) returns (ListStaffResponse);
-  // RevealStaffContact returns one staff member's phone and name, as a pii.reveal audit row (docs/admin-security-plan.md P2b).
+  // RevealStaffContact returns one staff member's phone and name, as a pii.reveal audit row (docs/admin-security-plan.html P2b).
   rpc RevealStaffContact(RevealStaffContactRequest) returns (RevealStaffContactResponse);
   // GrantRole gives the ACTIVE account of the phone the role.
   rpc GrantRole(GrantRoleRequest) returns (GrantRoleResponse);
@@ -142,17 +142,17 @@ service UserService {
   rpc RevokeRole(RevokeRoleRequest) returns (RevokeRoleResponse);
   // IssueEnrollCode stores a 15-minute passkey enrollment code for a staff account and returns it once.
   rpc IssueEnrollCode(IssueEnrollCodeRequest) returns (IssueEnrollCodeResponse);
-  // ListApprovals lists the ADMIN changes that wait for a second ADMIN (docs/admin-security-plan.md P3a).
+  // ListApprovals lists the ADMIN changes that wait for a second ADMIN (docs/admin-security-plan.html P3a).
   rpc ListApprovals(ListApprovalsRequest) returns (ListApprovalsResponse);
   // ApproveAction runs a waiting change as an ADMIN other than the one who asked; a passkey enrollment code is returned to the approver.
   rpc ApproveAction(ApproveActionRequest) returns (ApproveActionResponse);
   // RejectAction closes a waiting change without running it, for an ADMIN other than the requester.
   rpc RejectAction(RejectActionRequest) returns (RejectActionResponse);
-  // ListMyPasskeys lists the caller's own passkeys (docs/admin-security-plan.md P4); any staff role.
+  // ListMyPasskeys lists the caller's own passkeys (docs/admin-security-plan.html P4); any staff role.
   rpc ListMyPasskeys(ListMyPasskeysRequest) returns (ListMyPasskeysResponse);
   // RevokeMyPasskey deletes one of the caller's own passkeys. FAILED_PRECONDITION with reason LAST_PASSKEY: it is the only one.
   rpc RevokeMyPasskey(RevokeMyPasskeyRequest) returns (RevokeMyPasskeyResponse);
-  // LogoutAllSessions ends every admin session of the caller, this one included (docs/admin-security-plan.md P5).
+  // LogoutAllSessions ends every admin session of the caller, this one included (docs/admin-security-plan.html P5).
   rpc LogoutAllSessions(LogoutAllSessionsRequest) returns (LogoutAllSessionsResponse);
   // AuthorizeStaff (B4.7a) is for the gateway to ask before it forwards an admin call to another
   // service: OK when the X-Staff-Token's session is live and its account is ACTIVE and still holds every
@@ -488,7 +488,7 @@ message VerifyOtpRequest {
   string phone = 2;
   // The 6 digits.
   string otp = 3;
-  // The terms version the shopper accepted by signing in (docs/backend-steps.md B4.5b). Required at
+  // The terms version the shopper accepted by signing in (docs/backend-steps.html B4.5b). Required at
   // every verify, checked before the code is consumed: a version that is not the current one is
   // FAILED_PRECONDITION with the error-reason header POLICY_OUTDATED and the code stays usable.
   string terms_version = 4;
@@ -498,6 +498,9 @@ message VerifyOtpRequest {
   // before the code is consumed (WEAK_PASSWORD, INVALID_ARGUMENT), stored as argon2id.
   string full_name = 6;
   string password = 7;
+  // Optional: the id the client gave itself before signing in (16-64 of letters, digits, '-' and '_'). When it is well formed and
+  // the sign-in completes, user.logged_in carries it (events/user/v1/logged_in.proto); anything else is ignored, never an error.
+  string anonymous_id = 8;
 }
 
 message VerifyOtpResponse {

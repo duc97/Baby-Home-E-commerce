@@ -227,7 +227,7 @@ type UserServiceClient interface {
 	RefreshAdminSession(context.Context, *connect.Request[v1.RefreshAdminSessionRequest]) (*connect.Response[v1.RefreshAdminSessionResponse], error)
 	// RevokeAdminSession ends the session; an unknown token succeeds too.
 	RevokeAdminSession(context.Context, *connect.Request[v1.RevokeAdminSessionRequest]) (*connect.Response[v1.RevokeAdminSessionResponse], error)
-	// Step-up (docs/admin-security-plan.md P2): one fresh passkey signature for one dangerous write, bound to the
+	// Step-up (docs/admin-security-plan.html P2): one fresh passkey signature for one dangerous write, bound to the
 	// method, path and sha256 of the body the app will send. The caller is the X-Staff-Token's admin.
 	BeginStepUp(context.Context, *connect.Request[v1.BeginStepUpRequest]) (*connect.Response[v1.BeginStepUpResponse], error)
 	// FinishStepUp verifies the signature (user verification required) and marks the step-up usable for 2 minutes.
@@ -236,7 +236,7 @@ type UserServiceClient interface {
 	ConsumeStepUp(context.Context, *connect.Request[v1.ConsumeStepUpRequest]) (*connect.Response[v1.ConsumeStepUpResponse], error)
 	// ListStaff lists every account that holds a role.
 	ListStaff(context.Context, *connect.Request[v1.ListStaffRequest]) (*connect.Response[v1.ListStaffResponse], error)
-	// RevealStaffContact returns one staff member's phone and name, as a pii.reveal audit row (docs/admin-security-plan.md P2b).
+	// RevealStaffContact returns one staff member's phone and name, as a pii.reveal audit row (docs/admin-security-plan.html P2b).
 	RevealStaffContact(context.Context, *connect.Request[v1.RevealStaffContactRequest]) (*connect.Response[v1.RevealStaffContactResponse], error)
 	// GrantRole gives the ACTIVE account of the phone the role.
 	GrantRole(context.Context, *connect.Request[v1.GrantRoleRequest]) (*connect.Response[v1.GrantRoleResponse], error)
@@ -244,17 +244,17 @@ type UserServiceClient interface {
 	RevokeRole(context.Context, *connect.Request[v1.RevokeRoleRequest]) (*connect.Response[v1.RevokeRoleResponse], error)
 	// IssueEnrollCode stores a 15-minute passkey enrollment code for a staff account and returns it once.
 	IssueEnrollCode(context.Context, *connect.Request[v1.IssueEnrollCodeRequest]) (*connect.Response[v1.IssueEnrollCodeResponse], error)
-	// ListApprovals lists the ADMIN changes that wait for a second ADMIN (docs/admin-security-plan.md P3a).
+	// ListApprovals lists the ADMIN changes that wait for a second ADMIN (docs/admin-security-plan.html P3a).
 	ListApprovals(context.Context, *connect.Request[v1.ListApprovalsRequest]) (*connect.Response[v1.ListApprovalsResponse], error)
 	// ApproveAction runs a waiting change as an ADMIN other than the one who asked; a passkey enrollment code is returned to the approver.
 	ApproveAction(context.Context, *connect.Request[v1.ApproveActionRequest]) (*connect.Response[v1.ApproveActionResponse], error)
 	// RejectAction closes a waiting change without running it, for an ADMIN other than the requester.
 	RejectAction(context.Context, *connect.Request[v1.RejectActionRequest]) (*connect.Response[v1.RejectActionResponse], error)
-	// ListMyPasskeys lists the caller's own passkeys (docs/admin-security-plan.md P4); any staff role.
+	// ListMyPasskeys lists the caller's own passkeys (docs/admin-security-plan.html P4); any staff role.
 	ListMyPasskeys(context.Context, *connect.Request[v1.ListMyPasskeysRequest]) (*connect.Response[v1.ListMyPasskeysResponse], error)
 	// RevokeMyPasskey deletes one of the caller's own passkeys. FAILED_PRECONDITION with reason LAST_PASSKEY: it is the only one.
 	RevokeMyPasskey(context.Context, *connect.Request[v1.RevokeMyPasskeyRequest]) (*connect.Response[v1.RevokeMyPasskeyResponse], error)
-	// LogoutAllSessions ends every admin session of the caller, this one included (docs/admin-security-plan.md P5).
+	// LogoutAllSessions ends every admin session of the caller, this one included (docs/admin-security-plan.html P5).
 	LogoutAllSessions(context.Context, *connect.Request[v1.LogoutAllSessionsRequest]) (*connect.Response[v1.LogoutAllSessionsResponse], error)
 	// AuthorizeStaff (B4.7a) is for the gateway to ask before it forwards an admin call to another
 	// service: OK when the X-Staff-Token's session is live and its account is ACTIVE and still holds every
@@ -892,7 +892,7 @@ type UserServiceHandler interface {
 	RefreshAdminSession(context.Context, *connect.Request[v1.RefreshAdminSessionRequest]) (*connect.Response[v1.RefreshAdminSessionResponse], error)
 	// RevokeAdminSession ends the session; an unknown token succeeds too.
 	RevokeAdminSession(context.Context, *connect.Request[v1.RevokeAdminSessionRequest]) (*connect.Response[v1.RevokeAdminSessionResponse], error)
-	// Step-up (docs/admin-security-plan.md P2): one fresh passkey signature for one dangerous write, bound to the
+	// Step-up (docs/admin-security-plan.html P2): one fresh passkey signature for one dangerous write, bound to the
 	// method, path and sha256 of the body the app will send. The caller is the X-Staff-Token's admin.
 	BeginStepUp(context.Context, *connect.Request[v1.BeginStepUpRequest]) (*connect.Response[v1.BeginStepUpResponse], error)
 	// FinishStepUp verifies the signature (user verification required) and marks the step-up usable for 2 minutes.
@@ -901,7 +901,7 @@ type UserServiceHandler interface {
 	ConsumeStepUp(context.Context, *connect.Request[v1.ConsumeStepUpRequest]) (*connect.Response[v1.ConsumeStepUpResponse], error)
 	// ListStaff lists every account that holds a role.
 	ListStaff(context.Context, *connect.Request[v1.ListStaffRequest]) (*connect.Response[v1.ListStaffResponse], error)
-	// RevealStaffContact returns one staff member's phone and name, as a pii.reveal audit row (docs/admin-security-plan.md P2b).
+	// RevealStaffContact returns one staff member's phone and name, as a pii.reveal audit row (docs/admin-security-plan.html P2b).
 	RevealStaffContact(context.Context, *connect.Request[v1.RevealStaffContactRequest]) (*connect.Response[v1.RevealStaffContactResponse], error)
 	// GrantRole gives the ACTIVE account of the phone the role.
 	GrantRole(context.Context, *connect.Request[v1.GrantRoleRequest]) (*connect.Response[v1.GrantRoleResponse], error)
@@ -909,17 +909,17 @@ type UserServiceHandler interface {
 	RevokeRole(context.Context, *connect.Request[v1.RevokeRoleRequest]) (*connect.Response[v1.RevokeRoleResponse], error)
 	// IssueEnrollCode stores a 15-minute passkey enrollment code for a staff account and returns it once.
 	IssueEnrollCode(context.Context, *connect.Request[v1.IssueEnrollCodeRequest]) (*connect.Response[v1.IssueEnrollCodeResponse], error)
-	// ListApprovals lists the ADMIN changes that wait for a second ADMIN (docs/admin-security-plan.md P3a).
+	// ListApprovals lists the ADMIN changes that wait for a second ADMIN (docs/admin-security-plan.html P3a).
 	ListApprovals(context.Context, *connect.Request[v1.ListApprovalsRequest]) (*connect.Response[v1.ListApprovalsResponse], error)
 	// ApproveAction runs a waiting change as an ADMIN other than the one who asked; a passkey enrollment code is returned to the approver.
 	ApproveAction(context.Context, *connect.Request[v1.ApproveActionRequest]) (*connect.Response[v1.ApproveActionResponse], error)
 	// RejectAction closes a waiting change without running it, for an ADMIN other than the requester.
 	RejectAction(context.Context, *connect.Request[v1.RejectActionRequest]) (*connect.Response[v1.RejectActionResponse], error)
-	// ListMyPasskeys lists the caller's own passkeys (docs/admin-security-plan.md P4); any staff role.
+	// ListMyPasskeys lists the caller's own passkeys (docs/admin-security-plan.html P4); any staff role.
 	ListMyPasskeys(context.Context, *connect.Request[v1.ListMyPasskeysRequest]) (*connect.Response[v1.ListMyPasskeysResponse], error)
 	// RevokeMyPasskey deletes one of the caller's own passkeys. FAILED_PRECONDITION with reason LAST_PASSKEY: it is the only one.
 	RevokeMyPasskey(context.Context, *connect.Request[v1.RevokeMyPasskeyRequest]) (*connect.Response[v1.RevokeMyPasskeyResponse], error)
-	// LogoutAllSessions ends every admin session of the caller, this one included (docs/admin-security-plan.md P5).
+	// LogoutAllSessions ends every admin session of the caller, this one included (docs/admin-security-plan.html P5).
 	LogoutAllSessions(context.Context, *connect.Request[v1.LogoutAllSessionsRequest]) (*connect.Response[v1.LogoutAllSessionsResponse], error)
 	// AuthorizeStaff (B4.7a) is for the gateway to ask before it forwards an admin call to another
 	// service: OK when the X-Staff-Token's session is live and its account is ACTIVE and still holds every

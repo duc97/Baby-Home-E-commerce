@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package events.user.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// UserLoggedIn is published (outbox event type "user.logged_in", aggregate "user") when a shopper signs in from a client that told us
+// its anonymous_id: the one fact that ties what that browser did before to the account (the identify event for the AI side,
+// docs/backend-plan.html §5.8). Nothing is published for a sign-in without an anonymous_id, or for a refresh. The anonymous_id is what the
+// client said: it is not proven to be the client's own.
+message UserLoggedIn {
+  // UUIDv7, the id of the outbox row and the Nats-Msg-Id: a consumer drops a repeat by it.
+  string event_id = 1;
+  // When the sign-in completed.
+  google.protobuf.Timestamp occurred_at = 2;
+  string user_id = 3;
+  // 16 to 64 of letters, digits, '-' and '_'.
+  string anonymous_id = 4;
+}

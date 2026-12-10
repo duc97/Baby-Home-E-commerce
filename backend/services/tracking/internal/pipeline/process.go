@@ -265,7 +265,7 @@ func needUser(eventID string, at *timestamppb.Timestamp, userID string) error {
 	return nil
 }
 
-// decodeCommerce reads an order or wishlist event into the record for commerce-events.v1, without the user code, and returns the real user id.
+// decodeCommerce reads an order, wishlist or sign-in event into the record for commerce-events.v1, without the user code, and returns the real user id.
 func decodeCommerce(subject string, data []byte) (*analyticsv1.CommerceEvent, string, error) {
 	ce := &analyticsv1.CommerceEvent{SchemaVersion: schemaVersion}
 	var (
@@ -324,6 +324,16 @@ func decodeCommerce(subject string, data []byte) (*analyticsv1.CommerceEvent, st
 		if e.GetProductId() == "" {
 			return nil, "", bad("wishlist_changed without a product")
 		}
+	case "user.logged_in":
+		var e userv1.UserLoggedIn
+		if err := proto.Unmarshal(data, &e); err != nil {
+			return nil, "", bad("decode %s: %w", subject, err)
+		}
+		id, user, at = e.GetEventId(), e.GetUserId(), e.GetOccurredAt()
+		if e.GetAnonymousId() == "" {
+			return nil, "", bad("user.logged_in without an anonymous_id")
+		}
+		ce.EventType, ce.Payload = "identify", &analyticsv1.CommerceEvent_Identify{Identify: &analyticsv1.Identify{AnonymousId: e.GetAnonymousId()}}
 	default:
 		return nil, "", bad("no translation for subject %q", subject)
 	}

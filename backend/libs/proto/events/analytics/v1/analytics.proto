@@ -13,7 +13,7 @@ import "google/protobuf/timestamp.proto";
 // again, and the reader drops the repeat by it.
 message CommerceEvent {
   string event_id = 1;
-  // order_confirmed, order_cancelled, order_delivered, order_returned, wishlist_add, wishlist_remove.
+  // order_confirmed, order_cancelled, order_delivered, order_returned, wishlist_add, wishlist_remove, identify.
   string event_type = 2;
   int32 schema_version = 3;
   // When it happened on our side, and when tracking wrote it.
@@ -27,6 +27,7 @@ message CommerceEvent {
     OrderReturned order_returned = 13;
     WishlistItem wishlist_add = 14;
     WishlistItem wishlist_remove = 15;
+    Identify identify = 16;
   }
 }
 
@@ -59,6 +60,13 @@ message OrderReturned {
   string order_id = 1;
   // DELIVERY_FAILED: never handed over, says nothing about the goods; CUSTOMER_RETURN comes with returns (B7.4). Accept values you do not know.
   string return_type = 2;
+}
+
+// identify: this person signed in from the client whose anonymous_id is given, so what that anonymous_id did in user-behavior.v1 is
+// theirs. The anonymous_id is what the client said about itself and is not verified. Written only for a person who agreed to
+// personalization at that moment. When the account is deleted (user-privacy.v1) drop these links as well as everything under user_id.
+message Identify {
+  string anonymous_id = 1;
 }
 
 message WishlistItem {
