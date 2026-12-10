@@ -23,10 +23,15 @@ const (
 )
 
 type OrderConfirmed struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	EventId       string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
-	OccurredAt    *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
-	OrderId       string                 `protobuf:"bytes,3,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	EventId    string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	OccurredAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	OrderId    string                 `protobuf:"bytes,3,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	// The shopper. Empty once the account is deleted, and on an event published before this field existed: a consumer must
+	// treat both as "no one to attribute this to", never as a person. Same in every status event below; ids only, no name or contact.
+	UserId string `protobuf:"bytes,4,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// What was bought, as it stands on the order (B8.6: tracking cannot ask order for it).
+	Lines         []*OrderLine `protobuf:"bytes,5,rep,name=lines,proto3" json:"lines,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -82,6 +87,113 @@ func (x *OrderConfirmed) GetOrderId() string {
 	return ""
 }
 
+func (x *OrderConfirmed) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *OrderConfirmed) GetLines() []*OrderLine {
+	if x != nil {
+		return x.Lines
+	}
+	return nil
+}
+
+type OrderLine struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ProductId    string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	SkuId        string                 `protobuf:"bytes,2,opt,name=sku_id,json=skuId,proto3" json:"sku_id,omitempty"`
+	Quantity     int32                  `protobuf:"varint,3,opt,name=quantity,proto3" json:"quantity,omitempty"`
+	UnitPriceVnd int64                  `protobuf:"varint,4,opt,name=unit_price_vnd,json=unitPriceVnd,proto3" json:"unit_price_vnd,omitempty"`
+	// After the line's voucher and points discounts, shipping not included.
+	LineTotalVnd  int64 `protobuf:"varint,5,opt,name=line_total_vnd,json=lineTotalVnd,proto3" json:"line_total_vnd,omitempty"`
+	IsGift        bool  `protobuf:"varint,6,opt,name=is_gift,json=isGift,proto3" json:"is_gift,omitempty"`
+	IsFlashSale   bool  `protobuf:"varint,7,opt,name=is_flash_sale,json=isFlashSale,proto3" json:"is_flash_sale,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OrderLine) Reset() {
+	*x = OrderLine{}
+	mi := &file_events_order_v1_order_status_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OrderLine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OrderLine) ProtoMessage() {}
+
+func (x *OrderLine) ProtoReflect() protoreflect.Message {
+	mi := &file_events_order_v1_order_status_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OrderLine.ProtoReflect.Descriptor instead.
+func (*OrderLine) Descriptor() ([]byte, []int) {
+	return file_events_order_v1_order_status_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *OrderLine) GetProductId() string {
+	if x != nil {
+		return x.ProductId
+	}
+	return ""
+}
+
+func (x *OrderLine) GetSkuId() string {
+	if x != nil {
+		return x.SkuId
+	}
+	return ""
+}
+
+func (x *OrderLine) GetQuantity() int32 {
+	if x != nil {
+		return x.Quantity
+	}
+	return 0
+}
+
+func (x *OrderLine) GetUnitPriceVnd() int64 {
+	if x != nil {
+		return x.UnitPriceVnd
+	}
+	return 0
+}
+
+func (x *OrderLine) GetLineTotalVnd() int64 {
+	if x != nil {
+		return x.LineTotalVnd
+	}
+	return 0
+}
+
+func (x *OrderLine) GetIsGift() bool {
+	if x != nil {
+		return x.IsGift
+	}
+	return false
+}
+
+func (x *OrderLine) GetIsFlashSale() bool {
+	if x != nil {
+		return x.IsFlashSale
+	}
+	return false
+}
+
 type OrderCancelled struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	EventId    string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
@@ -89,13 +201,14 @@ type OrderCancelled struct {
 	OrderId    string                 `protobuf:"bytes,3,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
 	// PAYMENT_FAILED, PAYMENT_EXPIRED or OUT_OF_STOCK.
 	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	UserId        string `protobuf:"bytes,5,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OrderCancelled) Reset() {
 	*x = OrderCancelled{}
-	mi := &file_events_order_v1_order_status_proto_msgTypes[1]
+	mi := &file_events_order_v1_order_status_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -107,7 +220,7 @@ func (x *OrderCancelled) String() string {
 func (*OrderCancelled) ProtoMessage() {}
 
 func (x *OrderCancelled) ProtoReflect() protoreflect.Message {
-	mi := &file_events_order_v1_order_status_proto_msgTypes[1]
+	mi := &file_events_order_v1_order_status_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -120,7 +233,7 @@ func (x *OrderCancelled) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrderCancelled.ProtoReflect.Descriptor instead.
 func (*OrderCancelled) Descriptor() ([]byte, []int) {
-	return file_events_order_v1_order_status_proto_rawDescGZIP(), []int{1}
+	return file_events_order_v1_order_status_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *OrderCancelled) GetEventId() string {
@@ -151,6 +264,13 @@ func (x *OrderCancelled) GetReason() string {
 	return ""
 }
 
+func (x *OrderCancelled) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
 // OrderReturned is published (event type "order.returned") when an order's goods came back to the shop (B7.4b): catalog puts
 // the stock back and payment refunds a paid order.
 type OrderReturned struct {
@@ -161,13 +281,14 @@ type OrderReturned struct {
 	// DELIVERY_FAILED: never handed over (refused, unreachable) — says nothing about the goods. CUSTOMER_RETURN, the shopper
 	// sending back what they received, comes with returns (RETURN_REQUESTED, B7.4); a consumer must accept values it does not know.
 	ReturnType    string `protobuf:"bytes,4,opt,name=return_type,json=returnType,proto3" json:"return_type,omitempty"`
+	UserId        string `protobuf:"bytes,5,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OrderReturned) Reset() {
 	*x = OrderReturned{}
-	mi := &file_events_order_v1_order_status_proto_msgTypes[2]
+	mi := &file_events_order_v1_order_status_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -179,7 +300,7 @@ func (x *OrderReturned) String() string {
 func (*OrderReturned) ProtoMessage() {}
 
 func (x *OrderReturned) ProtoReflect() protoreflect.Message {
-	mi := &file_events_order_v1_order_status_proto_msgTypes[2]
+	mi := &file_events_order_v1_order_status_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -192,7 +313,7 @@ func (x *OrderReturned) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrderReturned.ProtoReflect.Descriptor instead.
 func (*OrderReturned) Descriptor() ([]byte, []int) {
-	return file_events_order_v1_order_status_proto_rawDescGZIP(), []int{2}
+	return file_events_order_v1_order_status_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *OrderReturned) GetEventId() string {
@@ -223,6 +344,13 @@ func (x *OrderReturned) GetReturnType() string {
 	return ""
 }
 
+func (x *OrderReturned) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
 // OrderDelivered is published (event type "order.delivered") when the carrier or staff record the order as delivered.
 // Ids only: the lines are in order.created/order.confirmed's order.
 type OrderDelivered struct {
@@ -230,13 +358,14 @@ type OrderDelivered struct {
 	EventId       string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	OccurredAt    *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
 	OrderId       string                 `protobuf:"bytes,3,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,4,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OrderDelivered) Reset() {
 	*x = OrderDelivered{}
-	mi := &file_events_order_v1_order_status_proto_msgTypes[3]
+	mi := &file_events_order_v1_order_status_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -248,7 +377,7 @@ func (x *OrderDelivered) String() string {
 func (*OrderDelivered) ProtoMessage() {}
 
 func (x *OrderDelivered) ProtoReflect() protoreflect.Message {
-	mi := &file_events_order_v1_order_status_proto_msgTypes[3]
+	mi := &file_events_order_v1_order_status_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -261,7 +390,7 @@ func (x *OrderDelivered) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrderDelivered.ProtoReflect.Descriptor instead.
 func (*OrderDelivered) Descriptor() ([]byte, []int) {
-	return file_events_order_v1_order_status_proto_rawDescGZIP(), []int{3}
+	return file_events_order_v1_order_status_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *OrderDelivered) GetEventId() string {
@@ -285,34 +414,55 @@ func (x *OrderDelivered) GetOrderId() string {
 	return ""
 }
 
+func (x *OrderDelivered) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
 var File_events_order_v1_order_status_proto protoreflect.FileDescriptor
 
 const file_events_order_v1_order_status_proto_rawDesc = "" +
 	"\n" +
-	"\"events/order/v1/order_status.proto\x12\x0fevents.order.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x83\x01\n" +
+	"\"events/order/v1/order_status.proto\x12\x0fevents.order.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xce\x01\n" +
 	"\x0eOrderConfirmed\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12;\n" +
 	"\voccurred_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"occurredAt\x12\x19\n" +
-	"\border_id\x18\x03 \x01(\tR\aorderId\"\x9b\x01\n" +
+	"\border_id\x18\x03 \x01(\tR\aorderId\x12\x17\n" +
+	"\auser_id\x18\x04 \x01(\tR\x06userId\x120\n" +
+	"\x05lines\x18\x05 \x03(\v2\x1a.events.order.v1.OrderLineR\x05lines\"\xe6\x01\n" +
+	"\tOrderLine\x12\x1d\n" +
+	"\n" +
+	"product_id\x18\x01 \x01(\tR\tproductId\x12\x15\n" +
+	"\x06sku_id\x18\x02 \x01(\tR\x05skuId\x12\x1a\n" +
+	"\bquantity\x18\x03 \x01(\x05R\bquantity\x12$\n" +
+	"\x0eunit_price_vnd\x18\x04 \x01(\x03R\funitPriceVnd\x12$\n" +
+	"\x0eline_total_vnd\x18\x05 \x01(\x03R\flineTotalVnd\x12\x17\n" +
+	"\ais_gift\x18\x06 \x01(\bR\x06isGift\x12\"\n" +
+	"\ris_flash_sale\x18\a \x01(\bR\visFlashSale\"\xb4\x01\n" +
 	"\x0eOrderCancelled\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12;\n" +
 	"\voccurred_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"occurredAt\x12\x19\n" +
 	"\border_id\x18\x03 \x01(\tR\aorderId\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xa3\x01\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x17\n" +
+	"\auser_id\x18\x05 \x01(\tR\x06userId\"\xbc\x01\n" +
 	"\rOrderReturned\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12;\n" +
 	"\voccurred_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"occurredAt\x12\x19\n" +
 	"\border_id\x18\x03 \x01(\tR\aorderId\x12\x1f\n" +
 	"\vreturn_type\x18\x04 \x01(\tR\n" +
-	"returnType\"\x83\x01\n" +
+	"returnType\x12\x17\n" +
+	"\auser_id\x18\x05 \x01(\tR\x06userId\"\x9c\x01\n" +
 	"\x0eOrderDelivered\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12;\n" +
 	"\voccurred_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"occurredAt\x12\x19\n" +
-	"\border_id\x18\x03 \x01(\tR\aorderIdB\xde\x01\n" +
+	"\border_id\x18\x03 \x01(\tR\aorderId\x12\x17\n" +
+	"\auser_id\x18\x04 \x01(\tR\x06userIdB\xde\x01\n" +
 	"\x13com.events.order.v1B\x10OrderStatusProtoP\x01ZWgithub.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/order/v1;orderv1\xa2\x02\x03EOX\xaa\x02\x0fEvents.Order.V1\xca\x02\x0fEvents\\Order\\V1\xe2\x02\x1bEvents\\Order\\V1\\GPBMetadata\xea\x02\x11Events::Order::V1b\x06proto3"
 
 var (
@@ -327,24 +477,26 @@ func file_events_order_v1_order_status_proto_rawDescGZIP() []byte {
 	return file_events_order_v1_order_status_proto_rawDescData
 }
 
-var file_events_order_v1_order_status_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_events_order_v1_order_status_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_events_order_v1_order_status_proto_goTypes = []any{
 	(*OrderConfirmed)(nil),        // 0: events.order.v1.OrderConfirmed
-	(*OrderCancelled)(nil),        // 1: events.order.v1.OrderCancelled
-	(*OrderReturned)(nil),         // 2: events.order.v1.OrderReturned
-	(*OrderDelivered)(nil),        // 3: events.order.v1.OrderDelivered
-	(*timestamppb.Timestamp)(nil), // 4: google.protobuf.Timestamp
+	(*OrderLine)(nil),             // 1: events.order.v1.OrderLine
+	(*OrderCancelled)(nil),        // 2: events.order.v1.OrderCancelled
+	(*OrderReturned)(nil),         // 3: events.order.v1.OrderReturned
+	(*OrderDelivered)(nil),        // 4: events.order.v1.OrderDelivered
+	(*timestamppb.Timestamp)(nil), // 5: google.protobuf.Timestamp
 }
 var file_events_order_v1_order_status_proto_depIdxs = []int32{
-	4, // 0: events.order.v1.OrderConfirmed.occurred_at:type_name -> google.protobuf.Timestamp
-	4, // 1: events.order.v1.OrderCancelled.occurred_at:type_name -> google.protobuf.Timestamp
-	4, // 2: events.order.v1.OrderReturned.occurred_at:type_name -> google.protobuf.Timestamp
-	4, // 3: events.order.v1.OrderDelivered.occurred_at:type_name -> google.protobuf.Timestamp
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	5, // 0: events.order.v1.OrderConfirmed.occurred_at:type_name -> google.protobuf.Timestamp
+	1, // 1: events.order.v1.OrderConfirmed.lines:type_name -> events.order.v1.OrderLine
+	5, // 2: events.order.v1.OrderCancelled.occurred_at:type_name -> google.protobuf.Timestamp
+	5, // 3: events.order.v1.OrderReturned.occurred_at:type_name -> google.protobuf.Timestamp
+	5, // 4: events.order.v1.OrderDelivered.occurred_at:type_name -> google.protobuf.Timestamp
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_events_order_v1_order_status_proto_init() }
@@ -358,7 +510,7 @@ func file_events_order_v1_order_status_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_events_order_v1_order_status_proto_rawDesc), len(file_events_order_v1_order_status_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -12,6 +12,22 @@ message OrderConfirmed {
   string event_id = 1;
   google.protobuf.Timestamp occurred_at = 2;
   string order_id = 3;
+  // The shopper. Empty once the account is deleted, and on an event published before this field existed: a consumer must
+  // treat both as "no one to attribute this to", never as a person. Same in every status event below; ids only, no name or contact.
+  string user_id = 4;
+  // What was bought, as it stands on the order (B8.6: tracking cannot ask order for it).
+  repeated OrderLine lines = 5;
+}
+
+message OrderLine {
+  string product_id = 1;
+  string sku_id = 2;
+  int32 quantity = 3;
+  int64 unit_price_vnd = 4;
+  // After the line's voucher and points discounts, shipping not included.
+  int64 line_total_vnd = 5;
+  bool is_gift = 6;
+  bool is_flash_sale = 7;
 }
 
 message OrderCancelled {
@@ -20,6 +36,7 @@ message OrderCancelled {
   string order_id = 3;
   // PAYMENT_FAILED, PAYMENT_EXPIRED or OUT_OF_STOCK.
   string reason = 4;
+  string user_id = 5;
 }
 
 // OrderReturned is published (event type "order.returned") when an order's goods came back to the shop (B7.4b): catalog puts
@@ -31,6 +48,7 @@ message OrderReturned {
   // DELIVERY_FAILED: never handed over (refused, unreachable) — says nothing about the goods. CUSTOMER_RETURN, the shopper
   // sending back what they received, comes with returns (RETURN_REQUESTED, B7.4); a consumer must accept values it does not know.
   string return_type = 4;
+  string user_id = 5;
 }
 
 // OrderDelivered is published (event type "order.delivered") when the carrier or staff record the order as delivered.
@@ -39,4 +57,5 @@ message OrderDelivered {
   string event_id = 1;
   google.protobuf.Timestamp occurred_at = 2;
   string order_id = 3;
+  string user_id = 4;
 }

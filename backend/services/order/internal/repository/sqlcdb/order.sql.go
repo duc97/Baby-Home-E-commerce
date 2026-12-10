@@ -69,7 +69,7 @@ type ClaimKeyRow struct {
 	LockVersion int32
 }
 
-// Idempotency-Key (docs/backend-plan.md §5.3). Run as its own statement, never inside a larger
+// Idempotency-Key (docs/backend-plan.html §5.3). Run as its own statement, never inside a larger
 // transaction: parallel first inserts then wait for each other's statement, not for the whole transaction.
 // A claim that changes nothing returns no row: the key is held, completed, or used for another request.
 // Taking over keeps the stored order_id.
@@ -199,7 +199,7 @@ const forgetUserOrders = `-- name: ForgetUserOrders :exec
 UPDATE orders SET user_id = NULL, customer_note = NULL WHERE user_id = $1::uuid
 `
 
-// A deleted account's orders keep their shipping snapshot until the retention job (database-design.md §10).
+// A deleted account's orders keep their shipping snapshot until the retention job (database-design.html §10).
 func (q *Queries) ForgetUserOrders(ctx context.Context, userID string) error {
 	_, err := q.db.Exec(ctx, forgetUserOrders, userID)
 	return err
@@ -243,7 +243,7 @@ func (q *Queries) GetKey(ctx context.Context, arg GetKeyParams) (GetKeyRow, erro
 }
 
 const getOrder = `-- name: GetOrder :one
-SELECT order_number, status, payment_method, subtotal, voucher_discount, points_discount, total, placed_at FROM orders WHERE id = $1
+SELECT order_number, status, payment_method, subtotal, voucher_discount, points_discount, total, placed_at, user_id FROM orders WHERE id = $1
 `
 
 type GetOrderRow struct {
@@ -255,6 +255,7 @@ type GetOrderRow struct {
 	PointsDiscount  int64
 	Total           int64
 	PlacedAt        time.Time
+	UserID          *string
 }
 
 func (q *Queries) GetOrder(ctx context.Context, id string) (GetOrderRow, error) {
@@ -269,12 +270,13 @@ func (q *Queries) GetOrder(ctx context.Context, id string) (GetOrderRow, error) 
 		&i.PointsDiscount,
 		&i.Total,
 		&i.PlacedAt,
+		&i.UserID,
 	)
 	return i, err
 }
 
 const getOrderItems = `-- name: GetOrderItems :many
-SELECT sku_id, product_id, product_name, variant_label, sku_code, unit_price, qty, promotion_restricted, is_gift, line_voucher_discount, line_points_discount, flash_sale_id
+SELECT sku_id, product_id, product_name, variant_label, sku_code, unit_price, qty, promotion_restricted, is_gift, line_voucher_discount, line_points_discount, flash_sale_id, line_total
 FROM order_items WHERE order_id = $1 ORDER BY line_no
 `
 
@@ -291,6 +293,7 @@ type GetOrderItemsRow struct {
 	LineVoucherDiscount int64
 	LinePointsDiscount  int64
 	FlashSaleID         *string
+	LineTotal           int64
 }
 
 func (q *Queries) GetOrderItems(ctx context.Context, orderID string) ([]GetOrderItemsRow, error) {
@@ -315,6 +318,7 @@ func (q *Queries) GetOrderItems(ctx context.Context, orderID string) ([]GetOrder
 			&i.LineVoucherDiscount,
 			&i.LinePointsDiscount,
 			&i.FlashSaleID,
+			&i.LineTotal,
 		); err != nil {
 			return nil, err
 		}
@@ -560,7 +564,7 @@ func (q *Queries) LockKey(ctx context.Context, arg LockKeyParams) (string, error
 }
 
 const lockOrder = `-- name: LockOrder :one
-SELECT order_number, status, payment_method, subtotal, voucher_discount, points_discount, total, placed_at FROM orders WHERE id = $1 FOR UPDATE
+SELECT order_number, status, payment_method, subtotal, voucher_discount, points_discount, total, placed_at, user_id FROM orders WHERE id = $1 FOR UPDATE
 `
 
 type LockOrderRow struct {
@@ -572,6 +576,7 @@ type LockOrderRow struct {
 	PointsDiscount  int64
 	Total           int64
 	PlacedAt        time.Time
+	UserID          *string
 }
 
 // Every change of an order's status runs under this lock: the consumer, the expiry job and the saga take turns
@@ -588,6 +593,7 @@ func (q *Queries) LockOrder(ctx context.Context, id string) (LockOrderRow, error
 		&i.PointsDiscount,
 		&i.Total,
 		&i.PlacedAt,
+		&i.UserID,
 	)
 	return i, err
 }

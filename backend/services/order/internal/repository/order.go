@@ -179,7 +179,7 @@ func (r *Order) settle(ctx context.Context, tx pgx.Tx, o *model.Order, m model.M
 	}
 	switch m.To {
 	case model.Confirmed:
-		return outbox.Append(ctx, tx, "order", id, "order.confirmed", &eventsv1.OrderConfirmed{EventId: eventID, OccurredAt: timestamppb.Now(), OrderId: id})
+		return outbox.Append(ctx, tx, "order", id, "order.confirmed", &eventsv1.OrderConfirmed{EventId: eventID, OccurredAt: timestamppb.Now(), OrderId: id, UserId: o.UserID, Lines: eventLines(o)})
 	case model.Cancelled:
 		if err := reverseFlash(ctx, q, o); err != nil {
 			return err
@@ -190,19 +190,28 @@ func (r *Order) settle(ctx context.Context, tx pgx.Tx, o *model.Order, m model.M
 		if err := giveBackPoints(ctx, q, id); err != nil {
 			return err
 		}
-		return outbox.Append(ctx, tx, "order", id, "order.cancelled", &eventsv1.OrderCancelled{EventId: eventID, OccurredAt: timestamppb.Now(), OrderId: id, Reason: m.Reason})
+		return outbox.Append(ctx, tx, "order", id, "order.cancelled", &eventsv1.OrderCancelled{EventId: eventID, OccurredAt: timestamppb.Now(), OrderId: id, Reason: m.Reason, UserId: o.UserID})
 	case model.Returned:
 		// only an undelivered order can reach RETURNED until returns exist (model.moves)
-		return outbox.Append(ctx, tx, "order", id, "order.returned", &eventsv1.OrderReturned{EventId: eventID, OccurredAt: timestamppb.Now(), OrderId: id, ReturnType: model.ReturnDeliveryFailed})
+		return outbox.Append(ctx, tx, "order", id, "order.returned", &eventsv1.OrderReturned{EventId: eventID, OccurredAt: timestamppb.Now(), OrderId: id, ReturnType: model.ReturnDeliveryFailed, UserId: o.UserID})
 	case model.Delivered:
 		if err := r.EarnPoints(ctx, tx, id); err != nil {
 			return err
 		}
-		return outbox.Append(ctx, tx, "order", id, "order.delivered", &eventsv1.OrderDelivered{EventId: eventID, OccurredAt: timestamppb.Now(), OrderId: id})
+		return outbox.Append(ctx, tx, "order", id, "order.delivered", &eventsv1.OrderDelivered{EventId: eventID, OccurredAt: timestamppb.Now(), OrderId: id, UserId: o.UserID})
 	case model.Shipped, model.DeliveryFailed, model.Returning: // nobody listens to these yet
 		return nil
 	}
 	return fmt.Errorf("order %s: no event for %s", id, m.To)
+}
+
+// eventLines are the lines of o as order.confirmed tells them: ids and money, as read back from the order.
+func eventLines(o *model.Order) []*eventsv1.OrderLine {
+	lines := make([]*eventsv1.OrderLine, len(o.Lines))
+	for i, l := range o.Lines {
+		lines[i] = &eventsv1.OrderLine{ProductId: l.ProductID, SkuId: l.SkuID, Quantity: l.Qty, UnitPriceVnd: l.Price, LineTotalVnd: l.Total, IsGift: l.Gift, IsFlashSale: l.FlashSaleID != ""}
+	}
+	return lines
 }
 
 // Expired returns up to 100 orders still PENDING_PAYMENT that were placed longer ago than d, oldest
@@ -233,8 +242,11 @@ func load(ctx context.Context, q *sqlcdb.Queries, id string, lock bool) (*model.
 		return nil, fmt.Errorf("get order items: %w", err)
 	}
 	o := &model.Order{ID: id, Number: row.OrderNumber, Status: row.Status, Method: row.PaymentMethod, Subtotal: row.Subtotal, Voucher: row.VoucherDiscount, Points: row.PointsDiscount, Total: row.Total, PlacedAt: row.PlacedAt.UTC(), Lines: make([]model.OrderLine, len(items))}
+	if row.UserID != nil { // NULL once the account is deleted
+		o.UserID = *row.UserID
+	}
 	for i, it := range items {
-		o.Lines[i] = model.OrderLine{SkuID: it.SkuID, ProductID: it.ProductID, Name: it.ProductName, Variant: it.VariantLabel, Code: it.SkuCode, Price: it.UnitPrice, Qty: it.Qty, Restricted: it.PromotionRestricted, Gift: it.IsGift, Voucher: it.LineVoucherDiscount, Points: it.LinePointsDiscount}
+		o.Lines[i] = model.OrderLine{SkuID: it.SkuID, ProductID: it.ProductID, Name: it.ProductName, Variant: it.VariantLabel, Code: it.SkuCode, Price: it.UnitPrice, Qty: it.Qty, Restricted: it.PromotionRestricted, Gift: it.IsGift, Voucher: it.LineVoucherDiscount, Points: it.LinePointsDiscount, Total: it.LineTotal}
 		if it.FlashSaleID != nil {
 			o.Lines[i].FlashSaleID = *it.FlashSaleID
 		}

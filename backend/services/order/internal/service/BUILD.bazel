@@ -26,6 +26,7 @@ go_test(
     name = "service_test",
     srcs = [
         "cod_test.go",
+        "event_payload_test.go",
         "flash_admin_test.go",
         "flash_checkout_test.go",
         "my_order_test.go",

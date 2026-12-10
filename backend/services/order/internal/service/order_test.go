@@ -545,7 +545,7 @@ func TestARequestThatCannotBeAnOrderIsRefusedAtTheDoor(t *testing.T) {
 	}
 }
 
-// The order stays (accounting) without the person; the keys go (docs/database-design.md §10).
+// The order stays (accounting) without the person; the keys go (docs/database-design.html §10).
 func TestDeletingAnAccountLeavesNoTraceOfItInTheOrderDatabase(t *testing.T) {
 	e := newEnv(t).sub(t)
 	in := request(newKey(), 1)
@@ -560,7 +560,13 @@ func TestDeletingAnAccountLeavesNoTraceOfItInTheOrderDatabase(t *testing.T) {
 	if err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error { return repository.NewOrder(e.pool).DeleteUserData(ctx, tx, e.user) }); err != nil {
 		t.Fatal(err)
 	}
-	if hits, err := pgtest.Leftovers(ctx, e.pool, e.user); err != nil || len(hits) != 0 {
+	// The order.* events name the shopper until the relay sends them and the cleanup removes them (7 days), as user's
+	// user.deleted does: user/internal/testdb allows the same column for the same reason (docs/database-design.html §10).
+	hits, err := pgtest.Leftovers(ctx, e.pool, e.user)
+	if i := slices.Index(hits, "outbox.payload"); i >= 0 {
+		hits = slices.Delete(hits, i, i+1)
+	}
+	if err != nil || len(hits) != 0 {
 		t.Errorf("still there: %v, %v", hits, err)
 	}
 	if n := e.count(`SELECT count(*) FROM orders WHERE id = $1 AND customer_note IS NULL AND ship_phone_e164 IS NOT NULL`, res.Order.ID); n != 1 {

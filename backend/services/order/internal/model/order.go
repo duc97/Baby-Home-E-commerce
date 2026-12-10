@@ -91,6 +91,7 @@ type Address struct {
 type OrderLine struct {
 	SkuID, ProductID, Name, Variant, Code string
 	Price                                 int64 // 0 for a gift
+	Total                                 int64 // after the line's discounts; read back from the order, not set when placing
 	Qty                                   int32
 	Restricted                            bool
 	Gift                                  bool   // added by a gift rule, not bought
@@ -142,6 +143,7 @@ type Order struct {
 	Subtotal, Voucher, Points, Total int64 // Points: the VND the points took off; Total = Subtotal - Voucher - Points; 0 makes the method ZERO_TOTAL
 	Lines                            []OrderLine
 	PlacedAt                         time.Time // UTC, set when the order is read back
+	UserID                           string    // "" once the account is deleted; set when the order is read back
 	// The shopper's own read (repository.MyOrders) fills these too; ship_* is empty once the order is anonymised.
 	DeliveredAt, CancelledAt                                               *time.Time
 	CancelReason, Recipient, Phone, Address, Carrier, Tracking, ShipStatus string

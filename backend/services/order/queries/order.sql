@@ -1,4 +1,4 @@
--- Idempotency-Key (docs/backend-plan.md §5.3). Run as its own statement, never inside a larger
+-- Idempotency-Key (docs/backend-plan.html §5.3). Run as its own statement, never inside a larger
 -- transaction: parallel first inserts then wait for each other's statement, not for the whole transaction.
 -- A claim that changes nothing returns no row: the key is held, completed, or used for another request.
 -- Taking over keeps the stored order_id.
@@ -56,7 +56,7 @@ VALUES (sqlc.arg(order_id), sqlc.arg(line_no), sqlc.arg(sku_id), sqlc.arg(produc
 INSERT INTO order_status_history (id, order_id, from_status, to_status, actor)
 VALUES (sqlc.arg(id), sqlc.arg(order_id), NULL, 'PENDING_PAYMENT', 'system:saga');
 
--- A deleted account's orders keep their shipping snapshot until the retention job (database-design.md §10).
+-- A deleted account's orders keep their shipping snapshot until the retention job (database-design.html §10).
 -- name: ForgetUserOrders :exec
 UPDATE orders SET user_id = NULL, customer_note = NULL WHERE user_id = sqlc.arg(user_id)::uuid;
 
@@ -64,15 +64,15 @@ UPDATE orders SET user_id = NULL, customer_note = NULL WHERE user_id = sqlc.arg(
 DELETE FROM idempotency_keys WHERE user_id = sqlc.arg(user_id);
 
 -- name: GetOrder :one
-SELECT order_number, status, payment_method, subtotal, voucher_discount, points_discount, total, placed_at FROM orders WHERE id = sqlc.arg(id);
+SELECT order_number, status, payment_method, subtotal, voucher_discount, points_discount, total, placed_at, user_id FROM orders WHERE id = sqlc.arg(id);
 
 -- Every change of an order's status runs under this lock: the consumer, the expiry job and the saga take turns
 -- on one order (catalog does not allow parallel Reserve/Release/Commit for an order).
 -- name: LockOrder :one
-SELECT order_number, status, payment_method, subtotal, voucher_discount, points_discount, total, placed_at FROM orders WHERE id = sqlc.arg(id) FOR UPDATE;
+SELECT order_number, status, payment_method, subtotal, voucher_discount, points_discount, total, placed_at, user_id FROM orders WHERE id = sqlc.arg(id) FOR UPDATE;
 
 -- name: GetOrderItems :many
-SELECT sku_id, product_id, product_name, variant_label, sku_code, unit_price, qty, promotion_restricted, is_gift, line_voucher_discount, line_points_discount, flash_sale_id
+SELECT sku_id, product_id, product_name, variant_label, sku_code, unit_price, qty, promotion_restricted, is_gift, line_voucher_discount, line_points_discount, flash_sale_id, line_total
 FROM order_items WHERE order_id = sqlc.arg(order_id) ORDER BY line_no;
 
 -- name: SetOrderStatus :exec
