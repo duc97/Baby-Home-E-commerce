@@ -120,7 +120,7 @@ type outboxRow struct {
 
 func (e *consentEnv) events(u string) []outboxRow {
 	e.t.Helper()
-	rs, err := e.pool.Query(ctx, `SELECT id::text, event_type, aggregate_type, payload FROM outbox WHERE aggregate_id = $1 ORDER BY id`, u)
+	rs, err := e.pool.Query(ctx, `SELECT id::text, event_type, aggregate_type, payload FROM outbox WHERE aggregate_id = $1 AND event_type = 'consent.changed' ORDER BY id`, u)
 	if err != nil {
 		e.t.Fatal(err)
 	}

@@ -93,6 +93,7 @@ func childDataGranted(ctx context.Context, q *sqlcdb.Queries, userID string) err
 // version: no row, no event). Withdrawing CHILD_DATA deletes the user's children in the same transaction.
 func (r *Profile) SetConsent(ctx context.Context, userID, purpose string, granted bool, version string) (out model.SetConsentResult, err error) {
 	err = r.txWith(ctx, userID, func(q *sqlcdb.Queries, db outbox.Execer) error {
+		changed := false
 		cur, err := q.LatestConsent(ctx, sqlcdb.LatestConsentParams{UserID: userID, Purpose: purpose})
 		switch {
 		case err == nil && cur.Granted == granted && cur.PolicyVersion == version:
@@ -103,6 +104,7 @@ func (r *Profile) SetConsent(ctx context.Context, userID, purpose string, grante
 				return err
 			}
 			out.Consent = model.Consent{Purpose: purpose, Granted: granted, PolicyVersion: version, UpdatedAt: at}
+			changed = true
 		default:
 			return fmt.Errorf("read consent: %w", err)
 		}
@@ -112,6 +114,9 @@ func (r *Profile) SetConsent(ctx context.Context, userID, purpose string, grante
 				return fmt.Errorf("delete children: %w", err)
 			}
 			out.ChildrenDeleted = int(n)
+		}
+		if changed && (purpose == model.ConsentChildData || purpose == model.ConsentPersonalization) {
+			return r.profileChanged(ctx, q, db, userID, time.Now())
 		}
 		return nil
 	})

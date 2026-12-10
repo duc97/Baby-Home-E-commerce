@@ -35,6 +35,7 @@ go_test(
         "mypasskeys_test.go",
         "otp_test.go",
         "profile_test.go",
+        "profilechanged_test.go",
         "roles_test.go",
         "session_test.go",
         "sessions_test.go",

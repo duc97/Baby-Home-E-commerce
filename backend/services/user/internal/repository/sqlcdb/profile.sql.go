@@ -283,6 +283,38 @@ func (q *Queries) ListAddresses(ctx context.Context, userID string) ([]ListAddre
 	return items, nil
 }
 
+const listChildMonths = `-- name: ListChildMonths :many
+SELECT (12 * extract(year FROM age(t.d, c.birth_month)) + extract(month FROM age(t.d, c.birth_month)))::int AS months
+FROM children c, (SELECT to_date($1::text, 'YYYY-MM-DD') AS d) t
+WHERE c.user_id = $2
+`
+
+type ListChildMonthsParams struct {
+	Today  string
+	UserID string
+}
+
+// How old each child is in months on `today` (YYYY-MM-DD): what the age bands are made of. birth_month is always a first of the month.
+func (q *Queries) ListChildMonths(ctx context.Context, arg ListChildMonthsParams) ([]int32, error) {
+	rows, err := q.db.Query(ctx, listChildMonths, arg.Today, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int32
+	for rows.Next() {
+		var months int32
+		if err := rows.Scan(&months); err != nil {
+			return nil, err
+		}
+		items = append(items, months)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChildren = `-- name: ListChildren :many
 SELECT id, nickname, to_char(birth_month, 'YYYY-MM') AS birth_month, gender
 FROM children WHERE user_id = $1 ORDER BY birth_month, created_at, id
@@ -372,6 +404,33 @@ func (q *Queries) ListProvinces(ctx context.Context) ([]ListProvincesRow, error)
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUsersWithNewBand = `-- name: ListUsersWithNewBand :many
+SELECT DISTINCT c.user_id::text AS user_id
+FROM children c, (SELECT to_date($1::text, 'YYYY-MM-DD') AS d) t
+WHERE (12 * extract(year FROM age(t.d, c.birth_month)) + extract(month FROM age(t.d, c.birth_month))) IN (6, 12, 36, 72) AND (12 * extract(year FROM age(t.d - 7, c.birth_month)) + extract(month FROM age(t.d - 7, c.birth_month))) < (12 * extract(year FROM age(t.d, c.birth_month)) + extract(month FROM age(t.d, c.birth_month)))
+`
+
+// Users with a child that moved into a new age band (a band edge is 6, 12, 36 or 72 months) within the 7 days up to `today`.
+func (q *Queries) ListUsersWithNewBand(ctx context.Context, today string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listUsersWithNewBand, today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

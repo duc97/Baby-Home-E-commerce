@@ -34,6 +34,7 @@ go_test(
     srcs = [
         "e2e_test.go",
         "identify_test.go",
+        "profile_test.go",
         "unit_test.go",
     ],
     deps = [

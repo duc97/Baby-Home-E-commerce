@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,7 @@ const (
 	TopicCommerce = "commerce-events.v1"
 	TopicConsent  = "user-consent.v1"
 	TopicPrivacy  = "user-privacy.v1"
+	TopicProfile  = "user-profile.v1"
 	TopicDLQ      = "commerce-events.dlq"
 )
 
@@ -128,6 +130,8 @@ func (p *Processor) Process(ctx context.Context, subject string, data []byte) er
 		return p.consentChanged(ctx, data)
 	case "user.deleted":
 		return p.userDeleted(ctx, data)
+	case "user.profile_changed":
+		return p.profileChanged(ctx, data)
 	}
 	ev, user, err := decodeCommerce(subject, data)
 	if err != nil {
@@ -187,13 +191,44 @@ func (p *Processor) userDeleted(ctx context.Context, data []byte) error {
 	}
 	code := p.Pseudonym(e.GetUserId())
 	val, _ := proto.Marshal(&analyticsv1.AccountDeleted{EventId: e.GetEventId(), OccurredAt: e.GetOccurredAt(), UserId: code})
-	recs := []*kgo.Record{{Topic: TopicPrivacy, Key: []byte(code), Value: val}}
-	for _, purpose := range sharedPurposes { // a deleted account agrees to nothing, so the table and the AI side stop treating it as a grant
+	recs := []*kgo.Record{{Topic: TopicPrivacy, Key: []byte(code), Value: val}, {Topic: TopicProfile, Key: []byte(code)}} // no value: the tombstone
+	for _, purpose := range sharedPurposes {                                                                              // a deleted account agrees to nothing, so the table and the AI side stop treating it as a grant
 		if !p.Consents.Newer(code, purposeName(purpose), e.GetOccurredAt().AsTime()) {
 			recs = append(recs, p.consentRecord(e.GetEventId(), code, purpose, false, e.GetOccurredAt()))
 		}
 	}
 	return p.produce(ctx, recs...)
+}
+
+// profileBands are the age bands user-profile.v1 may hold (the catalog's).
+var profileBands = []string{"0-6", "6-12", "12-36", "36-72"}
+
+// profileChanged writes the bands of the event, or a tombstone when there are none. user already decided what may be shared (it is empty
+// unless PERSONALIZATION and CHILD_DATA are both granted in its database) and sends events in order, so the consent table is not asked:
+// asking would only add a way to be wrong while it lags behind a fresh grant.
+func (p *Processor) profileChanged(ctx context.Context, data []byte) error {
+	var e userv1.UserProfileChanged
+	if err := proto.Unmarshal(data, &e); err != nil {
+		return bad("decode user.profile_changed: %w", err)
+	}
+	if err := needUser(e.GetEventId(), e.GetOccurredAt(), e.GetUserId()); err != nil {
+		return err
+	}
+	for _, b := range e.GetAgeBands() {
+		if !slices.Contains(profileBands, b) {
+			return bad("unknown age band %q", b)
+		}
+	}
+	code := p.Pseudonym(e.GetUserId())
+	rec := &kgo.Record{Topic: TopicProfile, Key: []byte(code)}
+	if len(e.GetAgeBands()) > 0 {
+		val, err := proto.Marshal(&analyticsv1.ProfileRecord{EventId: e.GetEventId(), OccurredAt: e.GetOccurredAt(), UserId: code, AgeBands: e.GetAgeBands()})
+		if err != nil {
+			return bad("marshal: %w", err)
+		}
+		rec.Value = val
+	}
+	return p.produce(ctx, rec)
 }
 
 func (p *Processor) writeConsent(ctx context.Context, eventID, userID string, purpose userv1.ConsentPurpose, granted bool, at *timestamppb.Timestamp) error {

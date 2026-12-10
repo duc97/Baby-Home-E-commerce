@@ -230,6 +230,9 @@ func TestKafka(t *testing.T) {
 				t.Errorf("%s: %d partitions, cleanup.policy %q, %v; want %d, %q", name, len(made[name].Partitions), setting(name, "cleanup.policy"), err, w.parts, w.policy)
 			}
 		}
+		if got := setting("user-profile.v1", "delete.retention.ms"); got != fmt.Sprint(7*24*60*60*1000) {
+			t.Errorf("user-profile.v1 delete.retention.ms = %q, want 7 days", got)
+		}
 		if got := setting("commerce-events.dlq", "retention.ms"); got != fmt.Sprint(7*24*60*60*1000) {
 			t.Errorf("commerce-events.dlq retention.ms = %q, want 7 days", got)
 		}

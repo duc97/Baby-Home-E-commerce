@@ -23,6 +23,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -204,7 +205,14 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 	go func() { defer close(relayDone); relay.Run(jobsCtx) }()
 	go func() {
 		defer close(jobsDone)
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			runBandJob(jobsCtx, repository.NewProfile(pool), logging.Component(logger, "profile-bands"))
+		}()
 		sessions.RunCleanup(jobsCtx)
+		wg.Wait()
 	}()
 
 	return server.Run(ctx, logger, server.Options{

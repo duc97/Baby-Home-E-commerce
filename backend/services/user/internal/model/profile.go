@@ -1,6 +1,9 @@
 package model
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // What the profile calls answer besides data. ErrUnauthenticated covers a missing user and one
 // that is not ACTIVE alike, so the answer is no oracle; ErrNotFound covers another user's row and
@@ -17,7 +20,7 @@ const (
 	MaxAddresses = 20
 )
 
-// Child is a child's profile: a nickname and the month of birth, nothing that identifies them (backend-plan.md §6.3).
+// Child is a child's profile: a nickname and the month of birth, nothing that identifies them (backend-plan.html §6.3).
 type Child struct {
 	ID         string
 	Nickname   string
@@ -54,4 +57,23 @@ type Profile struct {
 	Prefs       []NotificationPref
 	Consents    []Consent // the settable purposes only, in SettablePurposes order
 	IsStaff     bool      // holds any staff role; a hint for the UI, never an authorization
+}
+
+// ageBandEdges are the catalog's age bands in months: [0,6), [6,12), [12,36), [36,72). Nothing is shared for a child of 72 months or more.
+var ageBandEdges = []struct {
+	to   int
+	name string
+}{{6, "0-6"}, {12, "6-12"}, {36, "12-36"}, {72, "36-72"}}
+
+// AgeBands maps children's ages in months to their distinct bands, youngest first; a negative age (a birth month ahead of us) counts as 0.
+func AgeBands(months []int) []string {
+	var out []string
+	lo := 0
+	for _, e := range ageBandEdges {
+		if slices.ContainsFunc(months, func(m int) bool { return max(m, 0) >= lo && max(m, 0) < e.to }) {
+			out = append(out, e.name)
+		}
+		lo = e.to
+	}
+	return out
 }

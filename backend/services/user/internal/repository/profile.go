@@ -4,17 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/outbox"
+	eventsv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/user/v1"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/model"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/repository/sqlcdb"
 )
 
-// Profile keeps children, addresses and notification preferences (database-design.md §3). Every
+// Profile keeps children, addresses and notification preferences (database-design.html §3). Every
 // write is one transaction that starts by locking the caller's ACTIVE user row (sqlcdb.LockActiveUser).
 type Profile struct {
 	pool *pgxpool.Pool
@@ -117,7 +120,7 @@ func (r *Profile) AddChild(ctx context.Context, userID string, c model.Child) (o
 	if err != nil {
 		return out, err
 	}
-	err = r.tx(ctx, userID, func(q *sqlcdb.Queries) error {
+	err = r.txWith(ctx, userID, func(q *sqlcdb.Queries, db outbox.Execer) error {
 		if err := childDataGranted(ctx, q, userID); err != nil {
 			return err
 		}
@@ -128,33 +131,98 @@ func (r *Profile) AddChild(ctx context.Context, userID string, c model.Child) (o
 		}
 		row, err := q.InsertChild(ctx, sqlcdb.InsertChildParams{ID: id.String(), UserID: userID, Nickname: c.Nickname, BirthMonth: c.BirthMonth, Gender: genderArg(c.Gender)})
 		out = toChild(row)
-		return wrap("insert child", err)
+		if err != nil {
+			return wrap("insert child", err)
+		}
+		return r.profileChanged(ctx, q, db, userID, time.Now())
 	})
 	return out, err
 }
 
 // UpdateChild replaces the child c.ID of the user, who must have granted CHILD_DATA.
 func (r *Profile) UpdateChild(ctx context.Context, userID string, c model.Child) (out model.Child, err error) {
-	err = r.tx(ctx, userID, func(q *sqlcdb.Queries) error {
+	err = r.txWith(ctx, userID, func(q *sqlcdb.Queries, db outbox.Execer) error {
 		if err := childDataGranted(ctx, q, userID); err != nil {
 			return err
 		}
 		row, err := q.UpdateChild(ctx, sqlcdb.UpdateChildParams{ID: c.ID, UserID: userID, Nickname: c.Nickname, BirthMonth: c.BirthMonth, Gender: genderArg(c.Gender)})
 		out = toChild(sqlcdb.InsertChildRow(row))
-		return wrap("update child", notFound(err))
+		if err != nil {
+			return wrap("update child", notFound(err))
+		}
+		return r.profileChanged(ctx, q, db, userID, time.Now())
 	})
 	return out, err
 }
 
 // RemoveChild deletes the child id of the user.
 func (r *Profile) RemoveChild(ctx context.Context, userID, id string) error {
-	return r.tx(ctx, userID, func(q *sqlcdb.Queries) error {
+	return r.txWith(ctx, userID, func(q *sqlcdb.Queries, db outbox.Execer) error {
 		n, err := q.DeleteChild(ctx, sqlcdb.DeleteChildParams{ID: id, UserID: userID})
 		if err == nil && n == 0 {
 			return model.ErrNotFound
 		}
-		return wrap("delete child", err)
+		if err != nil {
+			return wrap("delete child", err)
+		}
+		return r.profileChanged(ctx, q, db, userID, time.Now())
 	})
+}
+
+// profileChanged appends user.profile_changed: the whole current answer, empty unless both PERSONALIZATION and CHILD_DATA are granted
+// now. Call it after the user's lock, in the transaction that made the change, so the answer cannot be stale when another write follows.
+func (r *Profile) profileChanged(ctx context.Context, q *sqlcdb.Queries, db outbox.Execer, userID string, now time.Time) error {
+	for _, p := range []string{model.ConsentPersonalization, model.ConsentChildData} {
+		c, err := q.LatestConsent(ctx, sqlcdb.LatestConsentParams{UserID: userID, Purpose: p})
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && !c.Granted {
+			return r.appendProfile(ctx, db, userID, now, nil)
+		} else if err != nil {
+			return fmt.Errorf("read consent: %w", err)
+		}
+	}
+	months, err := q.ListChildMonths(ctx, sqlcdb.ListChildMonthsParams{Today: now.Format(time.DateOnly), UserID: userID})
+	if err != nil {
+		return fmt.Errorf("list child ages: %w", err)
+	}
+	return r.appendProfile(ctx, db, userID, now, model.AgeBands(toInts(months)))
+}
+
+func toInts(in []int32) []int {
+	out := make([]int, len(in))
+	for i, v := range in {
+		out[i] = int(v)
+	}
+	return out
+}
+
+func (r *Profile) appendProfile(ctx context.Context, db outbox.Execer, userID string, now time.Time, bands []string) error {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return err
+	}
+	return outbox.Append(ctx, db, "user", userID, "user.profile_changed", &eventsv1.UserProfileChanged{EventId: id.String(), OccurredAt: timestamppb.New(now), UserId: userID, AgeBands: bands})
+}
+
+// RepublishBands repeats the profile of every user with a child that moved into a new age band in the 7 days up to today: the bands
+// move with time, and nothing else tells the AI side. It is safe to run any number of times and on every instance; each user is read under
+// their own lock, so a withdrawal cannot be overtaken by a stale answer. A user that is no longer ACTIVE is skipped.
+func (r *Profile) RepublishBands(ctx context.Context, today time.Time) (int, error) {
+	users, err := r.q.ListUsersWithNewBand(ctx, today.Format(time.DateOnly))
+	if err != nil {
+		return 0, fmt.Errorf("list users with a new band: %w", err)
+	}
+	n := 0
+	for _, u := range users {
+		err := r.txWith(ctx, u, func(q *sqlcdb.Queries, db outbox.Execer) error { return r.profileChanged(ctx, q, db, u, today) })
+		switch {
+		case errors.Is(err, model.ErrUnauthenticated):
+		case err != nil:
+			return n, fmt.Errorf("republish profile: %w", err)
+		default:
+			n++
+		}
+	}
+	return n, nil
 }
 
 // wrap adds context to an unexpected error and leaves the model's sentinels as they are.

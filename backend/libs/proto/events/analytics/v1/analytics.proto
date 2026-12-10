@@ -84,6 +84,16 @@ message ConsentRecord {
   bool granted = 5;
 }
 
+// ProfileRecord is the value of a record of topic user-profile.v1 (compacted), keyed by the user's code. A record with no value (a
+// tombstone) means there is nothing to know about this person's children: no child, a consent withdrawn, or the account deleted.
+message ProfileRecord {
+  string event_id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  string user_id = 3;
+  // The age bands of the children, in months: "0-6", "6-12", "12-36", "36-72". Never a birth month, a name or a gender.
+  repeated string age_bands = 4;
+}
+
 // AccountDeleted is one record of topic user-privacy.v1: the reader must delete what it holds under user_id, its own copies included.
 message AccountDeleted {
   string event_id = 1;

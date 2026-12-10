@@ -60,6 +60,8 @@ func EnsureTopics(ctx context.Context, cl *kgo.Client, replication int16, names 
 		cfg := map[string]*string{"retention.ms": kadm.StringPtr(strconv.FormatInt(spec.RetentionMs, 10)), "cleanup.policy": kadm.StringPtr("delete")}
 		if spec.Compact {
 			cfg["cleanup.policy"] = kadm.StringPtr("compact")
+			// How long a tombstone (a deletion) stays readable: a reader that was away longer than the default day would never learn of it.
+			cfg["delete.retention.ms"] = kadm.StringPtr(strconv.FormatInt(7*int64(day), 10))
 		}
 		if spec.RetentionBytes > 0 {
 			cfg["retention.bytes"] = kadm.StringPtr(strconv.FormatInt(spec.RetentionBytes, 10))

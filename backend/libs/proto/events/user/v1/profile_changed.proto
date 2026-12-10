@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package events.user.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// UserProfileChanged is published (outbox event type "user.profile_changed", aggregate "user") when what user-profile.v1 should say about
+// a shopper may have changed: a child was added, edited or removed, the PERSONALIZATION or CHILD_DATA consent changed, or (the daily job)
+// a child moved into a new age band. It always carries the whole current answer, never a delta, and age_bands is empty unless both
+// consents are granted right now (user's database decides), so an empty list means "share nothing about this person's children".
+// Birth months, nicknames and genders never leave user.
+message UserProfileChanged {
+  // UUIDv7, the id of the outbox row and the Nats-Msg-Id: a consumer drops a repeat by it.
+  string event_id = 1;
+  // When the change was made.
+  google.protobuf.Timestamp occurred_at = 2;
+  string user_id = 3;
+  // Distinct, sorted, from "0-6", "6-12", "12-36", "36-72" (months, the catalog's bands).
+  repeated string age_bands = 4;
+}

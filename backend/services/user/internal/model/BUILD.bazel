@@ -18,6 +18,7 @@ go_library(
 go_test(
     name = "model_test",
     srcs = [
+        "ageband_test.go",
         "phone_test.go",
         "refresh_test.go",
     ],

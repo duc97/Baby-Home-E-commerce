@@ -18,7 +18,7 @@ type Querier = pgtest.Querier
 var Allowed = map[string]string{
 	"users.id":              "the row is kept, scrubbed (never hard-deleted: user_consents and granted_by point at it)",
 	"user_consents.user_id": "consent history is the legal evidence of what the person agreed to; append-only",
-	"outbox.aggregate_id":   "the user.deleted event (and the consent.changed and user.logged_in ones before it) name the id until the relay sends them and the cleanup removes them (B6.2)",
+	"outbox.aggregate_id":   "the user.deleted event (and the consent.changed, user.logged_in and user.profile_changed ones before it) name the id until the relay sends them and the cleanup removes them (B6.2)",
 	"outbox.payload":        "protobuf with the user id as a string, same reason as aggregate_id",
 	"admin_audit_log.*":     "append-only history of what staff did; an actor's id stays",
 	"user_roles.granted_by": "rows the deleted user granted to others: the id is a pseudonym and the grant is history",

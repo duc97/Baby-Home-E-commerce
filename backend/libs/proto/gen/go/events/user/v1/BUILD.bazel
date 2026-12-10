@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "consent.pb.go",
         "logged_in.pb.go",
+        "profile_changed.pb.go",
         "role_revoked.pb.go",
         "user_deleted.pb.go",
     ],

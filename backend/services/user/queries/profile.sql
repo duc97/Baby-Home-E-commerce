@@ -16,6 +16,18 @@ SELECT id FROM users WHERE id = sqlc.arg(id) AND status = 'ACTIVE' FOR NO KEY UP
 SELECT id, nickname, to_char(birth_month, 'YYYY-MM') AS birth_month, gender
 FROM children WHERE user_id = sqlc.arg(user_id) ORDER BY birth_month, created_at, id;
 
+-- How old each child is in months on `today` (YYYY-MM-DD): what the age bands are made of. birth_month is always a first of the month.
+-- name: ListChildMonths :many
+SELECT (12 * extract(year FROM age(t.d, c.birth_month)) + extract(month FROM age(t.d, c.birth_month)))::int AS months
+FROM children c, (SELECT to_date(sqlc.arg(today)::text, 'YYYY-MM-DD') AS d) t
+WHERE c.user_id = sqlc.arg(user_id);
+
+-- Users with a child that moved into a new age band (a band edge is 6, 12, 36 or 72 months) within the 7 days up to `today`.
+-- name: ListUsersWithNewBand :many
+SELECT DISTINCT c.user_id::text AS user_id
+FROM children c, (SELECT to_date(sqlc.arg(today)::text, 'YYYY-MM-DD') AS d) t
+WHERE (12 * extract(year FROM age(t.d, c.birth_month)) + extract(month FROM age(t.d, c.birth_month))) IN (6, 12, 36, 72) AND (12 * extract(year FROM age(t.d - 7, c.birth_month)) + extract(month FROM age(t.d - 7, c.birth_month))) < (12 * extract(year FROM age(t.d, c.birth_month)) + extract(month FROM age(t.d, c.birth_month)));
+
 -- name: CountChildren :one
 SELECT count(*) FROM children WHERE user_id = sqlc.arg(user_id);
 
