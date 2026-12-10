@@ -37,7 +37,7 @@ var topics = map[string]TopicSpec{
 	"user-profile.v1":    {Partitions: 3, RetentionMs: -1, Compact: true},
 	"catalog-items.v1":   {Partitions: 3, RetentionMs: -1, Compact: true},
 	// Ours alone (the AI side gets no read access, B8.9): server events tracking could not translate, kept to be replayed.
-	"commerce-events.dlq": {Partitions: 1, RetentionMs: 30 * int64(day)},
+	"commerce-events.dlq": {Partitions: 1, RetentionMs: 7 * int64(day)},
 }
 
 // NewClient returns a client of the brokers with the house defaults (records compressed with zstd); opts add to or override

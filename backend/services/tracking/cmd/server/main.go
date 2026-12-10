@@ -1,0 +1,252 @@
+// Command server is the tracking service: it turns the business events on NATS into the records the AI side reads from Kafka,
+// and writes nothing else (docs/backend-plan.html §5.8; main only wires go-common's pieces together).
+//
+//	server                     run
+//	server -replay-dlq         write the dead-letter topic's records again once the cause is fixed, then exit
+//	server -print-env-example  print every TRACKING_* variable (write it to .env.example)
+//	server -healthcheck        exit 0 if /readyz answers 200 (Docker HEALTHCHECK: the distroless image has no curl)
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/twmb/franz-go/pkg/kgo"
+
+	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/admin"
+	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/config"
+	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/health"
+	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/kafka"
+	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging"
+	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/natsjs"
+	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/server"
+	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/telemetry"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/tracking/internal/consent"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/tracking/internal/pipeline"
+)
+
+const replayGroup = "tracking-dlq-replay"
+
+func main() {
+	printEnv := flag.Bool("print-env-example", false, "print every TRACKING_* variable and exit")
+	healthcheck := flag.Bool("healthcheck", false, "exit 0 if this instance's /readyz answers 200")
+	replay := flag.Bool("replay-dlq", false, "write the dead-letter topic's records again, then exit")
+	flag.Parse()
+
+	switch {
+	case *printEnv:
+		os.Exit(printEnvExample())
+	case *healthcheck:
+		os.Exit(probe())
+	default:
+		os.Exit(run(*replay))
+	}
+}
+
+func run(replay bool) int {
+	cfg, err := config.Load[Config](serviceName)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err) // no logger yet: its settings come from this config
+		return 1
+	}
+	var level slog.LevelVar
+	level.Set(cfg.LogLevel)
+	logger, err := logging.New(os.Stdout, logging.Config{Service: serviceName, Env: cfg.Env, Level: &level, Format: cfg.LogFormat})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	ctx := context.Background()
+	logging.Startup(ctx, logger, cfg)
+	if replay {
+		err = replayDLQ(ctx, logger, cfg)
+	} else {
+		err = serve(ctx, logger, &level, cfg)
+	}
+	if err != nil {
+		logger.Error("tracking stopped", "error", err)
+		return 1
+	}
+	return 0
+}
+
+// kafkaSide is what both modes need: a producer, the consent table and a processor that uses them.
+type kafkaSide struct {
+	processor *pipeline.Processor
+	ready     chan struct{} // closed once the consent table holds what user-consent.v1 held at the start
+	failed    atomic.Bool   // the table loader died: what tracking knows of consent is going stale
+	close     func()
+}
+
+func openKafka(ctx context.Context, logger *slog.Logger, cfg Config) (*kafkaSide, error) {
+	key := cfg.PseudonymKey.Reveal()
+	if len(key) < pipeline.MinKeyBytes {
+		return nil, fmt.Errorf("TRACKING_PSEUDONYM_KEY_FILE holds %d bytes, at least %d are needed: a short key makes the user codes guessable", len(key), pipeline.MinKeyBytes)
+	}
+	producer, err := kafka.NewClient(cfg.KafkaBrokers, kgo.RecordDeliveryTimeout(cfg.ProduceTimeout))
+	if err != nil {
+		return nil, err
+	}
+	setup, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := kafka.EnsureTopics(setup, producer, cfg.KafkaReplication, pipeline.TopicCommerce, pipeline.TopicConsent, pipeline.TopicPrivacy, pipeline.TopicDLQ); err != nil {
+		producer.Close()
+		return nil, err
+	}
+	tail, err := kafka.NewClient(cfg.KafkaBrokers, kgo.ConsumeTopics(pipeline.TopicConsent), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
+	if err != nil {
+		producer.Close()
+		return nil, err
+	}
+	table := consent.NewTable()
+	tailCtx, stopTail := context.WithCancel(ctx)
+	side := &kafkaSide{
+		processor: &pipeline.Processor{Producer: producer, Consents: table, Key: []byte(key), ProduceTimeout: cfg.ProduceTimeout, Now: time.Now, Logger: logging.Component(logger, "pipeline")},
+		ready:     make(chan struct{}),
+	}
+	var once sync.Once
+	tailDone := make(chan struct{})
+	go func() {
+		defer close(tailDone)
+		if err := table.Load(tailCtx, tail, pipeline.TopicConsent, func() { once.Do(func() { close(side.ready) }) }); err != nil && tailCtx.Err() == nil {
+			logger.Error("the consent table stopped being updated: /readyz fails until the process is restarted", "error", err)
+			side.failed.Store(true)
+		}
+	}()
+	side.close = func() { stopTail(); <-tailDone; tail.Close(); producer.Close() }
+	return side, nil
+}
+
+func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg Config) error {
+	stopTraces, err := telemetry.Start(ctx, logger, serviceName, logging.Version(), cfg.OTLPEndpoint, cfg.TracesEndpoint, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = stopTraces(context.Background()) }()
+	side, err := openKafka(ctx, logger, cfg)
+	if err != nil {
+		return err
+	}
+	adminLn, err := net.Listen("tcp", cfg.AdminAddr)
+	if err != nil {
+		side.close()
+		return err
+	}
+	js, closeNATS, err := natsjs.Connect(cfg.NATSURL, serviceName, logging.Component(logger, "nats"))
+	if err != nil {
+		side.close()
+		_ = adminLn.Close()
+		return err
+	}
+	probes := health.New(logger, cfg.ReadyTimeout, health.Check{Name: "consent-table", Fn: func(context.Context) error {
+		select {
+		case <-side.ready:
+			if side.failed.Load() {
+				return errors.New("the consent table is no longer being updated")
+			}
+			return nil
+		default:
+			return errors.New("still reading user-consent.v1")
+		}
+	}})
+
+	jobsCtx, stopJobs := context.WithCancel(ctx)
+	var jobs sync.WaitGroup
+	// Every consumer waits for the consent table: orders and wishlists are judged by it (an event judged against a half-read table is
+	// skipped for good), and consent answers are compared with it (an older answer must not overwrite a newer one).
+	for _, spec := range []pipeline.Spec{
+		{Stream: "ORDERS", Durable: serviceName + "-orders", Subjects: []string{"order.confirmed", "order.cancelled", "order.delivered", "order.returned"}},
+		{Stream: "CARTS", Durable: serviceName + "-carts", Subjects: []string{"cart.wishlist_changed"}},
+		{Stream: "USERS", Durable: serviceName + "-users", Subjects: []string{"consent.changed", "user.deleted"}},
+	} {
+		jobs.Go(func() {
+			select {
+			case <-side.ready:
+			case <-jobsCtx.Done():
+				return
+			}
+			pipeline.Run(jobsCtx, js, spec, side.processor)
+		})
+	}
+
+	return server.Run(ctx, logger, server.Options{
+		ShutdownTimeout: cfg.ShutdownTimeout,
+		DrainDelay:      cfg.DrainDelay,
+		OnShutdownStart: probes.SetDraining,
+		Cleanups: []func(context.Context) error{
+			func(context.Context) error { side.close(); return nil },
+			func(context.Context) error { closeNATS(); return nil },
+			func(context.Context) error { stopJobs(); jobs.Wait(); return nil }, // reverse order: the consumers stop first
+		},
+	},
+		server.HTTP{Name: "admin", Server: server.NewHTTPServer(admin.Handler(probes, level, logger), logger), Listener: adminLn},
+	)
+}
+
+// replayDLQ writes the dead-letter records again, through the same path as live events (consent included), and exits.
+func replayDLQ(ctx context.Context, logger *slog.Logger, cfg Config) error {
+	side, err := openKafka(ctx, logger, cfg)
+	if err != nil {
+		return err
+	}
+	defer side.close()
+	select {
+	case <-side.ready:
+	case <-time.After(2 * time.Minute):
+		return errors.New("the consent table was not read in 2 minutes")
+	}
+	cl, err := kafka.NewClient(cfg.KafkaBrokers, kgo.ConsumerGroup(replayGroup), kgo.ConsumeTopics(pipeline.TopicDLQ), kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll(),
+		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
+	if err != nil {
+		return err
+	}
+	defer cl.Close()
+	handled, left, err := pipeline.Replay(ctx, cl, replayGroup, side.processor)
+	logger.Info("dead-letter replay finished", "handled", handled, "left_in_topic", left)
+	return err
+}
+
+func printEnvExample() int {
+	out, err := config.Example[Config](serviceName)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Print(out)
+	return 0
+}
+
+// probe is the container healthcheck: GET /readyz on this instance's admin port.
+func probe() int {
+	cfg, err := config.Load[probeConfig](serviceName)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	url, err := readyzURL(cfg.AdminAddr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	client := http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(url) // #nosec G107 -- URL built from our own listen address
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(os.Stderr, "readyz:", resp.Status)
+		return 1
+	}
+	return 0
+}

@@ -251,7 +251,7 @@ services:
       - catalog_secrets:/run/secrets/catalog:ro
     networks:
       - dev
-  # B8.3: the log of the user-behavior stream (docs/backend-plan.md §5.8). Not started by default (about 1 GB of RAM):
+  # B8.3: the log of the user-behavior stream (docs/backend-plan.html §5.8). Not started by default (about 1 GB of RAM):
   # `docker compose --profile kafka up -d kafka`; the profile goes away at B8.5, when `tracking` needs it. KRaft, one node that is
   # broker and controller. Setting any KAFKA_* variable drops the image's own single-node config, so the replication factors
   # of the internal topics (default 3) are set to 1 here, or no consumer group could ever start. Topics are made by the code
@@ -283,6 +283,7 @@ services:
       - kafka_data:/var/lib/kafka/data
     networks:
       - dev
+      - svc # tracking (B8.6) writes to it from here
     healthcheck:
       # Every probe starts a JVM: not often, and a long start period.
       test: ["CMD", "/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"]
@@ -290,6 +291,11 @@ services:
       timeout: 10s
       retries: 5
       start_period: 40s
+
+  tracking: # B8.6: starts once the broker answers
+    depends_on:
+      kafka:
+        condition: service_healthy
 
   # B11: the load generator, here and not in docker-compose.yml: `edge` is where Envoy trusts CF-Connecting-IP, which k6 forges per VU on purpose.
   # Run it with scripts/loadtest.sh. Pinned to a few cores (LOADTEST_CPUSET) so what is left for the stack is known.

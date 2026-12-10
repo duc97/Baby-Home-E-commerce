@@ -123,7 +123,7 @@ setup() {
   kv_has secret/order service_key || hex | v kv put secret/order service_key=- >/dev/null
   # catalog (B7.5): its own seed, which signs its call to order (CheckPurchase); order trusts its public key.
   kv_has secret/catalog service_key || hex | v kv patch secret/catalog service_key=- >/dev/null
-  # The cache's password (backend-plan.md §4.4), generated once. Its agent renders it into redis.conf; the users of the cache carry it in
+  # The cache's password (backend-plan.html §4.4), generated once. Its agent renders it into redis.conf; the users of the cache carry it in
   # their URL (setup also moves a cluster whose URLs had none). The services read the URL at start: restart them after a first run.
   kv_has secret/cache password || hex | v kv put secret/cache password=- >/dev/null
   cache_url="redis://:$(v kv get -field=password secret/cache)@cache:6379/0"
@@ -171,6 +171,9 @@ setup() {
       echo "$svc reads its trusted callers once at start: restart it (docker compose restart $svc) so order may call it" >&2
     fi
   done
+  # tracking (B8.6): the HMAC key behind every user code in Kafka, generated once and printed nowhere. Never regenerate it while the
+  # AI side holds data (a new key gives every person a new code); the gateway's analyticsId (B8.4) reads the same value.
+  kv_has secret/tracking pseudonym_key || hex | v kv put secret/tracking pseudonym_key=- >/dev/null
   unleash_setup
   printf 'path "secret/data/%s" {\n  capabilities = ["read"]\n}\n' gateway edge unleash-client | v policy write gateway-app -
   printf 'path "secret/data/edge" {\n  capabilities = ["read"]\n}\n' | v policy write edge-kv -
@@ -183,6 +186,7 @@ setup() {
   printf 'path "secret/data/pgbackrest" {\n  capabilities = ["read"]\n}\n' | v policy write pgbackrest-kv -
   printf 'path "secret/data/content" {\n  capabilities = ["read"]\n}\n' | v policy write content-kv -
   printf 'path "secret/data/notification" {\n  capabilities = ["read"]\n}\n' | v policy write notification-kv -
+  printf 'path "secret/data/tracking" {\n  capabilities = ["read"]\n}\n' | v policy write tracking-kv -
 
   v auth list | grep -q '^approle/' || v auth enable approle
   approle catalog catalog-app,catalog-kv,catalog-migrator
@@ -196,6 +200,7 @@ setup() {
   approle postgres pgbackrest-kv
   approle content content-app,content-kv,content-migrator
   approle notification notification-app,notification-kv,notification-migrator
+  approle tracking tracking-kv
 
   compose up -d unleash # starts it (first time) with the files above; an existing one keeps running
   echo "setup done. Production practice: revoke the root token now (vault token revoke -self)"
@@ -206,7 +211,7 @@ verify() {
   local pg=(compose exec -T --user postgres postgres psql -U "${POSTGRES_USER:-nhabe}" -d postgres -tA)
   status
   echo "--- agent"
-  compose logs --since 2h vault-agent-catalog vault-agent-gateway vault-agent-user vault-agent-cart vault-agent-order vault-agent-payment vault-agent-content vault-agent-notification vault-agent-cache vault-agent-postgres vault-agent-envoy 2>&1 | grep -iE "rendered|error" | tail -6
+  compose logs --since 2h vault-agent-catalog vault-agent-gateway vault-agent-user vault-agent-cart vault-agent-order vault-agent-payment vault-agent-content vault-agent-notification vault-agent-tracking vault-agent-cache vault-agent-postgres vault-agent-envoy 2>&1 | grep -iE "rendered|error" | tail -6
   echo "--- gateway's files (sizes only: the edge secret and the service key are 64 bytes)"
   compose exec -T vault-agent-gateway sh -c 'wc -c /vault/file/cache_url /vault/file/edge_secret /vault/file/service_key /vault/file/csrf_key' || true
   echo "--- short-lived Postgres users issued by Vault (name, expires, member of)"

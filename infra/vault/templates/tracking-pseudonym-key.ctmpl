@@ -1,0 +1,4 @@
+{{- /* tracking's HMAC key: every user code written to Kafka is HMAC-SHA256(this key, user id). Generated once by vault.sh setup and never rotated while the AI side holds data (a new key gives every person a new code). The gateway's analyticsId (B8.4) must read this same value. */ -}}
+{{- with secret "secret/data/tracking" -}}
+{{ .Data.data.pseudonym_key }}
+{{- end -}}

@@ -12,10 +12,12 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/cache"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/cache/cachetest"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/postgres"
+	eventsv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/user/v1"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/testdb"
 )
 
@@ -145,6 +147,73 @@ func TestEnrollPasskeyCommand(t *testing.T) {
 	} {
 		if got := roles(ctx, tc.cfg, strings.NewReader(tc.stdin), tc.bootstrap, false, "", true); got != tc.code || audits() != tc.audits {
 			t.Errorf("%s: exit %d with %d audit rows, want %d and %d", tc.name, got, audits(), tc.code, tc.audits)
+		}
+	}
+}
+
+// -republish-consents gives tracking the consents that were answered before it existed (B8.6): one consent.changed event per
+// purpose of every ACTIVE account, with the answer in force and the time it was given. Not the sign-up terms, not a deleted account.
+func TestRepublishConsentsCommand(t *testing.T) {
+	dbURL := testdb.Start(t, "../../../../../infra/postgres/init/02-service-databases.sh")
+	ctx := context.Background()
+	pool, err := postgres.Open(ctx, dbURL, postgres.Options{MaxConns: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	const a, b, gone = "00000000-0000-7000-8000-00000000000a", "00000000-0000-7000-8000-00000000000b", "00000000-0000-7000-8000-00000000000c"
+	for _, q := range []string{
+		`INSERT INTO users (id, phone_e164) VALUES ('` + a + `', '+84901000010'), ('` + b + `', '+84901000011')`,
+		`INSERT INTO users (id, status, deleted_at) VALUES ('` + gone + `', 'DELETED', now())`,
+		`INSERT INTO user_consents (id, user_id, purpose, granted, policy_version, source, created_at) VALUES
+		 ('00000000-0000-7000-8000-000000000101', '` + a + `', 'PERSONALIZATION', true,  '2026-09-01', 'WEB', '2026-10-01 10:00:00+00'),
+		 ('00000000-0000-7000-8000-000000000102', '` + a + `', 'PERSONALIZATION', false, '2026-09-01', 'WEB', '2026-11-01 10:00:00+00'),
+		 ('00000000-0000-7000-8000-000000000103', '` + a + `', 'CHILD_DATA',      true,  '2026-09-01', 'WEB', '2026-10-02 10:00:00+00'),
+		 ('00000000-0000-7000-8000-000000000104', '` + a + `', 'TERMS',           true,  '2026-09-01', 'WEB', '2026-10-01 09:00:00+00'),
+		 ('00000000-0000-7000-8000-000000000105', '` + b + `', 'MARKETING',       true,  '2026-09-01', 'WEB', '2026-10-03 10:00:00+00'),
+		 ('00000000-0000-7000-8000-000000000106', '` + gone + `', 'PERSONALIZATION', true, '2026-09-01', 'WEB', '2026-10-04 10:00:00+00')`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code := republishConsents(ctx, cliConfig{Env: "dev", DatabaseURL: dbURL}); code != 0 {
+		t.Fatalf("exit code %d", code)
+	}
+	rows, err := pool.Query(ctx, `SELECT aggregate_id::text, payload FROM outbox WHERE event_type = 'consent.changed' AND aggregate_type = 'user'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	type answer struct {
+		purpose eventsv1.ConsentPurpose
+		granted bool
+		at      string
+	}
+	got := map[string]answer{}
+	for rows.Next() {
+		var agg string
+		var payload []byte
+		if err := rows.Scan(&agg, &payload); err != nil {
+			t.Fatal(err)
+		}
+		var ev eventsv1.ConsentChanged
+		if err := proto.Unmarshal(payload, &ev); err != nil || ev.GetUserId() != agg {
+			t.Fatalf("payload of %s: %v %v", agg, &ev, err)
+		}
+		got[agg+"/"+ev.GetPurpose().String()] = answer{ev.GetPurpose(), ev.GetGranted(), ev.GetOccurredAt().AsTime().UTC().Format("2006-01-02")}
+	}
+	want := map[string]answer{
+		a + "/CONSENT_PURPOSE_PERSONALIZATION": {eventsv1.ConsentPurpose_CONSENT_PURPOSE_PERSONALIZATION, false, "2026-11-01"}, // the answer in force, at the time it was given
+		a + "/CONSENT_PURPOSE_CHILD_DATA":      {eventsv1.ConsentPurpose_CONSENT_PURPOSE_CHILD_DATA, true, "2026-10-02"},
+		b + "/CONSENT_PURPOSE_MARKETING":       {eventsv1.ConsentPurpose_CONSENT_PURPOSE_MARKETING, true, "2026-10-03"},
+	}
+	if len(got) != len(want) {
+		t.Errorf("events %v, want %v", got, want)
+	}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s: %v, want %v", k, got[k], w)
 		}
 	}
 }

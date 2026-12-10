@@ -1,0 +1,84 @@
+syntax = "proto3";
+
+package events.analytics.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// What the tracking service writes to Kafka for the AI side (docs/backend-plan.html §5.8). No record holds a real user id:
+// user_id is base64url(HMAC-SHA256(secret key, user id)), the same string in every topic, so one person keeps one code and
+// nobody can turn it back into an account. Fields are only ever added (buf breaking); a reader must ignore what it does not know.
+
+// CommerceEvent is one record of topic commerce-events.v1, keyed by user_id so a person's events stay in order.
+// event_id is the id of the NATS event it came from, never a new one: a retry or a redelivery writes the same event_id
+// again, and the reader drops the repeat by it.
+message CommerceEvent {
+  string event_id = 1;
+  // order_confirmed, order_cancelled, order_delivered, order_returned, wishlist_add, wishlist_remove.
+  string event_type = 2;
+  int32 schema_version = 3;
+  // When it happened on our side, and when tracking wrote it.
+  google.protobuf.Timestamp occurred_at = 4;
+  google.protobuf.Timestamp received_at = 5;
+  string user_id = 6;
+  oneof payload {
+    OrderConfirmed order_confirmed = 10;
+    OrderCancelled order_cancelled = 11;
+    OrderDelivered order_delivered = 12;
+    OrderReturned order_returned = 13;
+    WishlistItem wishlist_add = 14;
+    WishlistItem wishlist_remove = 15;
+  }
+}
+
+// The lines of an order are only in order_confirmed; the other order events name the order and the reader joins on order_id.
+message OrderConfirmed {
+  string order_id = 1;
+  repeated OrderLine lines = 2;
+}
+
+message OrderLine {
+  string product_id = 1;
+  string sku_id = 2;
+  int32 quantity = 3;
+  int64 unit_price_vnd = 4;
+  // After voucher and points, without shipping.
+  int64 line_total_vnd = 5;
+  bool is_gift = 6;
+  bool is_flash_sale = 7;
+}
+
+message OrderCancelled {
+  string order_id = 1;
+}
+
+message OrderDelivered {
+  string order_id = 1;
+}
+
+message OrderReturned {
+  string order_id = 1;
+  // DELIVERY_FAILED: never handed over, says nothing about the goods; CUSTOMER_RETURN comes with returns (B7.4). Accept values you do not know.
+  string return_type = 2;
+}
+
+message WishlistItem {
+  string product_id = 1;
+}
+
+// ConsentRecord is one record of topic user-consent.v1 (compacted). Its key is "<user_id>:<purpose>", so the latest answer
+// to each purpose is the one kept. A withdrawal is a record with granted false, never a deletion: the reader must act on it.
+message ConsentRecord {
+  string event_id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  string user_id = 3;
+  // PERSONALIZATION, MARKETING or CHILD_DATA (the sign-up TERMS are not shared).
+  string purpose = 4;
+  bool granted = 5;
+}
+
+// AccountDeleted is one record of topic user-privacy.v1: the reader must delete what it holds under user_id, its own copies included.
+message AccountDeleted {
+  string event_id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  string user_id = 3;
+}

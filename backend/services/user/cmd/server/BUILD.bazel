@@ -93,11 +93,13 @@ go_test(
         "//backend/libs/go-common/config",
         "//backend/libs/go-common/logging",
         "//backend/libs/go-common/postgres",
+        "//backend/libs/proto/gen/go/events/user/v1:user",
         "//backend/libs/proto/gen/go/user/v1:user",
         "//backend/libs/proto/gen/go/user/v1/userv1connect",
         "//backend/services/user/internal/captcha",
         "//backend/services/user/internal/testdb",
         "@com_connectrpc_connect//:connect",
         "@com_github_redis_go_redis_v9//:go-redis",
+        "@org_golang_google_protobuf//proto",
     ],
 )

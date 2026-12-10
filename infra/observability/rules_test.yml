@@ -110,6 +110,18 @@ tests:
       - {series: 'nhabe_notifications_dead{db="notification"}', values: "0x20"}
     alert_rule_test:
       - {eval_time: 10m, groupname: nhabe, alertname: NotificationsDead, exp_alerts: []}
+  - name: tracking pages on a dead letter and stays quiet otherwise
+    interval: 1m
+    input_series:
+      - {series: 'tracking_dead_letters_total{subject="order.confirmed"}', values: "0+0x10 1+0x20"}
+    alert_rule_test:
+      - {eval_time: 8m, groupname: nhabe, alertname: TrackingDeadLetter, exp_alerts: []}
+      - eval_time: 12m
+        groupname: nhabe
+        alertname: TrackingDeadLetter
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations: {summary: "tracking wrote a message to commerce-events.dlq: an order, wishlist or consent event it cannot translate (infra/README.md Alerts)"}
   - name: security alerts fire on the event and on the clock, and stay quiet otherwise
     interval: 1m
     input_series:

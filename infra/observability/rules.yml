@@ -90,6 +90,10 @@ groups:
         for: 5m
         labels: {severity: page}
         annotations: {summary: "{{ $value }} notification(s) are DEAD: the provider kept failing for 24 h or 8 attempts"}
+      - alert: TrackingDeadLetter # the tracking service could not translate a server event: it waits in commerce-events.dlq (7 days) to be replayed
+        expr: sum(increase(tracking_dead_letters_total[10m])) > 0
+        labels: {severity: page}
+        annotations: {summary: "tracking wrote a message to commerce-events.dlq: an order, wishlist or consent event it cannot translate (infra/README.md Alerts)"}
   - name: nhabe-services
     rules:
       # Pushed by the services (go-common/telemetry). Errors that are ours: HTTP 5xx, gRPC Unknown/DeadlineExceeded/Unimplemented/
@@ -109,7 +113,7 @@ groups:
         annotations: {summary: "{{ $labels.server_address }}: more than 5% of requests fail"}
   - name: nhabe-security
     rules:
-      # docs/admin-security-plan.md P6: admin activity, to the same Telegram chat (category tells it apart). No label carries a person: routes, actions, results.
+      # docs/admin-security-plan.html P6: admin activity, to the same Telegram chat (category tells it apart). No label carries a person: routes, actions, results.
       # A sign-in that works is never an alert (the chat would be muted for noise); a change, a bad signature or a frozen switch is.
       - alert: StaffRoleChanged
         expr: sum(increase(staff_change_total[10m])) > 0

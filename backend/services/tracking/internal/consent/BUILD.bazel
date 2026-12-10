@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "consent",
+    srcs = ["consent.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/tracking/internal/consent",
+    visibility = ["//backend/services/tracking:__subpackages__"],
+    deps = [
+        "//backend/libs/proto/gen/go/events/analytics/v1:analytics",
+        "@com_github_twmb_franz_go//pkg/kgo",
+        "@com_github_twmb_franz_go_pkg_kadm//:kadm",
+        "@org_golang_google_protobuf//proto",
+    ],
+)
+
+go_test(
+    name = "consent_test",
+    srcs = ["consent_test.go"],
+    embed = [":consent"],
+)

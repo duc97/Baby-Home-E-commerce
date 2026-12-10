@@ -1,0 +1,56 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "pipeline",
+    srcs = [
+        "process.go",
+        "run.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/tracking/internal/pipeline",
+    visibility = ["//backend/services/tracking:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/kafka",
+        "//backend/libs/go-common/natsjs",
+        "//backend/libs/proto/gen/go/events/analytics/v1:analytics",
+        "//backend/libs/proto/gen/go/events/cart/v1:cart",
+        "//backend/libs/proto/gen/go/events/order/v1:order",
+        "//backend/libs/proto/gen/go/events/user/v1:user",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_nats_io_nats_go//:nats_go",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@com_github_twmb_franz_go//pkg/kerr",
+        "@com_github_twmb_franz_go//pkg/kgo",
+        "@com_github_twmb_franz_go_pkg_kadm//:kadm",
+        "@io_opentelemetry_go_otel//:otel",
+        "@io_opentelemetry_go_otel//attribute",
+        "@io_opentelemetry_go_otel_metric//:metric",
+        "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)
+
+go_test(
+    name = "pipeline_test",
+    srcs = [
+        "e2e_test.go",
+        "unit_test.go",
+    ],
+    deps = [
+        ":pipeline",
+        "//backend/libs/go-common/kafka",
+        "//backend/libs/go-common/kafka/kafkatest",
+        "//backend/libs/go-common/natsjs",
+        "//backend/libs/go-common/natsjs/natstest",
+        "//backend/libs/proto/gen/go/events/analytics/v1:analytics",
+        "//backend/libs/proto/gen/go/events/cart/v1:cart",
+        "//backend/libs/proto/gen/go/events/order/v1:order",
+        "//backend/libs/proto/gen/go/events/user/v1:user",
+        "//backend/services/tracking/internal/consent",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_nats_io_nats_go//:nats_go",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@com_github_twmb_franz_go//pkg/kgo",
+        "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)

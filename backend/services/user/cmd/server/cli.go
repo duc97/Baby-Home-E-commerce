@@ -111,6 +111,30 @@ func roles(ctx context.Context, cfg cliConfig, in io.Reader, bootstrap, grantAdm
 	return code
 }
 
+// republishConsents runs -republish-consents: every current consent of every ACTIVE account is written to the outbox again, for
+// tracking (B8.6), which has to know who agreed before it existed. Exit codes: 0 done, 1 failed.
+func republishConsents(ctx context.Context, cfg cliConfig) int {
+	logger, err := logging.New(os.Stdout, logging.Config{Service: serviceName, Env: cfg.Env})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	pool, err := postgres.Open(ctx, cfg.DatabaseURL, postgres.Options{MaxConns: 1})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer pool.Close()
+	ctx = logging.WithRequestID(ctx, "cli-"+uuid.NewString())
+	n, err := repository.NewProfile(pool).RepublishConsents(ctx)
+	if err != nil {
+		logger.ErrorContext(ctx, "consents not republished", "written_before_failing", n, "error", err)
+		return 1
+	}
+	logger.InfoContext(ctx, "consents republished", "events", n)
+	return 0
+}
+
 // announce counts a done command in staff_change_total, which the StaffRoleChanged alert watches (the command line has no
 // other way to reach the alerts: it is not a server). Best effort, and the flush at shutdown gives up after 5 s.
 func announce(ctx context.Context, logger *slog.Logger, endpoint, action string) {

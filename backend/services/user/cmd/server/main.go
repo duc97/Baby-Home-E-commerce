@@ -1,10 +1,11 @@
 // Command server is the user service. main only wires go-common's pieces together; it holds no
-// business logic (docs/backend-plan.md §10.1).
+// business logic (docs/backend-plan.html §10.1).
 //
 //	server                     run
 //	server -print-env-example  print every USER_* variable (write it to .env.example)
 //	server -healthcheck        exit 0 if /readyz answers 200 (Docker HEALTHCHECK: the
 //	                           distroless image has no curl)
+//	server -republish-consents write a consent.changed event for every current consent of every active account (B8.6)
 //	server -bootstrap-admin    make the account of the phone on stdin the first ADMIN (refused once
 //	                           one exists); the operator runs it inside the container (B4.6a)
 //	server -grant-admin        make the account of the phone on stdin an ADMIN with no approver (the way to add the
@@ -48,6 +49,7 @@ func main() {
 	printEnv := flag.Bool("print-env-example", false, "print every USER_* variable and exit")
 	healthcheck := flag.Bool("healthcheck", false, "exit 0 if this instance's /readyz answers 200")
 	bootstrap := flag.Bool("bootstrap-admin", false, "grant ADMIN to the account of the phone on stdin, if there is no admin yet")
+	republish := flag.Bool("republish-consents", false, "write a consent.changed event for every current consent of every active account (run once before tracking starts)")
 	grantAdmin := flag.Bool("grant-admin", false, "grant ADMIN to the account of the phone on stdin with no second approver (the operator's way to add the second admin)")
 	revoke := flag.String("revoke-role", "", "revoke this role (ADMIN, CONTENT_EDITOR, SUPPORT) from the account of the phone on stdin")
 	enroll := flag.Bool("enroll-passkey", false, "print a one-time code for the staff account of the phone on stdin to enroll a passkey")
@@ -58,6 +60,13 @@ func main() {
 		os.Exit(printEnvExample())
 	case *healthcheck:
 		os.Exit(probe())
+	case *republish:
+		cfg, err := config.Load[cliConfig](serviceName)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(republishConsents(context.Background(), cfg))
 	case *bootstrap || *grantAdmin || *revoke != "" || *enroll:
 		cfg, err := config.Load[cliConfig](serviceName)
 		if err != nil {

@@ -119,3 +119,45 @@ func (q *Queries) ListCurrentConsents(ctx context.Context, userID string) ([]Lis
 	}
 	return items, nil
 }
+
+const listShareableConsents = `-- name: ListShareableConsents :many
+SELECT DISTINCT ON (c.user_id, c.purpose) c.user_id, c.purpose, c.granted, c.policy_version, c.created_at
+FROM user_consents c JOIN users u ON u.id = c.user_id
+WHERE u.status = 'ACTIVE' AND c.purpose <> 'TERMS'
+ORDER BY c.user_id, c.purpose, c.created_at DESC, c.id DESC
+`
+
+type ListShareableConsentsRow struct {
+	UserID        string
+	Purpose       string
+	Granted       bool
+	PolicyVersion string
+	CreatedAt     time.Time
+}
+
+// The answer in force for every purpose tracking hears of (not the sign-up TERMS) of every ACTIVE account: what -republish-consents sends.
+func (q *Queries) ListShareableConsents(ctx context.Context) ([]ListShareableConsentsRow, error) {
+	rows, err := q.db.Query(ctx, listShareableConsents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListShareableConsentsRow
+	for rows.Next() {
+		var i ListShareableConsentsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Purpose,
+			&i.Granted,
+			&i.PolicyVersion,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

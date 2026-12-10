@@ -41,6 +41,41 @@ func appendConsent(ctx context.Context, q *sqlcdb.Queries, db outbox.Execer, use
 	return at, outbox.Append(ctx, db, "user", userID, "consent.changed", msg)
 }
 
+// republishBatch is how many events one transaction writes.
+const republishBatch = 500
+
+// RepublishConsents writes a consent.changed event for the answer in force to every shareable purpose of every ACTIVE account,
+// with the time the answer was given, and returns how many. tracking needs them to know who agreed before it existed (B8.6); the
+// users it cannot place in time order are safe, because it never lets an older answer replace a newer one, so running it again
+// or alongside live changes only repeats events. Not under a user's lock for the same reason.
+func (r *Profile) RepublishConsents(ctx context.Context) (int, error) {
+	rows, err := r.q.ListShareableConsents(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("list consents: %w", err)
+	}
+	for start := 0; start < len(rows); start += republishBatch {
+		batch := rows[start:min(start+republishBatch, len(rows))]
+		err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+			for _, c := range batch {
+				id, err := uuid.NewV7()
+				if err != nil {
+					return err
+				}
+				msg := &eventsv1.ConsentChanged{EventId: id.String(), OccurredAt: timestamppb.New(c.CreatedAt), UserId: c.UserID,
+					Purpose: eventsv1.ConsentPurpose(eventsv1.ConsentPurpose_value["CONSENT_PURPOSE_"+c.Purpose]), Granted: c.Granted, PolicyVersion: c.PolicyVersion}
+				if err := outbox.Append(ctx, tx, "user", c.UserID, "consent.changed", msg); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return start, err
+		}
+	}
+	return len(rows), nil
+}
+
 // childDataGranted is model.ErrConsentRequired unless the newest CHILD_DATA row (any version) is a
 // grant; none is not granted. Call it after the user's lock, so a withdrawal and an AddChild cannot both slip through.
 func childDataGranted(ctx context.Context, q *sqlcdb.Queries, userID string) error {

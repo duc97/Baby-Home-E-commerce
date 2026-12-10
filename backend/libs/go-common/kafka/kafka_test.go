@@ -230,8 +230,8 @@ func TestKafka(t *testing.T) {
 				t.Errorf("%s: %d partitions, cleanup.policy %q, %v; want %d, %q", name, len(made[name].Partitions), setting(name, "cleanup.policy"), err, w.parts, w.policy)
 			}
 		}
-		if got := setting("commerce-events.dlq", "retention.ms"); got != fmt.Sprint(30*24*60*60*1000) {
-			t.Errorf("commerce-events.dlq retention.ms = %q, want 30 days", got)
+		if got := setting("commerce-events.dlq", "retention.ms"); got != fmt.Sprint(7*24*60*60*1000) {
+			t.Errorf("commerce-events.dlq retention.ms = %q, want 7 days", got)
 		}
 		if err := kafka.EnsureTopics(ctx, cl, 1, "user-behavior.dlq"); err == nil { // nothing forwards to the AI side any more
 			t.Error("user-behavior.dlq is not in §9 any more: EnsureTopics must reject it")

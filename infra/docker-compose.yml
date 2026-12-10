@@ -1,4 +1,4 @@
-# The shape of the production stack (docs/backend-steps.md B9.1): networks, limits, hardening, health and start order.
+# The shape of the production stack (docs/backend-steps.html B9.1): networks, limits, hardening, health and start order.
 # Developers also load docker-compose.dev.yml (COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml in infra/.env), which
 # adds loopback ports, the dev network, ENV=dev and the dev-only providers. Nothing here publishes a port, except fluent-bit's
 # loopback 24224 (the Docker daemon, in the host's network namespace, must reach it).
@@ -153,6 +153,9 @@ volumes:
   notification_secrets:
   vault_agent_notification_auth:
     name: nhabe-vault-agent-notification-auth # vault.sh setup writes here by name
+  tracking_secrets: # the key behind tracking's user codes, written by vault-agent-tracking
+  vault_agent_tracking_auth:
+    name: nhabe-vault-agent-tracking-auth # vault.sh setup writes here by name
 
 services:
 
@@ -177,7 +180,7 @@ services:
       - -c
       - random_page_cost=1.1
       # pg_hba.conf has no `trust` (B9.2). Memory: the defaults fit a dev machine; production sets PG_SHARED_BUFFERS=1GB,
-      # PG_EFFECTIVE_CACHE_SIZE=3GB, PG_MAINTENANCE_WORK_MEM=256MB and PG_MEM_LIMIT=4g (docs/backend-plan.md §9.2). work_mem stays
+      # PG_EFFECTIVE_CACHE_SIZE=3GB, PG_MAINTENANCE_WORK_MEM=256MB and PG_MEM_LIMIT=4g (docs/backend-plan.html §9.2). work_mem stays
       # small: 100 connections times several sort nodes inside the cgroup would get the whole cluster OOM-killed.
       - -c
       - hba_file=/etc/postgresql/pg_hba.conf
@@ -337,7 +340,7 @@ services:
       - vault_agent_envoy_auth:/vault/auth:ro # AppRole role_id/secret_id, written by vault.sh setup
       - envoy_secrets:/vault/file
 
-  # The edge proxy (B9.3, docs/backend-plan.md §6.4): infra/envoy/envoy.yaml, checked by scripts/edge-test.sh. It reads X-Edge-Secret from
+  # The edge proxy (B9.3, docs/backend-plan.html §6.4): infra/envoy/envoy.yaml, checked by scripts/edge-test.sh. It reads X-Edge-Secret from
   # the agent's file into its environment, as unleash does. No healthcheck: the image has no client to ask its own admin (the
   # EnvoyGatewayUnhealthy alert and cloudflared's own check cover it). Restarting it drops connections: Docker offers no graceful drain.
   envoy:
@@ -891,6 +894,49 @@ services:
       notification-migrate:
         condition: service_completed_successfully
 
+  vault-agent-tracking:
+    <<: *agent
+    volumes:
+      - ./vault/agent-tracking.hcl:/vault/config/agent.hcl:ro
+      - ./vault/templates:/vault/templates:ro
+      - vault_agent_tracking_auth:/vault/auth:ro # AppRole role_id/secret_id, written by vault.sh setup
+      - tracking_secrets:/vault/file # rendered output; the entrypoint chowns /vault/file to the vault user
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /vault/file/pseudonym_key"] # no database credential: the key is its only file
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+
+  # B8.6: the NATS -> Kafka side of the user-behavior stream (docs/backend-plan.html §5.8). No database. It needs Kafka, which exists
+  # only in the dev override for now (B8.9/B9 decide the production one), so it is in the `kafka` profile with it:
+  # `docker compose --profile kafka up -d`. Run `user -republish-consents` once first (infra/README.md), or everyone who agreed
+  # before tracking existed is taken as not having agreed.
+  tracking:
+    <<: *go
+    profiles: [kafka]
+    image: nhabe/tracking:${NHABE_TAG:-dev}
+    environment:
+      TRACKING_ENV: ${NHABE_ENV:-prod}
+      TRACKING_NATS_URL: nats://nats:4222 # not authenticated until B9
+      TRACKING_KAFKA_BROKERS: kafka:9092 # not authenticated until B9
+      TRACKING_PSEUDONYM_KEY_FILE: /run/secrets/tracking/pseudonym_key # 0440, group 1000
+      TRACKING_OTLP_ENDPOINT: http://victoriametrics:8428
+      TRACKING_TRACES_ENDPOINT: http://tempo:4318
+      GOMEMLIMIT: 115MiB # about 90% of mem_limit
+    mem_limit: 128m
+    cpus: 1
+    group_add: ["1000"] # the vault user's group, which owns the 0440 key file (infra/README.md, B4.2)
+    volumes:
+      - tracking_secrets:/run/secrets/tracking:ro
+    networks:
+      - svc
+    depends_on:
+      nats:
+        condition: service_healthy
+      vault-agent-tracking:
+        condition: service_healthy
+
   vault-agent-gateway:
     <<: *agent
     healthcheck:
@@ -986,9 +1032,9 @@ services:
     logging: *log
 
   cache:
-    image: redis:7-alpine # Dragonfly instead: docker-compose.dragonfly.yml (backend-plan.md §4.4)
-    # database-design.md §7.1: a cache, not a store -- restarts empty, evicts the least used when full.
-    # The password (backend-plan.md §4.4) comes from Vault as a config file: the cache waits for it, like the services wait for theirs.
+    image: redis:7-alpine # Dragonfly instead: docker-compose.dragonfly.yml (backend-plan.html §4.4)
+    # database-design.html §7.1: a cache, not a store -- restarts empty, evicts the least used when full.
+    # The password (backend-plan.html §4.4) comes from Vault as a config file: the cache waits for it, like the services wait for theirs.
     command: ["redis-server", "/run/secrets/cache/redis.conf", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
     restart: unless-stopped
     networks:
@@ -1022,7 +1068,7 @@ services:
       timeout: 3s
       retries: 5
 
-  # B9.0: monitoring (docs/backend-plan.md §8). Not started by default (about 1 GB of RAM): `docker compose --profile obs up -d`.
+  # B9.0: monitoring (docs/backend-plan.html §8). Not started by default (about 1 GB of RAM): `docker compose --profile obs up -d`.
   # Files the stack reads and does not ship (observability/secrets/, gitignored): telegram_bot_token and heartbeat_url for
   # Alertmanager, grafana_admin_password. Their owner must be the container user (65534 Alertmanager, 472 Grafana), mode 0400.
   # What the host feeds it (container state, backups, WAL archive): scripts/host-metrics.sh on a systemd timer, see infra/README.md.
