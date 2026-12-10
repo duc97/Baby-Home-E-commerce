@@ -57,6 +57,9 @@ const (
 	// CatalogServiceGetRatingSummaryProcedure is the fully-qualified name of the CatalogService's
 	// GetRatingSummary RPC.
 	CatalogServiceGetRatingSummaryProcedure = "/catalog.v1.CatalogService/GetRatingSummary"
+	// CatalogServiceGetProductImagesProcedure is the fully-qualified name of the CatalogService's
+	// GetProductImages RPC.
+	CatalogServiceGetProductImagesProcedure = "/catalog.v1.CatalogService/GetProductImages"
 	// CatalogServiceGetPricesProcedure is the fully-qualified name of the CatalogService's GetPrices
 	// RPC.
 	CatalogServiceGetPricesProcedure = "/catalog.v1.CatalogService/GetPrices"
@@ -107,6 +110,9 @@ type CatalogServiceClient interface {
 	// GetRatingSummary totals the ratings of every active product, for the storefront's headline
 	// figure: both zero while nobody has rated anything.
 	GetRatingSummary(context.Context, *connect.Request[v1.GetRatingSummaryRequest]) (*connect.Response[v1.GetRatingSummaryResponse], error)
+	// GetProductImages returns the storage keys of the products' images, first one first (at most 100 ids). A
+	// product with no image is left out. The key is not a URL: the caller joins it to where the files are served.
+	GetProductImages(context.Context, *connect.Request[v1.GetProductImagesRequest]) (*connect.Response[v1.GetProductImagesResponse], error)
 	// GetPrices returns the price to charge now — the one place prices are computed: the
 	// price schedule in effect if any, else the SKU's regular price (docs/backend-plan.md
 	// §5.5). cart calls it at add-to-cart, order at checkout. At most 100 SKU ids; unknown
@@ -198,6 +204,12 @@ func NewCatalogServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(catalogServiceMethods.ByName("GetRatingSummary")),
 			connect.WithClientOptions(opts...),
 		),
+		getProductImages: connect.NewClient[v1.GetProductImagesRequest, v1.GetProductImagesResponse](
+			httpClient,
+			baseURL+CatalogServiceGetProductImagesProcedure,
+			connect.WithSchema(catalogServiceMethods.ByName("GetProductImages")),
+			connect.WithClientOptions(opts...),
+		),
 		getPrices: connect.NewClient[v1.GetPricesRequest, v1.GetPricesResponse](
 			httpClient,
 			baseURL+CatalogServiceGetPricesProcedure,
@@ -259,6 +271,7 @@ type catalogServiceClient struct {
 	getCategories     *connect.Client[v1.GetCategoriesRequest, v1.GetCategoriesResponse]
 	listCategories    *connect.Client[v1.ListCategoriesRequest, v1.ListCategoriesResponse]
 	getRatingSummary  *connect.Client[v1.GetRatingSummaryRequest, v1.GetRatingSummaryResponse]
+	getProductImages  *connect.Client[v1.GetProductImagesRequest, v1.GetProductImagesResponse]
 	getPrices         *connect.Client[v1.GetPricesRequest, v1.GetPricesResponse]
 	getAvailability   *connect.Client[v1.GetAvailabilityRequest, v1.GetAvailabilityResponse]
 	reserve           *connect.Client[v1.ReserveRequest, v1.ReserveResponse]
@@ -307,6 +320,11 @@ func (c *catalogServiceClient) ListCategories(ctx context.Context, req *connect.
 // GetRatingSummary calls catalog.v1.CatalogService.GetRatingSummary.
 func (c *catalogServiceClient) GetRatingSummary(ctx context.Context, req *connect.Request[v1.GetRatingSummaryRequest]) (*connect.Response[v1.GetRatingSummaryResponse], error) {
 	return c.getRatingSummary.CallUnary(ctx, req)
+}
+
+// GetProductImages calls catalog.v1.CatalogService.GetProductImages.
+func (c *catalogServiceClient) GetProductImages(ctx context.Context, req *connect.Request[v1.GetProductImagesRequest]) (*connect.Response[v1.GetProductImagesResponse], error) {
+	return c.getProductImages.CallUnary(ctx, req)
 }
 
 // GetPrices calls catalog.v1.CatalogService.GetPrices.
@@ -377,6 +395,9 @@ type CatalogServiceHandler interface {
 	// GetRatingSummary totals the ratings of every active product, for the storefront's headline
 	// figure: both zero while nobody has rated anything.
 	GetRatingSummary(context.Context, *connect.Request[v1.GetRatingSummaryRequest]) (*connect.Response[v1.GetRatingSummaryResponse], error)
+	// GetProductImages returns the storage keys of the products' images, first one first (at most 100 ids). A
+	// product with no image is left out. The key is not a URL: the caller joins it to where the files are served.
+	GetProductImages(context.Context, *connect.Request[v1.GetProductImagesRequest]) (*connect.Response[v1.GetProductImagesResponse], error)
 	// GetPrices returns the price to charge now — the one place prices are computed: the
 	// price schedule in effect if any, else the SKU's regular price (docs/backend-plan.md
 	// §5.5). cart calls it at add-to-cart, order at checkout. At most 100 SKU ids; unknown
@@ -464,6 +485,12 @@ func NewCatalogServiceHandler(svc CatalogServiceHandler, opts ...connect.Handler
 		connect.WithSchema(catalogServiceMethods.ByName("GetRatingSummary")),
 		connect.WithHandlerOptions(opts...),
 	)
+	catalogServiceGetProductImagesHandler := connect.NewUnaryHandler(
+		CatalogServiceGetProductImagesProcedure,
+		svc.GetProductImages,
+		connect.WithSchema(catalogServiceMethods.ByName("GetProductImages")),
+		connect.WithHandlerOptions(opts...),
+	)
 	catalogServiceGetPricesHandler := connect.NewUnaryHandler(
 		CatalogServiceGetPricesProcedure,
 		svc.GetPrices,
@@ -530,6 +557,8 @@ func NewCatalogServiceHandler(svc CatalogServiceHandler, opts ...connect.Handler
 			catalogServiceListCategoriesHandler.ServeHTTP(w, r)
 		case CatalogServiceGetRatingSummaryProcedure:
 			catalogServiceGetRatingSummaryHandler.ServeHTTP(w, r)
+		case CatalogServiceGetProductImagesProcedure:
+			catalogServiceGetProductImagesHandler.ServeHTTP(w, r)
 		case CatalogServiceGetPricesProcedure:
 			catalogServiceGetPricesHandler.ServeHTTP(w, r)
 		case CatalogServiceGetAvailabilityProcedure:
@@ -585,6 +614,10 @@ func (UnimplementedCatalogServiceHandler) ListCategories(context.Context, *conne
 
 func (UnimplementedCatalogServiceHandler) GetRatingSummary(context.Context, *connect.Request[v1.GetRatingSummaryRequest]) (*connect.Response[v1.GetRatingSummaryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("catalog.v1.CatalogService.GetRatingSummary is not implemented"))
+}
+
+func (UnimplementedCatalogServiceHandler) GetProductImages(context.Context, *connect.Request[v1.GetProductImagesRequest]) (*connect.Response[v1.GetProductImagesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("catalog.v1.CatalogService.GetProductImages is not implemented"))
 }
 
 func (UnimplementedCatalogServiceHandler) GetPrices(context.Context, *connect.Request[v1.GetPricesRequest]) (*connect.Response[v1.GetPricesResponse], error) {

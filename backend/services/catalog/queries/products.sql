@@ -226,3 +226,8 @@ JOIN product_translations fb ON fb.product_id = p.id AND fb.locale = sqlc.arg(fa
 LEFT JOIN product_translations req ON req.product_id = p.id AND req.locale = sqlc.arg(locale)
 ORDER BY m.dist, m.sim DESC, p.id
 LIMIT sqlc.arg(row_limit);
+
+-- name: ProductImages :many
+SELECT product_id, storage_key FROM product_images
+WHERE product_id = ANY(sqlc.arg(product_ids)::uuid[])
+ORDER BY product_id, sort_order, id;

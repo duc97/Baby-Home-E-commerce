@@ -10,6 +10,7 @@ import {
 } from "@nhabe/api-client";
 import type { Category, Product } from "@/types/product";
 import { ageLabel } from "@/lib/age-label";
+import { ageBand } from "@/lib/age-bands";
 import { gateway } from "./gateway";
 import {
   CatalogQuery,
@@ -47,6 +48,7 @@ async function toProducts(locale: string, nodes: ProductCardFragment[]): Promise
       ageLabel: ageLabel(t, p.ageMinMonths, p.ageMaxMonths),
       price: p.listingPrice,
       isVietnamese: p.isVietnamese,
+      image: p.images[0] ?? null,
       sku:
         active.length === 1 && active[0].price != null
           ? { id: active[0].id, price: active[0].price }
@@ -82,12 +84,20 @@ export const getCategories = cache(async (locale: string): Promise<Category[]> =
 });
 
 export const getCatalog = cache(
-  async (locale: string, categoryId: string | null, after: string | null, first = PAGE_SIZE) => {
+  async (
+    locale: string,
+    categoryId: string | null,
+    after: string | null,
+    first = PAGE_SIZE,
+    age: string | null = null, // an AGE_BANDS id
+  ) => {
+    const band = ageBand(age);
     const { products } = await run(CatalogQuery, {
       locale: gqlLocale(locale),
       first,
       after,
       categoryId,
+      filter: band ? { ageFromMonths: band.from, ageToMonths: band.to } : null,
     });
     return {
       products: await toProducts(locale, products.nodes),

@@ -1,5 +1,5 @@
 /** Bounds the gateway and catalog enforce too (characters, after trimming). */
-export const SEARCH_MIN = 2;
+export const SEARCH_MIN = 1;
 export const SEARCH_MAX = 100;
 
 /** The trimmed query when it is searchable, else null: missing, repeated (`?q=a&q=b`), has control characters, too short or too long. */

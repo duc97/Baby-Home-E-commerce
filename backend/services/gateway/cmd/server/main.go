@@ -174,7 +174,7 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		connect.WithInterceptors(signer.To("order"), order.ForwardStaffToken()))
 	staffCnt := content.New(catalog.HTTPClient(), cfg.ContentURL, cfg.ContentAdminTimeout, content.Resilience{MaxInFlight: 5, Logger: logger},
 		connect.WithInterceptors(signer.To("content"), content.ForwardStaffToken()))
-	schema := graph.NewExecutableSchema(graph.Config{Resolvers: &graph.Resolver{Catalog: cat, Users: usr, Carts: crt, Orders: ord, Reviews: cat, Content: cnt, Flags: flagClient}, Complexity: graph.Complexity()})
+	schema := graph.NewExecutableSchema(graph.Config{Resolvers: &graph.Resolver{MediaBaseURL: cfg.MediaBaseURL, Catalog: cat, Users: usr, Carts: crt, Orders: ord, Reviews: cat, Content: cnt, Flags: flagClient}, Complexity: graph.Complexity()})
 	// Only dev may run a query nobody registered; anything else, including a typo in GATEWAY_ENV, may not.
 	trustedDocs, err := trusted.New(documents, schema.Schema(), graph.ValidationRules(), cfg.Env != "dev", logger)
 	if err != nil {

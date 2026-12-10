@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import type { CartItem } from "@/types/product";
 import { useCart } from "@/lib/use-cart";
+import { flyToCart } from "@/lib/fly-to-cart";
 
 /**
  * The one client leaf inside the otherwise-server ProductCard (bước 1.7:
@@ -19,8 +20,11 @@ export function AddToCartButton({ item }: { item: Omit<CartItem, "qty"> }) {
     <button
       type="button"
       aria-label={t("aria")}
-      onClick={() => void add(item, 1)}
-      className="group/btn relative z-10 flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-cream transition-transform duration-200 hover:-translate-y-1 hover:scale-105 hover:bg-coral"
+      onClick={async (e) => {
+        const button = e.currentTarget;
+        if (await add(item, 1)) flyToCart(button);
+      }}
+      className="group/btn relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cream transition-transform duration-200 hover:-translate-y-1 hover:scale-105 hover:bg-coral"
     >
       <svg
         width="19"

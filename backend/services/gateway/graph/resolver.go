@@ -25,6 +25,8 @@ type Catalog interface {
 	CategoriesByIDs(ctx context.Context, ids []string, l model.Locale) (map[string]*model.Category, error)
 	// ProductRatings is the rating per product (at most maxBatch ids); a product never rated is absent.
 	ProductRatings(ctx context.Context, ids []string) (map[string]*model.RatingSummary, error)
+	// ProductImages is the storage keys of the images per product (at most maxBatch ids), first one first; a product with none is absent.
+	ProductImages(ctx context.Context, ids []string) (map[string][]string, error)
 	// ProductReviews is a page of the product's published reviews, newest first; first is 1-50.
 	ProductReviews(ctx context.Context, productID string, first int, after string) (*model.ReviewConnection, error)
 	// PricesBySkuIDs is the price to charge now per SKU (at most maxBatch ids; unknown ones absent).
@@ -102,13 +104,15 @@ type Flags interface {
 
 // Resolver holds the dependencies of the resolvers.
 type Resolver struct {
-	Catalog Catalog
-	Users   Users
-	Carts   Carts
-	Orders  Orders
-	Reviews Reviews
-	Content Content
-	Flags   Flags
+	// MediaBaseURL is where the image files are served: an image's URL is this plus "/" plus its storage key.
+	MediaBaseURL string
+	Catalog      Catalog
+	Users        Users
+	Carts        Carts
+	Orders       Orders
+	Reviews      Reviews
+	Content      Content
+	Flags        Flags
 }
 
 // maxFirst is the largest page a client may ask for; catalog would also refuse more.
@@ -125,7 +129,7 @@ const maxOrders = 50
 
 // Search query length in characters, the same bounds catalog enforces.
 const (
-	minQueryLen = 2
+	minQueryLen = 1
 	maxQueryLen = 100
 )
 

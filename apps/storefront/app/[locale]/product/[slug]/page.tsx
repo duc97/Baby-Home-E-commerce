@@ -10,6 +10,7 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { Badge } from "@/components/ui/Badge";
 import { PlaceholderImage } from "@/components/ui/PlaceholderImage";
+import { ProductImage } from "@/components/ui/ProductImage";
 import { PurchaseBox } from "../_components/PurchaseBox";
 import { RelatedProducts, RelatedSkeleton } from "../_components/RelatedProducts";
 
@@ -145,17 +146,33 @@ export default async function ProductPage({ params }: PageProps<"/[locale]/produ
 
       <section className="container-page grid grid-cols-[repeat(auto-fit,minmax(380px,1fr))] items-start gap-11 pt-6">
         <div>
-          <div className="relative h-[clamp(340px,42vw,520px)] overflow-hidden rounded-[28px] shadow-[0_14px_34px_rgba(196,150,120,.16)]">
-            <PlaceholderImage
-              label="Ảnh sản phẩm nền kem"
-              className="absolute inset-0 rounded-none"
+          <div
+            data-fly-source
+            className="relative h-[clamp(340px,42vw,520px)] overflow-hidden rounded-[28px] shadow-[0_14px_34px_rgba(196,150,120,.16)]"
+          >
+            <ProductImage
+              src={product.images[0]}
+              alt={product.name}
+              sizes="(min-width: 1024px) 50vw, 100vw"
+              priority
             />
           </div>
-          <div className="mt-3.5 grid grid-cols-4 gap-3.5">
-            {[1, 2, 3, 4].map((i) => (
-              <PlaceholderImage key={i} label="Ảnh" className="h-24 border-2 border-border" />
-            ))}
-          </div>
+          {product.images.length !== 1 && (
+            <div className="mt-3.5 grid grid-cols-4 gap-3.5">
+              {product.images.length === 0
+                ? [1, 2, 3, 4].map((i) => (
+                    <PlaceholderImage key={i} label="Ảnh" className="h-24 border-2 border-border" />
+                  ))
+                : product.images.slice(0, 4).map((src) => (
+                    <div
+                      key={src}
+                      className="relative h-24 overflow-hidden rounded-lg border-2 border-border"
+                    >
+                      <ProductImage src={src} alt="" sizes="12vw" />
+                    </div>
+                  ))}
+            </div>
+          )}
         </div>
 
         <div>

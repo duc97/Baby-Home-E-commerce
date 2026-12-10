@@ -17,6 +17,7 @@ export const ProductCardFragment = graphql(`
     ageMinMonths
     ageMaxMonths
     isVietnamese
+    images
     skus {
       id
       isActive
@@ -62,8 +63,20 @@ export const CategoriesQuery = graphql(`
 `);
 
 export const CatalogQuery = graphql(`
-  query Catalog($locale: Locale!, $first: Int!, $after: String, $categoryId: ID) {
-    products(locale: $locale, first: $first, after: $after, categoryId: $categoryId) {
+  query Catalog(
+    $locale: Locale!
+    $first: Int!
+    $after: String
+    $categoryId: ID
+    $filter: ProductFilter
+  ) {
+    products(
+      locale: $locale
+      first: $first
+      after: $after
+      categoryId: $categoryId
+      filter: $filter
+    ) {
       nodes {
         ...ProductCard
       }
@@ -95,6 +108,7 @@ export const ProductQuery = graphql(`
       isVietnamese
       isOrganic
       isBpaFree
+      images
       category {
         id
         name

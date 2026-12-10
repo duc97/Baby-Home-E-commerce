@@ -83,6 +83,19 @@ func (c *Client) ProductRatings(ctx context.Context, ids []string) (map[string]*
 	return out, nil
 }
 
+// ProductImages returns the storage keys of each product's images, first one first, by product id (at most maxBatch ids).
+func (c *Client) ProductImages(ctx context.Context, ids []string) (map[string][]string, error) {
+	m, err := call(ctx, c, c.rpc.GetProductImages, &catalogv1.GetProductImagesRequest{ProductIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]string, len(m.GetImages()))
+	for _, i := range m.GetImages() {
+		out[i.GetProductId()] = i.GetStorageKeys()
+	}
+	return out, nil
+}
+
 // ProductReviews returns a page of the product's published reviews, newest first; first is 1-50.
 func (c *Client) ProductReviews(ctx context.Context, productID string, first int, after string) (*model.ReviewConnection, error) {
 	m, err := call(ctx, c, c.reviewRead.ListProductReviews, &catalogv1.ListProductReviewsRequest{ProductId: productID, PageSize: int32(first), PageToken: after}) // #nosec G115 -- the resolver checked 1-50

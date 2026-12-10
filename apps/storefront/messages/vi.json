@@ -33,18 +33,15 @@
     "navArticles": "Cẩm nang mẹ bỉm",
     "navWhyUs": "Về Nhà Bé",
     "navAccount": "Tài khoản của mẹ",
-    "signInAria": "Đăng nhập"
+    "signInAria": "Đăng nhập",
+    "searchSuggestions": "Gợi ý sản phẩm",
+    "searchAll": "Xem tất cả kết quả",
+    "searchNone": "Chưa có gợi ý phù hợp, nhấn Enter để tìm kỹ hơn"
   },
   "Footer": {
     "tagline": "Cửa hàng cho mẹ bầu và bé từ sơ sinh đến 6 tuổi. Chúng tôi chọn từng sản phẩm như đang chọn cho con mình.",
     "hotline": "Hotline mẹ bỉm: 1900 6868",
     "supportHours": "Hỗ trợ 8:00 – 21:00 mỗi ngày",
-    "shopColumnTitle": "Mua sắm",
-    "shopLink1": "Sữa & dinh dưỡng",
-    "shopLink2": "Tã & vệ sinh",
-    "shopLink3": "Đồ chơi phát triển",
-    "shopLink4": "Quần áo bé",
-    "shopLink5": "Mẹ bầu & sau sinh",
     "supportColumnTitle": "Hỗ trợ mẹ",
     "supportLink1": "Hướng dẫn đặt hàng",
     "supportLink2": "Chính sách đổi trả",
@@ -143,6 +140,7 @@
   },
   "CatalogBrowser": {
     "categoryFilterTitle": "Nhóm sản phẩm",
+    "allAges": "Mọi lứa tuổi",
     "adviceTitle": "Cần mẹ tư vấn thêm?",
     "adviceDesc": "Điều dưỡng nhi của Nhà Bé hỗ trợ chọn sản phẩm theo tháng tuổi và cân nặng của bé.",
     "adviceCta": "Nhắn cho chuyên gia",
@@ -444,5 +442,9 @@
     "heading": "Đặt lại mật khẩu",
     "intro": "Nhập số điện thoại, Nhà Bé sẽ gửi mã 6 số để mẹ đặt mật khẩu mới.",
     "backToLogin": "Quay lại đăng nhập"
+  },
+  "AgeShortcuts": {
+    "eyebrow": "Bé nhà mình mấy tháng rồi?",
+    "title": "Chọn theo độ tuổi"
   }
 }

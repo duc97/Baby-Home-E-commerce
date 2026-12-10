@@ -98,6 +98,8 @@ type Product {
   isVietnamese: Boolean!
   isOrganic: Boolean!
   isBpaFree: Boolean!
+  "URLs of the product's images, first one first; empty when it has none."
+  images: [String!]!
   "The average of the published ratings and how many there are, refreshed every minute; null while the product has none. One catalog call for every product of the operation."
   rating: RatingSummary
   "The published reviews, newest first. `first` is 1-50."

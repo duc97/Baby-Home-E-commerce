@@ -8,8 +8,8 @@ test("trims, and counts characters not bytes", () => {
   assert.equal(searchQuery("😀😀"), "😀😀");
 });
 
-test("bounds are 2 to 100", () => {
-  assert.equal(searchQuery("a"), null);
+test("bounds are 1 to 100", () => {
+  assert.equal(searchQuery("a"), "a");
   assert.equal(searchQuery("   "), null);
   assert.equal(searchQuery("ab"), "ab");
   assert.equal(searchQuery("ệ".repeat(100)), "ệ".repeat(100));

@@ -20,6 +20,17 @@ func TestTheRatingsOfAListAreOneCallAndAProductNeverRatedIsNull(t *testing.T) {
 	}
 }
 
+func TestAProductsImagesAreURLsUnderTheMediaBaseAndEmptyWhenItHasNone(t *testing.T) {
+	f := &fake{product: formula, page: page(2), images: map[string][]string{"p0": {"products/p0/a.jpg", "products/p0/b.jpg"}}}
+
+	resp, _ := run(t, f, `{ products(locale: VI, first: 2) { nodes { id images } } }`)
+
+	got := string(resp.Data["products"])
+	if len(resp.Errors) != 0 || !strings.Contains(got, `"images":["/media/products/p0/a.jpg","/media/products/p0/b.jpg"]`) || !strings.Contains(got, `"images":[]`) {
+		t.Fatalf("response = %+v %s", resp.Errors, got)
+	}
+}
+
 func TestAProductsReviewsAreReadForThatProductAndAPageOutsideOneToFiftyIsRefused(t *testing.T) {
 	published := "2026-11-06T03:00:00Z"
 	f := &fake{product: formula, page: page(1), reviews: &model.ReviewConnection{

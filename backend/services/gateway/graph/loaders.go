@@ -31,6 +31,7 @@ type loaders struct {
 	category *dataloadgen.Loader[key, *model.Category]
 	price    *dataloadgen.Loader[key, *model.SkuPrice]      // by SKU id (locale unused); nil for one catalog does not know
 	rating   *dataloadgen.Loader[key, *model.RatingSummary] // by product id (locale unused); nil for a product never rated
+	images   *dataloadgen.Loader[key, []string]             // storage keys by product id (locale unused); nil for a product with none
 
 	// Viewer.cart, read once per operation.
 	cartOnce sync.Once
@@ -49,6 +50,9 @@ func Loaders(c Catalog) graphql.OperationMiddleware {
 			category: dataloadgen.NewMappedLoader(batch(c.CategoriesByIDs), opts...),
 			rating: dataloadgen.NewMappedLoader(batch(func(ctx context.Context, ids []string, _ model.Locale) (map[string]*model.RatingSummary, error) {
 				return c.ProductRatings(ctx, ids)
+			}), opts...),
+			images: dataloadgen.NewMappedLoader(batch(func(ctx context.Context, ids []string, _ model.Locale) (map[string][]string, error) {
+				return c.ProductImages(ctx, ids)
 			}), opts...),
 			price: dataloadgen.NewMappedLoader(batch(func(ctx context.Context, ids []string, _ model.Locale) (map[string]*model.SkuPrice, error) {
 				return c.PricesBySkuIDs(ctx, ids)

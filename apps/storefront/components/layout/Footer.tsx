@@ -4,16 +4,14 @@ import { Logo } from "./Logo";
 
 const FOOTER_COLUMNS = [
   {
-    titleKey: "shopColumnTitle",
-    linkKeys: ["shopLink1", "shopLink2", "shopLink3", "shopLink4", "shopLink5"],
-  },
-  {
     titleKey: "supportColumnTitle",
     linkKeys: ["supportLink1", "supportLink2", "supportLink3", "supportLink4", "supportLink5"],
+    pages: ["order-guide", "returns", "shipping-payment", "faq", "nurse-advice"],
   },
   {
     titleKey: "aboutColumnTitle",
     linkKeys: ["aboutLink1", "aboutLink2", "aboutLink3", "aboutLink4", "aboutLink5"],
+    pages: ["our-story", "quality", "stores", "careers", "partnership"],
   },
 ] as const;
 
@@ -41,8 +39,12 @@ export async function Footer() {
           <div key={col.titleKey}>
             <div className="mb-4 text-[15px] font-bold text-ink">{t(col.titleKey)}</div>
             <div className="flex flex-col gap-[11px]">
-              {col.linkKeys.map((key) => (
-                <Link key={key} href="/catalog" className="text-sm font-semibold text-muted">
+              {col.linkKeys.map((key, i) => (
+                <Link
+                  key={key}
+                  href={`/info/${col.pages[i]}`}
+                  className="text-sm font-semibold text-muted"
+                >
                   {t(key)}
                 </Link>
               ))}

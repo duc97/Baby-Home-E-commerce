@@ -33,18 +33,15 @@
     "navArticles": "Parenting guides",
     "navWhyUs": "About Nhà Bé",
     "navAccount": "My account",
-    "signInAria": "Sign in"
+    "signInAria": "Sign in",
+    "searchSuggestions": "Product suggestions",
+    "searchAll": "See all results",
+    "searchNone": "No suggestions yet, press Enter to search"
   },
   "Footer": {
     "tagline": "A store for expecting mothers and babies from newborn to 6 years old. We choose every product as if it were for our own child.",
     "hotline": "Support hotline: 1900 6868",
     "supportHours": "Support 8:00 AM – 9:00 PM every day",
-    "shopColumnTitle": "Shop",
-    "shopLink1": "Formula & nutrition",
-    "shopLink2": "Diapers & hygiene",
-    "shopLink3": "Developmental toys",
-    "shopLink4": "Baby clothing",
-    "shopLink5": "Maternity & postpartum",
     "supportColumnTitle": "Support",
     "supportLink1": "Ordering guide",
     "supportLink2": "Return policy",
@@ -143,6 +140,7 @@
   },
   "CatalogBrowser": {
     "categoryFilterTitle": "Product group",
+    "allAges": "All ages",
     "adviceTitle": "Need more advice?",
     "adviceDesc": "Nhà Bé's pediatric nurses help you choose products by your baby's age and weight.",
     "adviceCta": "Message an expert",
@@ -444,5 +442,9 @@
     "heading": "Reset your password",
     "intro": "Enter your phone number and we will text you a 6-digit code to set a new password.",
     "backToLogin": "Back to sign in"
+  },
+  "AgeShortcuts": {
+    "eyebrow": "How old is your little one?",
+    "title": "Shop by age"
   }
 }

@@ -59,6 +59,7 @@ export async function RelatedProducts({
             name={p.name}
             ageLabel={p.ageLabel}
             price={p.price}
+            image={p.image}
           />
         ))}
       </div>

@@ -40,6 +40,16 @@ func (r *productResolver) Skus(ctx context.Context, obj *model.Product) ([]*mode
 	return p.Skus, err
 }
 
+// Images is the resolver for the images field.
+func (r *productResolver) Images(ctx context.Context, obj *model.Product) ([]string, error) {
+	keys, err := loadersFrom(ctx).images.Load(ctx, key{id: obj.ID})
+	urls := make([]string, len(keys)) // [] not null: the field is non-null
+	for i, k := range keys {
+		urls[i] = r.MediaBaseURL + "/" + k
+	}
+	return urls, err
+}
+
 // Rating is the resolver for the rating field.
 func (r *productResolver) Rating(ctx context.Context, obj *model.Product) (*model.RatingSummary, error) {
 	return loadersFrom(ctx).rating.Load(ctx, key{id: obj.ID}) // nil: never rated

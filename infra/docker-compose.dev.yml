@@ -20,6 +20,12 @@ services:
     profiles: [apps] # the staff app, through the edge at http://localhost:8088/admin
     networks:
       - dev
+  media:
+    profiles: [apps] # with the edge that routes to it
+    volumes:
+      - ../backend/services/catalog/seed/crawled/images:/usr/share/nginx/html/media/products:ro # the crawled seed images (gitignored; B2.2)
+    networks:
+      - dev
   storefront:
     profiles: [apps] # started on request, like the gateway it calls
     ports:

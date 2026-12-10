@@ -22,6 +22,8 @@ export interface Product {
   /** VND, integer: the lowest SKU price — the price charged is checked again at checkout. */
   price: number;
   isVietnamese: boolean;
+  /** URL of the first photo; null while the product has none. */
+  image: string | null;
   /** The one SKU a card can add to the cart, with its own price; null when there are several (or none, or no readable price) to choose from. */
   sku: { id: string; price: number } | null;
 }

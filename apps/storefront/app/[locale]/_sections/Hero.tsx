@@ -26,7 +26,7 @@ export async function Hero({ rating }: { rating: { average: number; count: numbe
             <LinkButton href="/catalog" variant="primary">
               {t("ctaShop")}
             </LinkButton>
-            <LinkButton href="#categories" variant="soft">
+            <LinkButton href="#ages" variant="soft">
               {t("ctaByAge")}
             </LinkButton>
           </div>

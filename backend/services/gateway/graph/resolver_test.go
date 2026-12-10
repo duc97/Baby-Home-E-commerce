@@ -48,6 +48,7 @@ type fake struct {
 	prices             map[string]*model.SkuPrice // the SKUs catalog prices
 	priceIDs           [][]string
 	rating             *model.RatingSummary
+	images             map[string][]string             // what ProductImages knows: storage keys by product id
 	ratings            map[string]*model.RatingSummary // what ProductRatings knows, by product id
 	ratingIDs          [][]string
 	reviews            *model.ReviewConnection
@@ -99,6 +100,10 @@ func (f *fake) PricesBySkuIDs(_ context.Context, ids []string) (map[string]*mode
 		}
 	}
 	return out, f.batchErr
+}
+
+func (f *fake) ProductImages(context.Context, []string) (map[string][]string, error) {
+	return f.images, f.batchErr
 }
 
 func (f *fake) ProductRatings(_ context.Context, ids []string) (map[string]*model.RatingSummary, error) {
@@ -178,7 +183,7 @@ func run(t *testing.T, f *fake, query string) (response, string) {
 func server(f *fake) func(t *testing.T, query string) (response, string) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logs, nil))
-	srv := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: &graph.Resolver{Catalog: f, Content: f, Flags: f}, Complexity: graph.Complexity()}))
+	srv := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: &graph.Resolver{MediaBaseURL: "/media", Catalog: f, Content: f, Flags: f}, Complexity: graph.Complexity()}))
 	srv.AddTransport(transport.POST{})
 	graph.Limit(srv)
 	srv.AroundOperations(graph.Loaders(f))
@@ -487,7 +492,7 @@ func TestSearchQueryLengthIsCountedInCharactersAndBadOnesNeverReachCatalog(t *te
 		query string
 		ok    bool
 	}{
-		{"a", false}, {"ab", true}, {strings.Repeat("a", 100), true}, {strings.Repeat("a", 101), false},
+		{"a", true}, {"", false}, {"ab", true}, {strings.Repeat("a", 100), true}, {strings.Repeat("a", 101), false},
 		{"   ", false}, {"ứa", true}, {strings.Repeat("ệ", 100), true}, {strings.Repeat("ệ", 101), false},
 	} {
 		f := &fake{page: &model.ProductConnection{}}

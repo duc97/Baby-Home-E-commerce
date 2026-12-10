@@ -667,6 +667,37 @@ func (q *Queries) ListProductSkus(ctx context.Context, arg ListProductSkusParams
 	return items, nil
 }
 
+const productImages = `-- name: ProductImages :many
+SELECT product_id, storage_key FROM product_images
+WHERE product_id = ANY($1::uuid[])
+ORDER BY product_id, sort_order, id
+`
+
+type ProductImagesRow struct {
+	ProductID  string
+	StorageKey string
+}
+
+func (q *Queries) ProductImages(ctx context.Context, productIds []string) ([]ProductImagesRow, error) {
+	rows, err := q.db.Query(ctx, productImages, productIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProductImagesRow
+	for rows.Next() {
+		var i ProductImagesRow
+		if err := rows.Scan(&i.ProductID, &i.StorageKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const resolveProductSlug = `-- name: ResolveProductSlug :one
 SELECT m.product_id FROM (
   SELECT t.product_id, t.locale, false AS renamed FROM product_translations t

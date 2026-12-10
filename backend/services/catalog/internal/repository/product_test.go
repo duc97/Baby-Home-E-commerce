@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -494,5 +495,21 @@ func TestSearchActiveProductsRanksByDistanceAndDedupes(t *testing.T) {
 
 	if err != nil || !reflect.DeepEqual(ids(ps), []string{near, far}) {
 		t.Errorf("got %v, %v; want [%s %s]", ids(ps), err, near, far)
+	}
+}
+
+func TestImagesInSortOrderAndAbsentWhenNone(t *testing.T) {
+	pool := newDB(t)
+	ctx := context.Background()
+	for i, key := range []string{"products/a/second.jpg", "products/a/first.jpg"} {
+		if _, err := pool.Exec(ctx, `INSERT INTO product_images (id, product_id, storage_key, sort_order) VALUES ($1, $2, $3, $4)`,
+			uuid.NewString(), formulaID, key, 1-i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := repository.NewProducts(pool).Images(ctx, []string{formulaID, lotionID})
+	want := map[string][]string{formulaID: {"products/a/first.jpg", "products/a/second.jpg"}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("images = %v, %v; want %v", got, err, want)
 	}
 }

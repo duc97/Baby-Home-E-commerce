@@ -2591,6 +2591,146 @@ func (*RestockResponse) Descriptor() ([]byte, []int) {
 	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{41}
 }
 
+type GetProductImagesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProductIds    []string               `protobuf:"bytes,1,rep,name=product_ids,json=productIds,proto3" json:"product_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetProductImagesRequest) Reset() {
+	*x = GetProductImagesRequest{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetProductImagesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetProductImagesRequest) ProtoMessage() {}
+
+func (x *GetProductImagesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetProductImagesRequest.ProtoReflect.Descriptor instead.
+func (*GetProductImagesRequest) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *GetProductImagesRequest) GetProductIds() []string {
+	if x != nil {
+		return x.ProductIds
+	}
+	return nil
+}
+
+type ProductImages struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProductId     string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	StorageKeys   []string               `protobuf:"bytes,2,rep,name=storage_keys,json=storageKeys,proto3" json:"storage_keys,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProductImages) Reset() {
+	*x = ProductImages{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProductImages) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProductImages) ProtoMessage() {}
+
+func (x *ProductImages) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProductImages.ProtoReflect.Descriptor instead.
+func (*ProductImages) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *ProductImages) GetProductId() string {
+	if x != nil {
+		return x.ProductId
+	}
+	return ""
+}
+
+func (x *ProductImages) GetStorageKeys() []string {
+	if x != nil {
+		return x.StorageKeys
+	}
+	return nil
+}
+
+type GetProductImagesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Images        []*ProductImages       `protobuf:"bytes,1,rep,name=images,proto3" json:"images,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetProductImagesResponse) Reset() {
+	*x = GetProductImagesResponse{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetProductImagesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetProductImagesResponse) ProtoMessage() {}
+
+func (x *GetProductImagesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetProductImagesResponse.ProtoReflect.Descriptor instead.
+func (*GetProductImagesResponse) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *GetProductImagesResponse) GetImages() []*ProductImages {
+	if x != nil {
+		return x.Images
+	}
+	return nil
+}
+
 var File_catalog_v1_catalog_proto protoreflect.FileDescriptor
 
 const file_catalog_v1_catalog_proto_rawDesc = "" +
@@ -2763,7 +2903,16 @@ const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\x0eCommitResponse\"+\n" +
 	"\x0eRestockRequest\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\tR\aorderId\"\x11\n" +
-	"\x0fRestockResponse*>\n" +
+	"\x0fRestockResponse\":\n" +
+	"\x17GetProductImagesRequest\x12\x1f\n" +
+	"\vproduct_ids\x18\x01 \x03(\tR\n" +
+	"productIds\"Q\n" +
+	"\rProductImages\x12\x1d\n" +
+	"\n" +
+	"product_id\x18\x01 \x01(\tR\tproductId\x12!\n" +
+	"\fstorage_keys\x18\x02 \x03(\tR\vstorageKeys\"M\n" +
+	"\x18GetProductImagesResponse\x121\n" +
+	"\x06images\x18\x01 \x03(\v2\x19.catalog.v1.ProductImagesR\x06images*>\n" +
 	"\x06Locale\x12\x16\n" +
 	"\x12LOCALE_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tLOCALE_VI\x10\x01\x12\r\n" +
@@ -2781,8 +2930,7 @@ const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\vProductSort\x12\x1c\n" +
 	"\x18PRODUCT_SORT_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17PRODUCT_SORT_PRICE_DESC\x10\x01\x12\x1b\n" +
-	"\x17PRODUCT_SORT_BESTSELLER\x10\x022\xae\n" +
-	"\n" +
+	"\x17PRODUCT_SORT_BESTSELLER\x10\x022\x8d\v\n" +
 	"\x0eCatalogService\x12K\n" +
 	"\n" +
 	"GetProduct\x12\x1d.catalog.v1.GetProductRequest\x1a\x1e.catalog.v1.GetProductResponse\x12]\n" +
@@ -2792,7 +2940,8 @@ const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\x0eSearchProducts\x12!.catalog.v1.SearchProductsRequest\x1a\".catalog.v1.SearchProductsResponse\x12T\n" +
 	"\rGetCategories\x12 .catalog.v1.GetCategoriesRequest\x1a!.catalog.v1.GetCategoriesResponse\x12W\n" +
 	"\x0eListCategories\x12!.catalog.v1.ListCategoriesRequest\x1a\".catalog.v1.ListCategoriesResponse\x12]\n" +
-	"\x10GetRatingSummary\x12#.catalog.v1.GetRatingSummaryRequest\x1a$.catalog.v1.GetRatingSummaryResponse\x12H\n" +
+	"\x10GetRatingSummary\x12#.catalog.v1.GetRatingSummaryRequest\x1a$.catalog.v1.GetRatingSummaryResponse\x12]\n" +
+	"\x10GetProductImages\x12#.catalog.v1.GetProductImagesRequest\x1a$.catalog.v1.GetProductImagesResponse\x12H\n" +
 	"\tGetPrices\x12\x1c.catalog.v1.GetPricesRequest\x1a\x1d.catalog.v1.GetPricesResponse\x12Z\n" +
 	"\x0fGetAvailability\x12\".catalog.v1.GetAvailabilityRequest\x1a#.catalog.v1.GetAvailabilityResponse\x12B\n" +
 	"\aReserve\x12\x1a.catalog.v1.ReserveRequest\x1a\x1b.catalog.v1.ReserveResponse\x12B\n" +
@@ -2818,7 +2967,7 @@ func file_catalog_v1_catalog_proto_rawDescGZIP() []byte {
 }
 
 var file_catalog_v1_catalog_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_catalog_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 42)
+var file_catalog_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
 var file_catalog_v1_catalog_proto_goTypes = []any{
 	(Locale)(0),                       // 0: catalog.v1.Locale
 	(PriceSource)(0),                  // 1: catalog.v1.PriceSource
@@ -2866,7 +3015,10 @@ var file_catalog_v1_catalog_proto_goTypes = []any{
 	(*CommitResponse)(nil),            // 43: catalog.v1.CommitResponse
 	(*RestockRequest)(nil),            // 44: catalog.v1.RestockRequest
 	(*RestockResponse)(nil),           // 45: catalog.v1.RestockResponse
-	(*timestamppb.Timestamp)(nil),     // 46: google.protobuf.Timestamp
+	(*GetProductImagesRequest)(nil),   // 46: catalog.v1.GetProductImagesRequest
+	(*ProductImages)(nil),             // 47: catalog.v1.ProductImages
+	(*GetProductImagesResponse)(nil),  // 48: catalog.v1.GetProductImagesResponse
+	(*timestamppb.Timestamp)(nil),     // 49: google.protobuf.Timestamp
 }
 var file_catalog_v1_catalog_proto_depIdxs = []int32{
 	0,  // 0: catalog.v1.LocalizedSlug.locale:type_name -> catalog.v1.Locale
@@ -2877,7 +3029,7 @@ var file_catalog_v1_catalog_proto_depIdxs = []int32{
 	0,  // 5: catalog.v1.Category.locale:type_name -> catalog.v1.Locale
 	4,  // 6: catalog.v1.Category.slugs:type_name -> catalog.v1.LocalizedSlug
 	1,  // 7: catalog.v1.SkuPrice.source:type_name -> catalog.v1.PriceSource
-	46, // 8: catalog.v1.SkuPrice.valid_until:type_name -> google.protobuf.Timestamp
+	49, // 8: catalog.v1.SkuPrice.valid_until:type_name -> google.protobuf.Timestamp
 	0,  // 9: catalog.v1.GetProductRequest.locale:type_name -> catalog.v1.Locale
 	5,  // 10: catalog.v1.GetProductResponse.product:type_name -> catalog.v1.Product
 	0,  // 11: catalog.v1.GetProductBySlugRequest.locale:type_name -> catalog.v1.Locale
@@ -2899,45 +3051,48 @@ var file_catalog_v1_catalog_proto_depIdxs = []int32{
 	28, // 27: catalog.v1.GetAvailabilityResponse.availability:type_name -> catalog.v1.SkuAvailability
 	32, // 28: catalog.v1.ReserveRequest.lines:type_name -> catalog.v1.StockLine
 	35, // 29: catalog.v1.ScheduleFlashSaleRequest.items:type_name -> catalog.v1.FlashSalePrice
-	46, // 30: catalog.v1.ScheduleFlashSaleRequest.starts_at:type_name -> google.protobuf.Timestamp
-	46, // 31: catalog.v1.ScheduleFlashSaleRequest.ends_at:type_name -> google.protobuf.Timestamp
-	10, // 32: catalog.v1.CatalogService.GetProduct:input_type -> catalog.v1.GetProductRequest
-	12, // 33: catalog.v1.CatalogService.GetProductBySlug:input_type -> catalog.v1.GetProductBySlugRequest
-	14, // 34: catalog.v1.CatalogService.GetProducts:input_type -> catalog.v1.GetProductsRequest
-	16, // 35: catalog.v1.CatalogService.ListProducts:input_type -> catalog.v1.ListProductsRequest
-	19, // 36: catalog.v1.CatalogService.SearchProducts:input_type -> catalog.v1.SearchProductsRequest
-	21, // 37: catalog.v1.CatalogService.GetCategories:input_type -> catalog.v1.GetCategoriesRequest
-	23, // 38: catalog.v1.CatalogService.ListCategories:input_type -> catalog.v1.ListCategoriesRequest
-	30, // 39: catalog.v1.CatalogService.GetRatingSummary:input_type -> catalog.v1.GetRatingSummaryRequest
-	25, // 40: catalog.v1.CatalogService.GetPrices:input_type -> catalog.v1.GetPricesRequest
-	27, // 41: catalog.v1.CatalogService.GetAvailability:input_type -> catalog.v1.GetAvailabilityRequest
-	33, // 42: catalog.v1.CatalogService.Reserve:input_type -> catalog.v1.ReserveRequest
-	40, // 43: catalog.v1.CatalogService.Release:input_type -> catalog.v1.ReleaseRequest
-	42, // 44: catalog.v1.CatalogService.Commit:input_type -> catalog.v1.CommitRequest
-	44, // 45: catalog.v1.CatalogService.Restock:input_type -> catalog.v1.RestockRequest
-	36, // 46: catalog.v1.CatalogService.ScheduleFlashSale:input_type -> catalog.v1.ScheduleFlashSaleRequest
-	38, // 47: catalog.v1.CatalogService.EndFlashSale:input_type -> catalog.v1.EndFlashSaleRequest
-	11, // 48: catalog.v1.CatalogService.GetProduct:output_type -> catalog.v1.GetProductResponse
-	13, // 49: catalog.v1.CatalogService.GetProductBySlug:output_type -> catalog.v1.GetProductBySlugResponse
-	15, // 50: catalog.v1.CatalogService.GetProducts:output_type -> catalog.v1.GetProductsResponse
-	18, // 51: catalog.v1.CatalogService.ListProducts:output_type -> catalog.v1.ListProductsResponse
-	20, // 52: catalog.v1.CatalogService.SearchProducts:output_type -> catalog.v1.SearchProductsResponse
-	22, // 53: catalog.v1.CatalogService.GetCategories:output_type -> catalog.v1.GetCategoriesResponse
-	24, // 54: catalog.v1.CatalogService.ListCategories:output_type -> catalog.v1.ListCategoriesResponse
-	31, // 55: catalog.v1.CatalogService.GetRatingSummary:output_type -> catalog.v1.GetRatingSummaryResponse
-	26, // 56: catalog.v1.CatalogService.GetPrices:output_type -> catalog.v1.GetPricesResponse
-	29, // 57: catalog.v1.CatalogService.GetAvailability:output_type -> catalog.v1.GetAvailabilityResponse
-	34, // 58: catalog.v1.CatalogService.Reserve:output_type -> catalog.v1.ReserveResponse
-	41, // 59: catalog.v1.CatalogService.Release:output_type -> catalog.v1.ReleaseResponse
-	43, // 60: catalog.v1.CatalogService.Commit:output_type -> catalog.v1.CommitResponse
-	45, // 61: catalog.v1.CatalogService.Restock:output_type -> catalog.v1.RestockResponse
-	37, // 62: catalog.v1.CatalogService.ScheduleFlashSale:output_type -> catalog.v1.ScheduleFlashSaleResponse
-	39, // 63: catalog.v1.CatalogService.EndFlashSale:output_type -> catalog.v1.EndFlashSaleResponse
-	48, // [48:64] is the sub-list for method output_type
-	32, // [32:48] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	49, // 30: catalog.v1.ScheduleFlashSaleRequest.starts_at:type_name -> google.protobuf.Timestamp
+	49, // 31: catalog.v1.ScheduleFlashSaleRequest.ends_at:type_name -> google.protobuf.Timestamp
+	47, // 32: catalog.v1.GetProductImagesResponse.images:type_name -> catalog.v1.ProductImages
+	10, // 33: catalog.v1.CatalogService.GetProduct:input_type -> catalog.v1.GetProductRequest
+	12, // 34: catalog.v1.CatalogService.GetProductBySlug:input_type -> catalog.v1.GetProductBySlugRequest
+	14, // 35: catalog.v1.CatalogService.GetProducts:input_type -> catalog.v1.GetProductsRequest
+	16, // 36: catalog.v1.CatalogService.ListProducts:input_type -> catalog.v1.ListProductsRequest
+	19, // 37: catalog.v1.CatalogService.SearchProducts:input_type -> catalog.v1.SearchProductsRequest
+	21, // 38: catalog.v1.CatalogService.GetCategories:input_type -> catalog.v1.GetCategoriesRequest
+	23, // 39: catalog.v1.CatalogService.ListCategories:input_type -> catalog.v1.ListCategoriesRequest
+	30, // 40: catalog.v1.CatalogService.GetRatingSummary:input_type -> catalog.v1.GetRatingSummaryRequest
+	46, // 41: catalog.v1.CatalogService.GetProductImages:input_type -> catalog.v1.GetProductImagesRequest
+	25, // 42: catalog.v1.CatalogService.GetPrices:input_type -> catalog.v1.GetPricesRequest
+	27, // 43: catalog.v1.CatalogService.GetAvailability:input_type -> catalog.v1.GetAvailabilityRequest
+	33, // 44: catalog.v1.CatalogService.Reserve:input_type -> catalog.v1.ReserveRequest
+	40, // 45: catalog.v1.CatalogService.Release:input_type -> catalog.v1.ReleaseRequest
+	42, // 46: catalog.v1.CatalogService.Commit:input_type -> catalog.v1.CommitRequest
+	44, // 47: catalog.v1.CatalogService.Restock:input_type -> catalog.v1.RestockRequest
+	36, // 48: catalog.v1.CatalogService.ScheduleFlashSale:input_type -> catalog.v1.ScheduleFlashSaleRequest
+	38, // 49: catalog.v1.CatalogService.EndFlashSale:input_type -> catalog.v1.EndFlashSaleRequest
+	11, // 50: catalog.v1.CatalogService.GetProduct:output_type -> catalog.v1.GetProductResponse
+	13, // 51: catalog.v1.CatalogService.GetProductBySlug:output_type -> catalog.v1.GetProductBySlugResponse
+	15, // 52: catalog.v1.CatalogService.GetProducts:output_type -> catalog.v1.GetProductsResponse
+	18, // 53: catalog.v1.CatalogService.ListProducts:output_type -> catalog.v1.ListProductsResponse
+	20, // 54: catalog.v1.CatalogService.SearchProducts:output_type -> catalog.v1.SearchProductsResponse
+	22, // 55: catalog.v1.CatalogService.GetCategories:output_type -> catalog.v1.GetCategoriesResponse
+	24, // 56: catalog.v1.CatalogService.ListCategories:output_type -> catalog.v1.ListCategoriesResponse
+	31, // 57: catalog.v1.CatalogService.GetRatingSummary:output_type -> catalog.v1.GetRatingSummaryResponse
+	48, // 58: catalog.v1.CatalogService.GetProductImages:output_type -> catalog.v1.GetProductImagesResponse
+	26, // 59: catalog.v1.CatalogService.GetPrices:output_type -> catalog.v1.GetPricesResponse
+	29, // 60: catalog.v1.CatalogService.GetAvailability:output_type -> catalog.v1.GetAvailabilityResponse
+	34, // 61: catalog.v1.CatalogService.Reserve:output_type -> catalog.v1.ReserveResponse
+	41, // 62: catalog.v1.CatalogService.Release:output_type -> catalog.v1.ReleaseResponse
+	43, // 63: catalog.v1.CatalogService.Commit:output_type -> catalog.v1.CommitResponse
+	45, // 64: catalog.v1.CatalogService.Restock:output_type -> catalog.v1.RestockResponse
+	37, // 65: catalog.v1.CatalogService.ScheduleFlashSale:output_type -> catalog.v1.ScheduleFlashSaleResponse
+	39, // 66: catalog.v1.CatalogService.EndFlashSale:output_type -> catalog.v1.EndFlashSaleResponse
+	50, // [50:67] is the sub-list for method output_type
+	33, // [33:50] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_catalog_proto_init() }
@@ -2954,7 +3109,7 @@ func file_catalog_v1_catalog_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_catalog_proto_rawDesc), len(file_catalog_v1_catalog_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   42,
+			NumMessages:   45,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

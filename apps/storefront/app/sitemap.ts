@@ -6,8 +6,15 @@ import { gateway } from "@/lib/api/gateway";
 import { gqlLocale } from "@/lib/api/catalog";
 import { ArticlesQuery, SitemapProductsQuery } from "@/lib/api/queries";
 import { absoluteUrl } from "@/lib/site";
+import { INFO_SLUGS } from "./[locale]/info/content";
 
-const STATIC_PATHS = ["/", "/catalog", "/article", "/terms"];
+const STATIC_PATHS = [
+  "/",
+  "/catalog",
+  "/article",
+  "/terms",
+  ...INFO_SLUGS.map((s) => `/info/${s}`),
+];
 // A sitemap holds at most 50,000 URLs: stop well before (2 locales × 100 pages × 100).
 const MAX_PAGES = 100;
 

@@ -269,3 +269,16 @@ func everyLocale(found []model.LocalizedSlug) []model.LocalizedSlug {
 	}
 	return out
 }
+
+// Images returns the storage keys of each product's images, first one first; a product with none is absent.
+func (r *Products) Images(ctx context.Context, ids []string) (map[string][]string, error) {
+	rows, err := r.q.ProductImages(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("product images: %w", err)
+	}
+	out := map[string][]string{}
+	for _, row := range rows {
+		out[row.ProductID] = append(out[row.ProductID], row.StorageKey)
+	}
+	return out, nil
+}

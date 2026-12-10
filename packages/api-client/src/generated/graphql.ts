@@ -36,6 +36,12 @@ export type ArticleBlockType =
   | 'QUOTE'
   | 'TEXT';
 
+/** Who a product is for. */
+export type Audience =
+  | 'BABY'
+  | 'MOTHER'
+  | 'PREGNANCY';
+
 /** Why a cart change was refused. Nothing was changed. */
 export type CartUserErrorCode =
   /** The cart already has 50 lines. */
@@ -168,18 +174,31 @@ export type PaymentMethod =
   /** Only in an answer: the order costs nothing after its voucher, so nothing is paid and it is CONFIRMED at once. Not accepted as input. */
   | 'ZERO_TOTAL';
 
+/** All fields are optional; the ones given all apply. */
+export type ProductFilter = {
+  /** Start of the age window in months; give it with `ageToMonths` (0 <= from < to <= 32767). Keeps baby products whose age range overlaps [from, to), those without an upper limit included; mother and pregnancy products never match. */
+  ageFromMonths?: number | null | undefined;
+  /** End (excluded) of the age window in months. */
+  ageToMonths?: number | null | undefined;
+  audience?: Audience | null | undefined;
+  /** VND, inclusive. */
+  maxPrice?: number | null | undefined;
+  /** VND, inclusive. */
+  minPrice?: number | null | undefined;
+};
+
 export type WishlistUserErrorCode =
   /** The wishlist already holds 200 products. */
   | 'LIMIT_REACHED';
 
-export type ProductCardFragment = { id: string, name: string, slug: string, listingPrice: number, ageMinMonths: number, ageMaxMonths: number | null, isVietnamese: boolean, brand: { name: string }, skus: Array<{ id: string, isActive: boolean, price: number | null }> };
+export type ProductCardFragment = { id: string, name: string, slug: string, listingPrice: number, ageMinMonths: number, ageMaxMonths: number | null, isVietnamese: boolean, images: Array<string>, brand: { name: string }, skus: Array<{ id: string, isActive: boolean, price: number | null }> };
 
 export type HomeQueryVariables = Exact<{
   locale: Locale;
 }>;
 
 
-export type HomeQuery = { products: { nodes: Array<{ id: string, name: string, slug: string, listingPrice: number, ageMinMonths: number, ageMaxMonths: number | null, isVietnamese: boolean, brand: { name: string }, skus: Array<{ id: string, isActive: boolean, price: number | null }> }> }, categories: Array<{ id: string, parentId: string | null, name: string, slug: string }> };
+export type HomeQuery = { products: { nodes: Array<{ id: string, name: string, slug: string, listingPrice: number, ageMinMonths: number, ageMaxMonths: number | null, isVietnamese: boolean, images: Array<string>, brand: { name: string }, skus: Array<{ id: string, isActive: boolean, price: number | null }> }> }, categories: Array<{ id: string, parentId: string | null, name: string, slug: string }> };
 
 export type RatingSummaryQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -198,10 +217,11 @@ export type CatalogQueryVariables = Exact<{
   first: number;
   after?: string | null | undefined;
   categoryId?: string | number | null | undefined;
+  filter?: ProductFilter | null | undefined;
 }>;
 
 
-export type CatalogQuery = { products: { nodes: Array<{ id: string, name: string, slug: string, listingPrice: number, ageMinMonths: number, ageMaxMonths: number | null, isVietnamese: boolean, brand: { name: string }, skus: Array<{ id: string, isActive: boolean, price: number | null }> }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } };
+export type CatalogQuery = { products: { nodes: Array<{ id: string, name: string, slug: string, listingPrice: number, ageMinMonths: number, ageMaxMonths: number | null, isVietnamese: boolean, images: Array<string>, brand: { name: string }, skus: Array<{ id: string, isActive: boolean, price: number | null }> }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } };
 
 export type ProductQueryVariables = Exact<{
   slug: string;
@@ -209,7 +229,7 @@ export type ProductQueryVariables = Exact<{
 }>;
 
 
-export type ProductQuery = { product: { id: string, name: string, slug: string, description: string, listingPrice: number, ageMinMonths: number, ageMaxMonths: number | null, isVietnamese: boolean, isOrganic: boolean, isBpaFree: boolean, slugs: Array<{ locale: Locale, slug: string }>, brand: { name: string }, category: { id: string, name: string, slug: string } | null, skus: Array<{ id: string, code: string, variantLabel: string, isActive: boolean, price: number | null }> } | null };
+export type ProductQuery = { product: { id: string, name: string, slug: string, description: string, listingPrice: number, ageMinMonths: number, ageMaxMonths: number | null, isVietnamese: boolean, isOrganic: boolean, isBpaFree: boolean, images: Array<string>, slugs: Array<{ locale: Locale, slug: string }>, brand: { name: string }, category: { id: string, name: string, slug: string } | null, skus: Array<{ id: string, code: string, variantLabel: string, isActive: boolean, price: number | null }> } | null };
 
 export type SearchQueryVariables = Exact<{
   locale: Locale;
@@ -217,7 +237,7 @@ export type SearchQueryVariables = Exact<{
 }>;
 
 
-export type SearchQuery = { search: { nodes: Array<{ id: string, name: string, slug: string, listingPrice: number, ageMinMonths: number, ageMaxMonths: number | null, isVietnamese: boolean, brand: { name: string }, skus: Array<{ id: string, isActive: boolean, price: number | null }> }> } };
+export type SearchQuery = { search: { nodes: Array<{ id: string, name: string, slug: string, listingPrice: number, ageMinMonths: number, ageMaxMonths: number | null, isVietnamese: boolean, images: Array<string>, brand: { name: string }, skus: Array<{ id: string, isActive: boolean, price: number | null }> }> } };
 
 export type ArticleCardFragment = { id: string, slug: string, title: string, excerpt: string, publishedAt: string, readMinutes: number, tag: { slug: string, name: string } | null };
 
@@ -404,7 +424,7 @@ export type WishlistQueryVariables = Exact<{
 }>;
 
 
-export type WishlistQuery = { viewer: { wishlist: Array<{ id: string, name: string, slug: string, listingPrice: number, ageMinMonths: number, ageMaxMonths: number | null, isVietnamese: boolean, brand: { name: string }, skus: Array<{ id: string, isActive: boolean, price: number | null }> }> } | null };
+export type WishlistQuery = { viewer: { wishlist: Array<{ id: string, name: string, slug: string, listingPrice: number, ageMinMonths: number, ageMaxMonths: number | null, isVietnamese: boolean, images: Array<string>, brand: { name: string }, skus: Array<{ id: string, isActive: boolean, price: number | null }> }> } | null };
 
 export type AddToWishlistMutationVariables = Exact<{
   productId: string | number;
@@ -465,6 +485,7 @@ export const ProductCardFragmentDoc = new TypedDocumentString(`
   ageMinMonths
   ageMaxMonths
   isVietnamese
+  images
   skus {
     id
     isActive
@@ -531,12 +552,12 @@ export const CartFieldsFragmentDoc = new TypedDocumentString(`
   }
 }
     `, {"fragmentName":"CartFields"}) as unknown as TypedDocumentString<CartFieldsFragment, unknown>;
-export const HomeDocument = {"__meta__":{"hash":"234f5cbe022865ce7c8ed7a7dc078cf63f70689f48805a301f8eb2b72d01e7b3"}} as unknown as TypedDocumentString<HomeQuery, HomeQueryVariables>;
+export const HomeDocument = {"__meta__":{"hash":"8e59c3f7cf935c28b6ee0ad710e180aab5136300e6af0c1f06b85e38e866ba0e"}} as unknown as TypedDocumentString<HomeQuery, HomeQueryVariables>;
 export const RatingSummaryDocument = {"__meta__":{"hash":"55af58d30c8d008d14205a511c2531004def35588b8ddcd5a1a3d9fd55353c8a"}} as unknown as TypedDocumentString<RatingSummaryQuery, RatingSummaryQueryVariables>;
 export const CategoriesDocument = {"__meta__":{"hash":"6681968ab758e17baa9fa598f6e0d76bb7baf11a538af83cdf8020925be0965c"}} as unknown as TypedDocumentString<CategoriesQuery, CategoriesQueryVariables>;
-export const CatalogDocument = {"__meta__":{"hash":"0a629da8af01c6d2aedd339c3073500368e2bba6b45315f0e5169113150991e1"}} as unknown as TypedDocumentString<CatalogQuery, CatalogQueryVariables>;
-export const ProductDocument = {"__meta__":{"hash":"a3ad5e37ca320f58fae95d99a8d12254e2142a7568dd8e24e9fcb35278493321"}} as unknown as TypedDocumentString<ProductQuery, ProductQueryVariables>;
-export const SearchDocument = {"__meta__":{"hash":"2ff80f8f3178695ff24abe41af695b7244b33f945dae2e3bf80d539224681598"}} as unknown as TypedDocumentString<SearchQuery, SearchQueryVariables>;
+export const CatalogDocument = {"__meta__":{"hash":"7201fc5695f3e5a10675b51766cb22a32ed901af8dd26ae26aa16c79a83392de"}} as unknown as TypedDocumentString<CatalogQuery, CatalogQueryVariables>;
+export const ProductDocument = {"__meta__":{"hash":"7fbfb33bae727337b212381871ff10ecd4c1814e84b4482d66829dadbe5c5453"}} as unknown as TypedDocumentString<ProductQuery, ProductQueryVariables>;
+export const SearchDocument = {"__meta__":{"hash":"52b7ae8621d9573fd13129cc4386a65c0f903d02b465533e31056427214e5836"}} as unknown as TypedDocumentString<SearchQuery, SearchQueryVariables>;
 export const ArticlesDocument = {"__meta__":{"hash":"65e89d5d104696f667580c14c454e56db61f83c9680bee72d0eca3c9ebb3dc11"}} as unknown as TypedDocumentString<ArticlesQuery, ArticlesQueryVariables>;
 export const ArticleDocument = {"__meta__":{"hash":"4e571889bd8684305af249f20c8f57a7fc26302b5bdbc53e5ee0e8b9514cbf57"}} as unknown as TypedDocumentString<ArticleQuery, ArticleQueryVariables>;
 export const SitemapProductsDocument = {"__meta__":{"hash":"df22f4db1e2fc9bb72ad6aae942d5db80dc92c2222e8123af597bcb364c17b8b"}} as unknown as TypedDocumentString<SitemapProductsQuery, SitemapProductsQueryVariables>;
@@ -560,7 +581,7 @@ export const AddToCartDocument = {"__meta__":{"hash":"2e2ebab4f5140aa26ed1ad5357
 export const SetCartItemQtyDocument = {"__meta__":{"hash":"a20e7b16fbe59462951790a5cedcb42596473e2340c7c0d2450189195d00eca4"}} as unknown as TypedDocumentString<SetCartItemQtyMutation, SetCartItemQtyMutationVariables>;
 export const RemoveCartItemDocument = {"__meta__":{"hash":"41766741a4a349e96474253b0f8da72a06c0d8f9d560accf1026c4cb1c5e37ad"}} as unknown as TypedDocumentString<RemoveCartItemMutation, RemoveCartItemMutationVariables>;
 export const MergeCartDocument = {"__meta__":{"hash":"e6fd779deac549ee81597b7565834d2c67a51ab26c5422d309a6decca698c78f"}} as unknown as TypedDocumentString<MergeCartMutation, MergeCartMutationVariables>;
-export const WishlistDocument = {"__meta__":{"hash":"90f9ff8ab76993f51f8eb619f4c5d88861f3f6c9fa43c3dcd638d8fd71307cf2"}} as unknown as TypedDocumentString<WishlistQuery, WishlistQueryVariables>;
+export const WishlistDocument = {"__meta__":{"hash":"d3e9191466026c648c3972a1283a96b1a5d2ae197906910cb6217d6367c0746d"}} as unknown as TypedDocumentString<WishlistQuery, WishlistQueryVariables>;
 export const AddToWishlistDocument = {"__meta__":{"hash":"59fb57689fa184482771b154e795a5c09029446bd7442b4efc2b7d5824c99b2c"}} as unknown as TypedDocumentString<AddToWishlistMutation, AddToWishlistMutationVariables>;
 export const RemoveFromWishlistDocument = {"__meta__":{"hash":"798dcaaa86915c0e853143b9d93ee5d1433014af7f1663a6f9e664a99d4d73f6"}} as unknown as TypedDocumentString<RemoveFromWishlistMutation, RemoveFromWishlistMutationVariables>;
 export const CreateOrderDocument = {"__meta__":{"hash":"f0d0caf518fd6817e592595259fb3242d93f583eb32220ca359825107dfefc6e"}} as unknown as TypedDocumentString<CreateOrderMutation, CreateOrderMutationVariables>;

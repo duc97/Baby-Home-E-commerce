@@ -24,6 +24,7 @@ var Allow = map[string][]string{
 	catalogv1connect.CatalogServiceGetCategoriesProcedure:     {"gateway", "order"},
 	catalogv1connect.CatalogServiceListCategoriesProcedure:    {"gateway", "order"},
 	catalogv1connect.CatalogServiceGetRatingSummaryProcedure:  {"gateway", "order"},
+	catalogv1connect.CatalogServiceGetProductImagesProcedure:  {"gateway"},
 	catalogv1connect.CatalogServiceGetPricesProcedure:         {"gateway", "order", "cart"},
 	catalogv1connect.CatalogServiceGetAvailabilityProcedure:   {"cart"},
 	catalogv1connect.CatalogServiceReserveProcedure:           {"order"},

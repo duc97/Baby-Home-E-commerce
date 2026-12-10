@@ -5,15 +5,15 @@ interface ProductGridProps {
   products: Product[];
 }
 
-/** Same grid-template-columns as _prototype's `.grid-products` — plain CSS
- * Grid auto-fill, so the 1440px/360px reflow behavior is identical without
- * any media query or JS. */
+/** Columns follow the width the grid gets, not the screen: two under 576px, three up to 768px, then four (the catalog's sidebar takes part of the screen). */
 export function ProductGrid({ products }: ProductGridProps) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-6">
-      {products.map((product) => (
-        <ProductCard key={product.id} product={product} />
-      ))}
+    <div className="@container">
+      <div className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @xl:gap-4 @3xl:grid-cols-4 @3xl:gap-5">
+        {products.map((product) => (
+          <ProductCard key={product.id} product={product} />
+        ))}
+      </div>
     </div>
   );
 }

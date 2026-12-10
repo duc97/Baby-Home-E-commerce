@@ -35,6 +35,9 @@ ENTRY='EDGE_SECRET=$(head -1 /run/secrets/envoy/edge_secret); [ -n "$EDGE_SECRET
 admin() { # <container> : the same stand-in as the network alias `admin` on :3000 (the staff app)
   docker run -d --name "$1" --network "$NET" --network-alias admin -e API_PORT=3000 -e WHO=admin -v "$INFRA/envoy/test/fake-gateway.py:/fake.py:ro" "$PY_IMAGE" python /fake.py >/dev/null
 }
+media() { # <container> : the same stand-in as the network alias `media` on :8080 (the image files)
+  docker run -d --name "$1" --network "$NET" --network-alias media -e API_PORT=8080 -e WHO=media -v "$INFRA/envoy/test/fake-gateway.py:/fake.py:ro" "$PY_IMAGE" python /fake.py >/dev/null
+}
 envoy() { # <container> <config> [secret file]
   docker run -d --name "$1" --network "$NET" --user 101:101 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
     -m 192m --pids-limit 256 -v "$2:/etc/envoy/envoy.yaml:ro" -v "${3:-$TMP/secret}:/run/secrets/envoy/edge_secret:ro" \
@@ -63,13 +66,14 @@ docker rm -f "$NET-envoy3" >/dev/null
 gateway "$NET-gw"
 storefront "$NET-sf"
 admin "$NET-adm"
+media "$NET-media"
 envoy "$NET-envoy" "$INFRA/envoy/envoy.yaml"
 waitfor '[[ "$(stat cluster.gateway.membership_healthy)" == 1 ]]' 40
 check "Envoy marks the gateway healthy through its ops port /readyz" $?
 waitfor '[[ "$(stat cluster.storefront.membership_healthy)" == 1 ]]' 40
 check "Envoy marks the storefront healthy through /healthz" $?
-waitfor '[[ "$(stat cluster.staff_api.membership_healthy)" == 1 && "$(stat cluster.admin.membership_healthy)" == 1 ]]' 40
-check "Envoy marks the staff-api (gateway :8082) and the admin app healthy" $?
+waitfor '[[ "$(stat cluster.staff_api.membership_healthy)" == 1 && "$(stat cluster.admin.membership_healthy)" == 1 && "$(stat cluster.media.membership_healthy)" == 1 ]]' 40
+check "Envoy marks the staff-api (gateway :8082), the admin app and the image server healthy" $?
 
 # --- headers and IP ---
 body=$(curl_in -H 'X-Edge-Secret: evil' -H 'CF-Connecting-IP: 198.51.100.7' http://127.0.0.1:8080/api/graphql)
@@ -92,6 +96,9 @@ body=$(curl_in -H 'X-Edge-Secret: evil' -H 'CF-Connecting-IP: 198.51.100.7' http
 [[ "$body" == *'"who": "staff"'* && "$body" == *'"x-edge-secret": "'$SECRET'"'* && "$body" == *'"cf-connecting-ip": "198.51.100.7"'* ]]; check "/admin/api/* reaches the staff-api with the real edge secret and the shopper's address" $?
 body=$(curl_in -H 'X-Edge-Secret: evil' http://127.0.0.1:8080/admin/vi/sign-in)
 [[ "$body" == *'"who": "admin"'* && "$body" != *x-edge-secret* ]]; check "/admin/* reaches the staff app, without a client's X-Edge-Secret" $?
+body=$(curl_in -H 'X-Edge-Secret: evil' http://127.0.0.1:8080/media/products/p1/a.jpg)
+[[ "$body" == *'"who": "media"'* && "$body" == *'"path": "/media/products/p1/a.jpg"'* && "$body" != *x-edge-secret* ]]; check "/media/* reaches the image server, without a client's X-Edge-Secret" $?
+[[ "$(curl_in http://127.0.0.1:8080/mediafiles)" == *'"who": "storefront"'* ]]; check "/mediafiles is not /media: the storefront" $?
 [[ "$(curl_in http://127.0.0.1:8080/administrator)" == *'"who": "storefront"'* ]]; check "/administrator is not /admin: the storefront" $?
 # Browser hardening headers on pages (docs/admin-security-plan.md P1): added by Envoy; no service worker.
 for path in / /vi/account /admin/vi; do

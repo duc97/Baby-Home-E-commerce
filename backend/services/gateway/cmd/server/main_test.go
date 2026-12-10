@@ -87,6 +87,10 @@ func (s *stub) SearchProducts(context.Context, *connect.Request[catalogv1.Search
 }
 
 // Both category RPCs answer the one category every product belongs to.
+func (s *stub) GetProductImages(context.Context, *connect.Request[catalogv1.GetProductImagesRequest]) (*connect.Response[catalogv1.GetProductImagesResponse], error) {
+	return connect.NewResponse(&catalogv1.GetProductImagesResponse{}), nil
+}
+
 func (s *stub) GetRatingSummary(context.Context, *connect.Request[catalogv1.GetRatingSummaryRequest]) (*connect.Response[catalogv1.GetRatingSummaryResponse], error) {
 	return connect.NewResponse(&catalogv1.GetRatingSummaryResponse{RatingSum: 14, RatingCount: 3}), nil
 }

@@ -79,6 +79,10 @@ func (f *fakeCatalog) GetRatingSummary(context.Context) (model.RatingSummary, er
 	return f.ratings, f.err
 }
 
+func (f *fakeCatalog) GetProductImages(context.Context, []string) (map[string][]string, error) {
+	return map[string][]string{"p1": {"products/p1/a.jpg"}}, f.err
+}
+
 func (f *fakeCatalog) GetPrices(context.Context, []string) ([]model.SkuPrice, error) {
 	return f.prices, f.err
 }
@@ -306,6 +310,14 @@ func TestGetRatingSummaryMapsTheTotals(t *testing.T) {
 	c, _ := client(t, &fakeCatalog{ratings: model.RatingSummary{Sum: 14, Count: 3}})
 	resp, err := c.GetRatingSummary(context.Background(), connect.NewRequest(&catalogv1.GetRatingSummaryRequest{}))
 	if err != nil || resp.Msg.GetRatingSum() != 14 || resp.Msg.GetRatingCount() != 3 {
+		t.Errorf("resp = %v, %v", resp, err)
+	}
+}
+
+func TestGetProductImagesMapsTheKeys(t *testing.T) {
+	c, _ := client(t, &fakeCatalog{})
+	resp, err := c.GetProductImages(context.Background(), connect.NewRequest(&catalogv1.GetProductImagesRequest{ProductIds: []string{"p1"}}))
+	if err != nil || len(resp.Msg.GetImages()) != 1 || resp.Msg.GetImages()[0].GetStorageKeys()[0] != "products/p1/a.jpg" {
 		t.Errorf("resp = %v, %v", resp, err)
 	}
 }

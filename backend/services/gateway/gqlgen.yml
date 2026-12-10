@@ -48,6 +48,7 @@ models:
       slugs: {resolver: true}
       skus: {resolver: true}
       category: {resolver: true}
+      images: {resolver: true}
       rating: {resolver: true}
       reviews: {resolver: true}
     extraFields:

@@ -211,7 +211,7 @@ func (c *crawler) crawl(pageURL, imgDir string) (crawled, error) {
 		return crawled{}, errors.New("no schema.org/Product on the page")
 	}
 	rec := crawled{product: p, URL: pageURL, CrawledAt: time.Now().UTC()}
-	if err := os.MkdirAll(imgDir, 0o750); err != nil {
+	if err := os.MkdirAll(imgDir, 0o755); err != nil { //nolint:gosec // product images are public files: the image server runs as another user (infra media)
 		return crawled{}, err
 	}
 	pageHost := ""
@@ -237,7 +237,7 @@ func (c *crawler) crawl(pageURL, imgDir string) (crawled, error) {
 			continue
 		}
 		file := filepath.Join(imgDir, fmt.Sprintf("%d%s", i+1, ext))
-		if err := os.WriteFile(file, data, 0o600); err != nil {
+		if err := os.WriteFile(file, data, 0o644); err != nil { //nolint:gosec // as above
 			return crawled{}, err
 		}
 		rec.Files = append(rec.Files, file)

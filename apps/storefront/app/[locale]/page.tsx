@@ -5,6 +5,7 @@ import { getLatestArticles } from "@/lib/api/content";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { getLocaleAlternates } from "@/i18n/navigation";
 import { Hero } from "./_sections/Hero";
+import { AgeShortcuts } from "./_sections/AgeShortcuts";
 import { CategoryGrid } from "./_sections/CategoryGrid";
 import { FeaturedProducts } from "./_sections/FeaturedProducts";
 import { TrustGrid } from "./_sections/TrustGrid";
@@ -29,6 +30,7 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
   return (
     <>
       <Hero rating={rating} />
+      <AgeShortcuts />
       <CategoryGrid categories={categories} />
       <FeaturedProducts products={products} />
 

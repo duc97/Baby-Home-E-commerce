@@ -34,6 +34,9 @@ service CatalogService {
   // GetRatingSummary totals the ratings of every active product, for the storefront's headline
   // figure: both zero while nobody has rated anything.
   rpc GetRatingSummary(GetRatingSummaryRequest) returns (GetRatingSummaryResponse);
+  // GetProductImages returns the storage keys of the products' images, first one first (at most 100 ids). A
+  // product with no image is left out. The key is not a URL: the caller joins it to where the files are served.
+  rpc GetProductImages(GetProductImagesRequest) returns (GetProductImagesResponse);
   // GetPrices returns the price to charge now — the one place prices are computed: the
   // price schedule in effect if any, else the SKU's regular price (docs/backend-plan.md
   // §5.5). cart calls it at add-to-cart, order at checkout. At most 100 SKU ids; unknown
@@ -368,3 +371,16 @@ message RestockRequest {
 }
 
 message RestockResponse {}
+
+message GetProductImagesRequest {
+  repeated string product_ids = 1;
+}
+
+message ProductImages {
+  string product_id = 1;
+  repeated string storage_keys = 2;
+}
+
+message GetProductImagesResponse {
+  repeated ProductImages images = 1;
+}

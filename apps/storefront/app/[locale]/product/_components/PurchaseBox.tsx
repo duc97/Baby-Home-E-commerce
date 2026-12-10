@@ -6,6 +6,7 @@ import { Button, LinkButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useFormatVnd } from "@/components/ui/Price";
 import { useCart } from "@/lib/use-cart";
+import { flyToCart } from "@/lib/fly-to-cart";
 import { WishlistButton } from "./WishlistButton";
 
 interface PurchaseBoxProps {
@@ -28,7 +29,7 @@ export function PurchaseBox({ product, skus }: PurchaseBoxProps) {
   const formatVnd = useFormatVnd();
   const variant = skus[variantIndex];
 
-  async function handleAddToCart() {
+  async function handleAddToCart(button?: HTMLElement) {
     const ok = await add(
       {
         id: variant.id,
@@ -42,6 +43,7 @@ export function PurchaseBox({ product, skus }: PurchaseBoxProps) {
       qty,
     );
     if (!ok) return; // the cart notice says why
+    if (button) flyToCart(button);
     setAdded(true);
     setTimeout(() => setAdded(false), 2000);
   }
@@ -104,7 +106,7 @@ export function PurchaseBox({ product, skus }: PurchaseBoxProps) {
         <Button
           type="button"
           variant="outline"
-          onClick={handleAddToCart}
+          onClick={(e) => void handleAddToCart(e.currentTarget)}
           className="h-14 min-w-[200px] flex-1"
         >
           {added ? t("added") : t("addToCart")}
@@ -113,7 +115,7 @@ export function PurchaseBox({ product, skus }: PurchaseBoxProps) {
           href="/cart"
           variant="primary"
           className="h-14 min-w-[200px] flex-1"
-          onClick={handleAddToCart}
+          onClick={() => void handleAddToCart()}
         >
           {t("buyNow")}
         </LinkButton>

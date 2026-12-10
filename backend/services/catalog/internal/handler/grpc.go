@@ -27,6 +27,7 @@ type CatalogUseCases interface {
 	GetPrices(ctx context.Context, skuIDs []string) ([]model.SkuPrice, error)
 	GetAvailability(ctx context.Context, skuIDs []string) ([]model.StockLine, error)
 	GetRatingSummary(ctx context.Context) (model.RatingSummary, error)
+	GetProductImages(ctx context.Context, ids []string) (map[string][]string, error)
 	Reserve(ctx context.Context, orderID string, lines []model.StockLine) error
 	Release(ctx context.Context, orderID string) error
 	Commit(ctx context.Context, orderID string) error
@@ -47,6 +48,19 @@ var _ catalogv1connect.CatalogServiceHandler = (*CatalogServer)(nil)
 // NewCatalogServer returns the handler.
 func NewCatalogServer(uc CatalogUseCases, logger *slog.Logger) *CatalogServer {
 	return &CatalogServer{uc: uc, log: logger}
+}
+
+// GetProductImages implements CatalogService.GetProductImages.
+func (s *CatalogServer) GetProductImages(ctx context.Context, req *connect.Request[catalogv1.GetProductImagesRequest]) (*connect.Response[catalogv1.GetProductImagesResponse], error) {
+	m, err := s.uc.GetProductImages(ctx, req.Msg.GetProductIds())
+	if err != nil {
+		return nil, toConnect(ctx, s.log, err)
+	}
+	res := &catalogv1.GetProductImagesResponse{}
+	for id, keys := range m {
+		res.Images = append(res.Images, &catalogv1.ProductImages{ProductId: id, StorageKeys: keys})
+	}
+	return connect.NewResponse(res), nil
 }
 
 // GetRatingSummary implements CatalogService.GetRatingSummary.

@@ -31,6 +31,8 @@ type Config struct {
 	// It is not the staff app's API, whatever its name says.
 	AdminAddr string `env:"ADMIN_ADDR" envDefault:":9090"`
 
+	// MediaBaseURL is where product images are served, for the URLs the API returns: "/media" is the edge's own route.
+	MediaBaseURL   string        `env:"MEDIA_BASE_URL" envDefault:"/media"`
 	CatalogURL     string        `env:"CATALOG_URL,required"`
 	CatalogTimeout time.Duration `env:"CATALOG_TIMEOUT" envDefault:"800ms"` // per call; catalog is told the deadline too
 	// The staff writes (B4.7a) run longer than a read: a create is a transaction of a few statements per SKU.

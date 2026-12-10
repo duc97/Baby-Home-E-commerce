@@ -21,7 +21,7 @@ const (
 	defaultPageSize = 24
 	maxPageSize     = 100
 	maxSlugLen      = 200 // bytes; names are capped at 200 characters
-	minQueryLen     = 2   // search query, in Unicode characters
+	minQueryLen     = 1   // search query, in Unicode characters
 	maxQueryLen     = 100
 	searchLimit     = 24
 	// A generic query can still take 200-400ms on 50k products when the planner seq-scans (B2.5; 17-173ms
@@ -54,6 +54,8 @@ type ProductRepository interface {
 	SearchActiveProducts(ctx context.Context, query string, locale model.Locale, limit int) ([]model.Product, error)
 	// RatingSummary totals the ratings of every active product.
 	RatingSummary(ctx context.Context) (model.RatingSummary, error)
+	// Images returns the storage keys of each product's images, first one first; a product with none is absent.
+	Images(ctx context.Context, ids []string) (map[string][]string, error)
 	// PriceBucketCounts counts active products per price bucket (< b[0], [b[0], b[1]), [b[1], b[2]),
 	// >= b[2]) under q's category, age and audience filters but not its price filter.
 	PriceBucketCounts(ctx context.Context, q model.ProductQuery, b [3]int64) ([4]int64, error)
@@ -128,6 +130,14 @@ func (c *Catalog) GetRatingSummary(ctx context.Context) (model.RatingSummary, er
 		return model.RatingSummary{}, fmt.Errorf("get rating summary: %w", err)
 	}
 	return r, nil
+}
+
+// GetProductImages returns the image keys per product, at most 100 products.
+func (c *Catalog) GetProductImages(ctx context.Context, ids []string) (map[string][]string, error) {
+	if len(ids) > maxRatingIDs || slices.ContainsFunc(ids, func(id string) bool { return !canonicalID(id) }) {
+		return nil, model.ErrInvalidArgument
+	}
+	return c.repos.Products.Images(ctx, ids)
 }
 
 // GetProducts is the batch form of GetProduct for the gateway's DataLoader: unknown and

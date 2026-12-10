@@ -187,6 +187,18 @@ static_resources:
                             - header: {key: CF-Connecting-IP, value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"}
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                           typed_per_filter_config: *limited
+                        # Product images: static files, public, so no edge secret goes there. The URL the API returns is
+                        # MEDIA_BASE_URL + "/" + storage key (default /media); an object store behind a CDN replaces this later.
+                        - match: {path_separated_prefix: /media}
+                          route:
+                            cluster: media
+                            timeout: 30s
+                            idle_timeout: 30s
+                            retry_policy: {retry_on: "connect-failure,reset-before-request", num_retries: 2}
+                            rate_limits:
+                              - actions: [{masked_remote_address: {v6_prefix_mask_len: 64}}]
+                          request_headers_to_remove: [x-edge-secret]
+                          typed_per_filter_config: *limited
                         # Everything else is the storefront (Next.js, frontend K1); its own 404 page answers unknown paths. Envoy sets
                         # CF-Connecting-IP on every route to it: the storefront passes that on to the gateway with its own X-Edge-Secret
                         # (apps/storefront/lib/api/gateway.ts), so the secret itself is never sent here and a client's copy is dropped.
@@ -272,6 +284,26 @@ static_resources:
           - lb_endpoints:
               - endpoint:
                   address: {socket_address: {address: storefront, port_value: 3000}}
+    - name: media
+      type: STRICT_DNS
+      dns_refresh_rate: 2s
+      connect_timeout: 2s
+      circuit_breakers:
+        thresholds: [{max_connections: 256, max_pending_requests: 128, max_requests: 512}]
+      health_checks:
+        - timeout: 1s
+          interval: 2s
+          no_traffic_interval: 2s
+          unhealthy_interval: 2s
+          unhealthy_threshold: 2
+          healthy_threshold: 1
+          http_health_check: {path: /}
+      load_assignment:
+        cluster_name: media
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address: {socket_address: {address: media, port_value: 8080}}
     - name: staff_api
       type: STRICT_DNS
       dns_refresh_rate: 2s

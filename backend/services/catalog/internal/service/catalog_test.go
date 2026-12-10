@@ -66,6 +66,10 @@ func (f *fakeProducts) GetProducts(_ context.Context, ids []string, _ model.Loca
 	return out, f.err
 }
 
+func (f *fakeProducts) Images(context.Context, []string) (map[string][]string, error) {
+	return map[string][]string{}, f.err
+}
+
 func (f *fakeProducts) RatingSummary(context.Context) (model.RatingSummary, error) {
 	return f.ratings, f.err
 }
@@ -548,18 +552,33 @@ func TestGetRatingSummaryPassesTheTotalsAndWrapsErrors(t *testing.T) {
 	}
 }
 
+func TestGetProductImagesRejectsABadIDOrTooManyIDs(t *testing.T) {
+	c := service.NewCatalog(service.Repositories{Products: &fakeProducts{}}, nil)
+	good := "0190a2f0-0000-7000-8000-000000000001"
+	if _, err := c.GetProductImages(context.Background(), []string{good}); err != nil {
+		t.Errorf("a canonical id: %v", err)
+	}
+	for _, ids := range [][]string{{"not-an-id"}, make([]string, 101)} {
+		if _, err := c.GetProductImages(context.Background(), ids); !errors.Is(err, model.ErrInvalidArgument) {
+			t.Errorf("%d ids: err = %v, want ErrInvalidArgument", len(ids), err)
+		}
+	}
+}
+
 func TestSearchProductsValidatesTheQueryInCharacters(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		query string
 		ok    bool
 	}{
-		{"one character", "a", false},
+		{"one character", "a", true},
+		{"empty", "", false},
 		{"two characters", "ab", true},
 		{"100 characters", strings.Repeat("a", 100), true},
 		{"101 characters", strings.Repeat("a", 101), false},
 		{"whitespace only", " \t\n ", false},
-		{"padding does not count", "  a  ", false},
+		{"padding does not count", "  " + strings.Repeat("a", 100) + "  ", true},
+		{"padding does not make it longer", " " + strings.Repeat("a", 101) + " ", false},
 		// 2 characters but 6 bytes, and 100 characters but 300 bytes: the limit is on characters
 		{"two multi-byte characters", "ứa", true},
 		{"100 multi-byte characters", strings.Repeat("ệ", 100), true},

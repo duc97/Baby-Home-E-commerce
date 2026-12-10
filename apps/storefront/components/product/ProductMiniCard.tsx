@@ -1,7 +1,7 @@
 import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/Badge";
 import { Price } from "@/components/ui/Price";
-import { PlaceholderImage } from "@/components/ui/PlaceholderImage";
+import { ProductImage } from "@/components/ui/ProductImage";
 
 /**
  * Simpler card than ProductCard — no brand/rating/vietnam-badge/add-button,
@@ -19,15 +19,19 @@ interface ProductMiniCardProps {
   name: string;
   ageLabel: string;
   price: number;
+  /** URL of the product's photo; the placeholder when absent. */
+  image?: string | null;
 }
 
-export function ProductMiniCard({ slug, name, ageLabel, price }: ProductMiniCardProps) {
+export function ProductMiniCard({ slug, name, ageLabel, price, image }: ProductMiniCardProps) {
   return (
     <Link
       href={slug ? `/product/${slug}` : "/catalog"}
-      className="flex flex-col overflow-hidden rounded-lg bg-white text-ink shadow-md transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] hover:-translate-y-2 hover:shadow-hover"
+      className="flex flex-col overflow-hidden rounded-lg border border-border bg-white text-ink shadow-lg transition-[transform,box-shadow,border-color] duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] hover:-translate-y-2 hover:border-coral hover:shadow-hover"
     >
-      <PlaceholderImage label="Ảnh sản phẩm" className="h-[200px] w-full rounded-none" />
+      <div className="relative h-[200px] border-b border-border-4 bg-cream">
+        <ProductImage src={image} alt={name} sizes="(min-width: 1024px) 25vw, 50vw" />
+      </div>
       <div className="flex flex-1 flex-col gap-2 p-5">
         <Badge variant="age">{ageLabel}</Badge>
         <div className="text-[15.5px] leading-[1.4] font-bold text-ink">{name}</div>

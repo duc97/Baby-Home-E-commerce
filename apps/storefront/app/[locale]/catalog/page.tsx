@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { getCatalog, getCategories } from "@/lib/api/catalog";
+import { ageBand } from "@/lib/age-bands";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { getLocaleAlternates } from "@/i18n/navigation";
 import { CatalogBrowser } from "./_components/CatalogBrowser";
@@ -12,11 +13,11 @@ export async function generateMetadata({
 }: PageProps<"/[locale]/catalog">): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations("CatalogPage");
-  const { category, after } = await searchParams;
+  const { category, age, after } = await searchParams;
   return {
     title: t("pageTitle"),
     // Only the plain listing has the same URL in every language; later pages are not for search engines.
-    alternates: category || after ? undefined : getLocaleAlternates("/catalog", locale),
+    alternates: category || age || after ? undefined : getLocaleAlternates("/catalog", locale),
     robots: after ? { index: false } : undefined,
   };
 }
@@ -36,12 +37,20 @@ export default async function CatalogPage({
   const query = await searchParams;
   const slug = param(query.category);
   const after = param(query.after);
+  const age = param(query.age);
+  if (age && !ageBand(age)) notFound();
   const t = await getTranslations("CatalogPage");
 
   const categories = await getCategories(locale);
   const category = slug ? categories.find((c) => c.slug === slug) : undefined;
   if (slug && !category) notFound();
-  const { products, endCursor } = await getCatalog(locale, category?.id ?? null, after);
+  const { products, endCursor } = await getCatalog(
+    locale,
+    category?.id ?? null,
+    after,
+    undefined,
+    age,
+  );
 
   return (
     <>
@@ -64,6 +73,7 @@ export default async function CatalogPage({
         products={products}
         categories={categories}
         active={slug}
+        age={age}
         nextCursor={endCursor}
       />
     </>

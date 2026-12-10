@@ -409,6 +409,8 @@ type Product struct {
 	IsVietnamese bool `json:"isVietnamese"`
 	IsOrganic    bool `json:"isOrganic"`
 	IsBpaFree    bool `json:"isBpaFree"`
+	// URLs of the product's images, first one first; empty when it has none.
+	Images []string `json:"images"`
 	// The average of the published ratings and how many there are, refreshed every minute; null while the product has none. One catalog call for every product of the operation.
 	Rating *RatingSummary `json:"rating,omitempty"`
 	// The published reviews, newest first. `first` is 1-50.

@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import { Link } from "@/i18n/navigation";
+import { HomeLink } from "./HomeLink";
 
 /**
  * Reused in both Header and Footer (with the tagline hidden in the smaller
@@ -12,7 +12,7 @@ export async function Logo({ size = "md" }: { size?: "md" | "sm" }) {
   const t = await getTranslations("Brand");
 
   return (
-    <Link href="/" className="flex items-center gap-2.5">
+    <HomeLink className="flex items-center gap-2.5">
       <span
         className={`flex shrink-0 items-center justify-center rounded-full bg-pink ${
           isSmall ? "h-10 w-10" : "h-11 w-11"
@@ -41,6 +41,6 @@ export async function Logo({ size = "md" }: { size?: "md" | "sm" }) {
           </span>
         </span>
       )}
-    </Link>
+    </HomeLink>
   );
 }

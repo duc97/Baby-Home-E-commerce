@@ -103,6 +103,7 @@ volumes:
   pgbackrest_repo2:
   pgbackrest_conf: # repo2's settings, written by vault-agent-postgres
   envoy_secrets:
+  media: # product image files, by storage key under products/
   vault_agent_envoy_auth:
     name: nhabe-vault-agent-envoy-auth # vault.sh setup writes here by name
   vault_agent_cache_auth:
@@ -368,6 +369,33 @@ services:
         condition: service_healthy
       admin:
         condition: service_healthy
+      media:
+        condition: service_healthy
+
+  # Product images: nginx serving the `media` volume at /media (Envoy's /media route). The volume holds the files at their storage
+  # keys (products/<product id>/<file>); the dev override mounts the crawled seed images over it. Read-only, no secret, no calls out.
+  media:
+    image: nginxinc/nginx-unprivileged:1.29-alpine
+    restart: unless-stopped
+    stop_grace_period: 5s
+    mem_limit: 64m
+    cpus: 0.5
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    logging: *log
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    volumes:
+      - media:/usr/share/nginx/html/media/products:ro # storage keys are products/<product id>/<file>
+    networks:
+      - front # Envoy in; nothing out
 
   # The staff app (Next.js standalone, basePath /admin), behind Envoy's /admin route on the storefront's own origin.
   # Built from the repo root: docker build -f apps/admin/Dockerfile -t nhabe/admin:dev .
