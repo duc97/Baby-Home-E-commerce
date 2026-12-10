@@ -94,6 +94,11 @@ groups:
         expr: sum(increase(tracking_dead_letters_total[10m])) > 0
         labels: {severity: page}
         annotations: {summary: "tracking wrote a message to commerce-events.dlq: an order, wishlist or consent event it cannot translate (infra/README.md Alerts)"}
+      - alert: TrackingEventsDropped # browser events accepted and then lost: Kafka is down or too slow for the load. Checkout is not affected (fail open)
+        expr: sum(increase(tracking_behavior_dropped_total[5m])) > 0
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: "tracking dropped browser events for 5 minutes ({{ $value }} in the last 5): Kafka unreachable or the buffer is full (infra/README.md Alerts)"}
   - name: nhabe-services
     rules:
       # Pushed by the services (go-common/telemetry). Errors that are ours: HTTP 5xx, gRPC Unknown/DeadlineExceeded/Unimplemented/

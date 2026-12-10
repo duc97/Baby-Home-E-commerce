@@ -692,6 +692,297 @@ func (x *AccountDeleted) GetUserId() string {
 	return ""
 }
 
+// BehaviorEvent is one record of topic user-behavior.v1, keyed by anonymous_id so a visitor's events stay in order. The browser
+// or app sends it in a batch to POST /api/v1/events; the envelope (ids, locale, platform, app_version) is copied from the batch,
+// received_at is our clock (occurred_at is the client's). event_id is made by the client and stays the same on every retry, so
+// the reader drops repeats by it. There is no user_id: the route is open to anyone; a login is linked by identify (a later event).
+// Nothing here is verified: anonymous_id is whatever the client made up, the personalization consent it declared (a batch without it
+// is never written) is its own word, a withdrawal counts only from the next batch, and the displayed price is what the page said.
+type BehaviorEvent struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	EventId string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	// page_view, product_impression, product_view, product_click, search, search_result_click, add_to_cart, remove_from_cart,
+	// begin_checkout, recommendation_shown, recommendation_clicked. Accept values you do not know: new types are only ever added.
+	EventType     string                 `protobuf:"bytes,2,opt,name=event_type,json=eventType,proto3" json:"event_type,omitempty"`
+	SchemaVersion int32                  `protobuf:"varint,3,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
+	OccurredAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	ReceivedAt    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=received_at,json=receivedAt,proto3" json:"received_at,omitempty"`
+	AnonymousId   string                 `protobuf:"bytes,6,opt,name=anonymous_id,json=anonymousId,proto3" json:"anonymous_id,omitempty"`
+	SessionId     string                 `protobuf:"bytes,7,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Locale        string                 `protobuf:"bytes,8,opt,name=locale,proto3" json:"locale,omitempty"`
+	// web, ios or android.
+	Platform   string `protobuf:"bytes,9,opt,name=platform,proto3" json:"platform,omitempty"`
+	AppVersion string `protobuf:"bytes,10,opt,name=app_version,json=appVersion,proto3" json:"app_version,omitempty"`
+	// Which of these are set depends on event_type; an unset string or zero means "not given".
+	Path        string `protobuf:"bytes,11,opt,name=path,proto3" json:"path,omitempty"` // page_view
+	Referrer    string `protobuf:"bytes,12,opt,name=referrer,proto3" json:"referrer,omitempty"`
+	UtmSource   string `protobuf:"bytes,13,opt,name=utm_source,json=utmSource,proto3" json:"utm_source,omitempty"`
+	UtmMedium   string `protobuf:"bytes,14,opt,name=utm_medium,json=utmMedium,proto3" json:"utm_medium,omitempty"`
+	UtmCampaign string `protobuf:"bytes,15,opt,name=utm_campaign,json=utmCampaign,proto3" json:"utm_campaign,omitempty"`
+	ProductId   string `protobuf:"bytes,16,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	SkuId       string `protobuf:"bytes,17,opt,name=sku_id,json=skuId,proto3" json:"sku_id,omitempty"`
+	// Where the product was shown or clicked (product_impression, product_click, product_view, add_to_cart): the list it was in
+	// (home, catalog, search, related, recommendation, wishlist, ...), the id that ties a click to its impression, its place in
+	// the list (from 0), the filters and sort in use, and the price and flash-sale state the visitor saw.
+	ListType          string            `protobuf:"bytes,18,opt,name=list_type,json=listType,proto3" json:"list_type,omitempty"`
+	ListId            string            `protobuf:"bytes,19,opt,name=list_id,json=listId,proto3" json:"list_id,omitempty"`
+	SearchId          string            `protobuf:"bytes,20,opt,name=search_id,json=searchId,proto3" json:"search_id,omitempty"`
+	RecommendationId  string            `protobuf:"bytes,21,opt,name=recommendation_id,json=recommendationId,proto3" json:"recommendation_id,omitempty"`
+	Position          int32             `protobuf:"varint,22,opt,name=position,proto3" json:"position,omitempty"`
+	Filters           map[string]string `protobuf:"bytes,23,rep,name=filters,proto3" json:"filters,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sort              string            `protobuf:"bytes,24,opt,name=sort,proto3" json:"sort,omitempty"`
+	DisplayedPriceVnd int64             `protobuf:"varint,25,opt,name=displayed_price_vnd,json=displayedPriceVnd,proto3" json:"displayed_price_vnd,omitempty"`
+	IsFlashSale       bool              `protobuf:"varint,26,opt,name=is_flash_sale,json=isFlashSale,proto3" json:"is_flash_sale,omitempty"`
+	Query             string            `protobuf:"bytes,27,opt,name=query,proto3" json:"query,omitempty"`                                 // search
+	ResultCount       int32             `protobuf:"varint,28,opt,name=result_count,json=resultCount,proto3" json:"result_count,omitempty"` // search: 0 is a real answer
+	Quantity          int32             `protobuf:"varint,29,opt,name=quantity,proto3" json:"quantity,omitempty"`                          // add_to_cart, remove_from_cart
+	// Set only on a product_impression that was kept while tracking was overloaded: it stands for N like it. 0 means not thinned:
+	// weight an event by max(1, sample_one_in).
+	SampleOneIn   uint32 `protobuf:"varint,30,opt,name=sample_one_in,json=sampleOneIn,proto3" json:"sample_one_in,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BehaviorEvent) Reset() {
+	*x = BehaviorEvent{}
+	mi := &file_events_analytics_v1_analytics_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BehaviorEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BehaviorEvent) ProtoMessage() {}
+
+func (x *BehaviorEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_events_analytics_v1_analytics_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BehaviorEvent.ProtoReflect.Descriptor instead.
+func (*BehaviorEvent) Descriptor() ([]byte, []int) {
+	return file_events_analytics_v1_analytics_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *BehaviorEvent) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetEventType() string {
+	if x != nil {
+		return x.EventType
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetSchemaVersion() int32 {
+	if x != nil {
+		return x.SchemaVersion
+	}
+	return 0
+}
+
+func (x *BehaviorEvent) GetOccurredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OccurredAt
+	}
+	return nil
+}
+
+func (x *BehaviorEvent) GetReceivedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReceivedAt
+	}
+	return nil
+}
+
+func (x *BehaviorEvent) GetAnonymousId() string {
+	if x != nil {
+		return x.AnonymousId
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetLocale() string {
+	if x != nil {
+		return x.Locale
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetPlatform() string {
+	if x != nil {
+		return x.Platform
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetAppVersion() string {
+	if x != nil {
+		return x.AppVersion
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetReferrer() string {
+	if x != nil {
+		return x.Referrer
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetUtmSource() string {
+	if x != nil {
+		return x.UtmSource
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetUtmMedium() string {
+	if x != nil {
+		return x.UtmMedium
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetUtmCampaign() string {
+	if x != nil {
+		return x.UtmCampaign
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetProductId() string {
+	if x != nil {
+		return x.ProductId
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetSkuId() string {
+	if x != nil {
+		return x.SkuId
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetListType() string {
+	if x != nil {
+		return x.ListType
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetListId() string {
+	if x != nil {
+		return x.ListId
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetSearchId() string {
+	if x != nil {
+		return x.SearchId
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetRecommendationId() string {
+	if x != nil {
+		return x.RecommendationId
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetPosition() int32 {
+	if x != nil {
+		return x.Position
+	}
+	return 0
+}
+
+func (x *BehaviorEvent) GetFilters() map[string]string {
+	if x != nil {
+		return x.Filters
+	}
+	return nil
+}
+
+func (x *BehaviorEvent) GetSort() string {
+	if x != nil {
+		return x.Sort
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetDisplayedPriceVnd() int64 {
+	if x != nil {
+		return x.DisplayedPriceVnd
+	}
+	return 0
+}
+
+func (x *BehaviorEvent) GetIsFlashSale() bool {
+	if x != nil {
+		return x.IsFlashSale
+	}
+	return false
+}
+
+func (x *BehaviorEvent) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *BehaviorEvent) GetResultCount() int32 {
+	if x != nil {
+		return x.ResultCount
+	}
+	return 0
+}
+
+func (x *BehaviorEvent) GetQuantity() int32 {
+	if x != nil {
+		return x.Quantity
+	}
+	return 0
+}
+
+func (x *BehaviorEvent) GetSampleOneIn() uint32 {
+	if x != nil {
+		return x.SampleOneIn
+	}
+	return 0
+}
+
 var File_events_analytics_v1_analytics_proto protoreflect.FileDescriptor
 
 const file_events_analytics_v1_analytics_proto_rawDesc = "" +
@@ -749,7 +1040,50 @@ const file_events_analytics_v1_analytics_proto_rawDesc = "" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12;\n" +
 	"\voccurred_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"occurredAt\x12\x17\n" +
-	"\auser_id\x18\x03 \x01(\tR\x06userIdB\xf8\x01\n" +
+	"\auser_id\x18\x03 \x01(\tR\x06userId\"\xcc\b\n" +
+	"\rBehaviorEvent\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x1d\n" +
+	"\n" +
+	"event_type\x18\x02 \x01(\tR\teventType\x12%\n" +
+	"\x0eschema_version\x18\x03 \x01(\x05R\rschemaVersion\x12;\n" +
+	"\voccurred_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"occurredAt\x12;\n" +
+	"\vreceived_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"receivedAt\x12!\n" +
+	"\fanonymous_id\x18\x06 \x01(\tR\vanonymousId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\a \x01(\tR\tsessionId\x12\x16\n" +
+	"\x06locale\x18\b \x01(\tR\x06locale\x12\x1a\n" +
+	"\bplatform\x18\t \x01(\tR\bplatform\x12\x1f\n" +
+	"\vapp_version\x18\n" +
+	" \x01(\tR\n" +
+	"appVersion\x12\x12\n" +
+	"\x04path\x18\v \x01(\tR\x04path\x12\x1a\n" +
+	"\breferrer\x18\f \x01(\tR\breferrer\x12\x1d\n" +
+	"\n" +
+	"utm_source\x18\r \x01(\tR\tutmSource\x12\x1d\n" +
+	"\n" +
+	"utm_medium\x18\x0e \x01(\tR\tutmMedium\x12!\n" +
+	"\futm_campaign\x18\x0f \x01(\tR\vutmCampaign\x12\x1d\n" +
+	"\n" +
+	"product_id\x18\x10 \x01(\tR\tproductId\x12\x15\n" +
+	"\x06sku_id\x18\x11 \x01(\tR\x05skuId\x12\x1b\n" +
+	"\tlist_type\x18\x12 \x01(\tR\blistType\x12\x17\n" +
+	"\alist_id\x18\x13 \x01(\tR\x06listId\x12\x1b\n" +
+	"\tsearch_id\x18\x14 \x01(\tR\bsearchId\x12+\n" +
+	"\x11recommendation_id\x18\x15 \x01(\tR\x10recommendationId\x12\x1a\n" +
+	"\bposition\x18\x16 \x01(\x05R\bposition\x12I\n" +
+	"\afilters\x18\x17 \x03(\v2/.events.analytics.v1.BehaviorEvent.FiltersEntryR\afilters\x12\x12\n" +
+	"\x04sort\x18\x18 \x01(\tR\x04sort\x12.\n" +
+	"\x13displayed_price_vnd\x18\x19 \x01(\x03R\x11displayedPriceVnd\x12\"\n" +
+	"\ris_flash_sale\x18\x1a \x01(\bR\visFlashSale\x12\x14\n" +
+	"\x05query\x18\x1b \x01(\tR\x05query\x12!\n" +
+	"\fresult_count\x18\x1c \x01(\x05R\vresultCount\x12\x1a\n" +
+	"\bquantity\x18\x1d \x01(\x05R\bquantity\x12\"\n" +
+	"\rsample_one_in\x18\x1e \x01(\rR\vsampleOneIn\x1a:\n" +
+	"\fFiltersEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\xf8\x01\n" +
 	"\x17com.events.analytics.v1B\x0eAnalyticsProtoP\x01Z_github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/analytics/v1;analyticsv1\xa2\x02\x03EAX\xaa\x02\x13Events.Analytics.V1\xca\x02\x13Events\\Analytics\\V1\xe2\x02\x1fEvents\\Analytics\\V1\\GPBMetadata\xea\x02\x15Events::Analytics::V1b\x06proto3"
 
 var (
@@ -764,7 +1098,7 @@ func file_events_analytics_v1_analytics_proto_rawDescGZIP() []byte {
 	return file_events_analytics_v1_analytics_proto_rawDescData
 }
 
-var file_events_analytics_v1_analytics_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_events_analytics_v1_analytics_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_events_analytics_v1_analytics_proto_goTypes = []any{
 	(*CommerceEvent)(nil),         // 0: events.analytics.v1.CommerceEvent
 	(*OrderConfirmed)(nil),        // 1: events.analytics.v1.OrderConfirmed
@@ -775,11 +1109,13 @@ var file_events_analytics_v1_analytics_proto_goTypes = []any{
 	(*WishlistItem)(nil),          // 6: events.analytics.v1.WishlistItem
 	(*ConsentRecord)(nil),         // 7: events.analytics.v1.ConsentRecord
 	(*AccountDeleted)(nil),        // 8: events.analytics.v1.AccountDeleted
-	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
+	(*BehaviorEvent)(nil),         // 9: events.analytics.v1.BehaviorEvent
+	nil,                           // 10: events.analytics.v1.BehaviorEvent.FiltersEntry
+	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
 }
 var file_events_analytics_v1_analytics_proto_depIdxs = []int32{
-	9,  // 0: events.analytics.v1.CommerceEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	9,  // 1: events.analytics.v1.CommerceEvent.received_at:type_name -> google.protobuf.Timestamp
+	11, // 0: events.analytics.v1.CommerceEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	11, // 1: events.analytics.v1.CommerceEvent.received_at:type_name -> google.protobuf.Timestamp
 	1,  // 2: events.analytics.v1.CommerceEvent.order_confirmed:type_name -> events.analytics.v1.OrderConfirmed
 	3,  // 3: events.analytics.v1.CommerceEvent.order_cancelled:type_name -> events.analytics.v1.OrderCancelled
 	4,  // 4: events.analytics.v1.CommerceEvent.order_delivered:type_name -> events.analytics.v1.OrderDelivered
@@ -787,13 +1123,16 @@ var file_events_analytics_v1_analytics_proto_depIdxs = []int32{
 	6,  // 6: events.analytics.v1.CommerceEvent.wishlist_add:type_name -> events.analytics.v1.WishlistItem
 	6,  // 7: events.analytics.v1.CommerceEvent.wishlist_remove:type_name -> events.analytics.v1.WishlistItem
 	2,  // 8: events.analytics.v1.OrderConfirmed.lines:type_name -> events.analytics.v1.OrderLine
-	9,  // 9: events.analytics.v1.ConsentRecord.occurred_at:type_name -> google.protobuf.Timestamp
-	9,  // 10: events.analytics.v1.AccountDeleted.occurred_at:type_name -> google.protobuf.Timestamp
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	11, // 9: events.analytics.v1.ConsentRecord.occurred_at:type_name -> google.protobuf.Timestamp
+	11, // 10: events.analytics.v1.AccountDeleted.occurred_at:type_name -> google.protobuf.Timestamp
+	11, // 11: events.analytics.v1.BehaviorEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	11, // 12: events.analytics.v1.BehaviorEvent.received_at:type_name -> google.protobuf.Timestamp
+	10, // 13: events.analytics.v1.BehaviorEvent.filters:type_name -> events.analytics.v1.BehaviorEvent.FiltersEntry
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_events_analytics_v1_analytics_proto_init() }
@@ -815,7 +1154,7 @@ func file_events_analytics_v1_analytics_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_events_analytics_v1_analytics_proto_rawDesc), len(file_events_analytics_v1_analytics_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

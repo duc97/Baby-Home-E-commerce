@@ -31,6 +31,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/server"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/telemetry"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/tracking/internal/consent"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/tracking/internal/ingest"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/tracking/internal/pipeline"
 )
 
@@ -98,7 +99,7 @@ func openKafka(ctx context.Context, logger *slog.Logger, cfg Config) (*kafkaSide
 	}
 	setup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if err := kafka.EnsureTopics(setup, producer, cfg.KafkaReplication, pipeline.TopicCommerce, pipeline.TopicConsent, pipeline.TopicPrivacy, pipeline.TopicDLQ); err != nil {
+	if err := kafka.EnsureTopics(setup, producer, cfg.KafkaReplication, pipeline.TopicCommerce, pipeline.TopicConsent, pipeline.TopicPrivacy, pipeline.TopicDLQ, ingest.Topic); err != nil {
 		producer.Close()
 		return nil, err
 	}
@@ -147,6 +148,26 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		_ = adminLn.Close()
 		return err
 	}
+	// The browser events go through a producer of their own, so a flood of them cannot hold up the order events' one.
+	behavior, err := kafka.NewClient(cfg.KafkaBrokers, kgo.MaxBufferedRecords(cfg.BehaviorBuffer), kgo.RecordDeliveryTimeout(cfg.ProduceTimeout), kgo.ProducerLinger(5*time.Millisecond))
+	if err != nil {
+		side.close()
+		closeNATS()
+		_ = adminLn.Close()
+		return err
+	}
+	apiLn, err := net.Listen("tcp", cfg.APIAddr)
+	if err != nil {
+		behavior.Close()
+		side.close()
+		closeNATS()
+		_ = adminLn.Close()
+		return err
+	}
+	mux := http.NewServeMux()
+	mux.Handle("POST /api/v1/events", ingest.New(ingest.NewSink(behavior, cfg.BehaviorBuffer).Write, cfg.BehaviorRate))
+	api := server.NewHTTPServer(mux, logger)
+	api.ReadTimeout = 10 * time.Second // a client trickling its body holds a connection: the batch is 64 KB at most
 	probes := health.New(logger, cfg.ReadyTimeout, health.Check{Name: "consent-table", Fn: func(context.Context) error {
 		select {
 		case <-side.ready:
@@ -184,10 +205,18 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		OnShutdownStart: probes.SetDraining,
 		Cleanups: []func(context.Context) error{
 			func(context.Context) error { side.close(); return nil },
+			func(ctx context.Context) error { // what is buffered gets its confirmation first, for as long as Kafka answers
+				flushCtx, cancel := context.WithTimeout(ctx, cfg.ShutdownTimeout/2)
+				defer cancel()
+				_ = behavior.Flush(flushCtx)
+				behavior.Close()
+				return nil
+			},
 			func(context.Context) error { closeNATS(); return nil },
 			func(context.Context) error { stopJobs(); jobs.Wait(); return nil }, // reverse order: the consumers stop first
 		},
 	},
+		server.HTTP{Name: "api", Server: api, Listener: apiLn},
 		server.HTTP{Name: "admin", Server: server.NewHTTPServer(admin.Handler(probes, level, logger), logger), Listener: adminLn},
 	)
 }

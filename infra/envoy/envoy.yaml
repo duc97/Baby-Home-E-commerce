@@ -1,4 +1,4 @@
-# The edge proxy (docs/backend-plan.md §6.4, docs/backend-steps.md B9.3). Static: check it with `envoy --mode validate`.
+# The edge proxy (docs/backend-plan.html §6.4, docs/backend-steps.html B9.3). Static: check it with `envoy --mode validate`.
 # The only secret, X-Edge-Secret, comes from the environment (compose renders it with Vault Agent and exports it).
 # Behind Cloudflare Tunnel, cloudflared is the only client; until then (dev) CF-Connecting-IP is whatever the caller sends.
 admin:
@@ -93,7 +93,7 @@ static_resources:
                   virtual_hosts:
                     - name: all
                       domains: ["*"]
-                      # Browser hardening for every page (docs/admin-security-plan.md P1). ADD_IF_ABSENT: an app that sets its own
+                      # Browser hardening for every page (docs/admin-security-plan.html P1). ADD_IF_ABSENT: an app that sets its own
                       # value wins, e.g. the admin's Cross-Origin-Opener-Policy: noopener-allow-popups. CSP is set per request by the apps.
                       response_headers_to_add:
                         - {header: {key: X-Content-Type-Options, value: nosniff}, append_action: ADD_IF_ABSENT}
@@ -149,6 +149,29 @@ static_resources:
                               descriptors:
                                 - entries: [{key: masked_remote_address}]
                                   token_bucket: {max_tokens: 200, tokens_per_fill: 100, fill_interval: 1s}
+                              max_dynamic_descriptors: 100000
+                        # The browser's behavior events (B8.5): straight to tracking, not through the gateway, so a flood of them shares no CPU
+                        # with checkout. No credential header goes there. A wider per-address bucket than the rest: a carrier or an office puts
+                        # many visitors behind one address and each sends a batch every few seconds. No retry: a retry would double the load
+                        # of a slow tracking (a repeat is harmless, the events carry their own ids).
+                        - match: {path: /api/v1/events}
+                          route:
+                            cluster: tracking
+                            timeout: 5s
+                            idle_timeout: 5s
+                            rate_limits:
+                              - actions: [{masked_remote_address: {v6_prefix_mask_len: 64}}]
+                          request_headers_to_remove: [x-edge-secret]
+                          typed_per_filter_config:
+                            envoy.filters.http.local_ratelimit:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.local_ratelimit.v3.LocalRateLimit
+                              stat_prefix: edge_rl
+                              token_bucket: {max_tokens: 100000, tokens_per_fill: 100000, fill_interval: 1s}
+                              filter_enabled: {default_value: {numerator: 100, denominator: HUNDRED}}
+                              filter_enforced: {default_value: {numerator: 100, denominator: HUNDRED}}
+                              descriptors:
+                                - entries: [{key: masked_remote_address}]
+                                  token_bucket: {max_tokens: 1000, tokens_per_fill: 500, fill_interval: 1s}
                               max_dynamic_descriptors: 100000
                         - match: {path_separated_prefix: /api}
                           route:
@@ -263,6 +286,27 @@ static_resources:
           - lb_endpoints:
               - endpoint:
                   address: {socket_address: {address: gateway, port_value: 8080}}
+                  health_check_config: {port_value: 9090} # the ops port, where /readyz is
+    - name: tracking
+      type: STRICT_DNS # in the kafka profile: without it the cluster has no host and /api/v1/events answers 503
+      dns_refresh_rate: 2s
+      connect_timeout: 2s
+      circuit_breakers:
+        thresholds: [{max_connections: 1024, max_pending_requests: 512, max_requests: 2048}]
+      health_checks:
+        - timeout: 1s
+          interval: 2s
+          no_traffic_interval: 2s
+          unhealthy_interval: 2s
+          unhealthy_threshold: 2
+          healthy_threshold: 1
+          http_health_check: {path: /readyz}
+      load_assignment:
+        cluster_name: tracking
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address: {socket_address: {address: tracking, port_value: 8080}}
                   health_check_config: {port_value: 9090} # the ops port, where /readyz is
     - name: storefront
       type: STRICT_DNS

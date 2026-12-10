@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# B9.3: what docs/backend-plan.md §6.4 says the edge does, shown against the real infra/envoy/envoy.yaml and a stand-in gateway
+# B9.3: what docs/backend-plan.html §6.4 says the edge does, shown against the real infra/envoy/envoy.yaml and a stand-in gateway
 # (infra/envoy/test/fake-gateway.py) on a throwaway network. Needs only Docker; touches no compose stack. About two minutes.
 #   infra/scripts/edge-test.sh
 set -uo pipefail
@@ -14,7 +14,7 @@ fails=0
 
 TMP=
 cleanup() {
-  docker rm -f "$NET-envoy" "$NET-envoy2" "$NET-envoy3" "$NET-gw" "$NET-gw2" "$NET-sf" "$NET-adm" >/dev/null 2>&1
+  docker rm -f "$NET-envoy" "$NET-envoy2" "$NET-envoy3" "$NET-gw" "$NET-gw2" "$NET-sf" "$NET-adm" "$NET-trk" >/dev/null 2>&1
   docker network rm "$NET" >/dev/null 2>&1
   [[ -z "$TMP" ]] || { rm -f "$TMP/secret" "$TMP/empty" "$TMP/overload.yaml"; rmdir "$TMP" 2>/dev/null; }
 }
@@ -37,6 +37,9 @@ admin() { # <container> : the same stand-in as the network alias `admin` on :300
 }
 media() { # <container> : the same stand-in as the network alias `media` on :8080 (the image files)
   docker run -d --name "$1" --network "$NET" --network-alias media -e API_PORT=8080 -e WHO=media -v "$INFRA/envoy/test/fake-gateway.py:/fake.py:ro" "$PY_IMAGE" python /fake.py >/dev/null
+}
+tracking() { # <container> : the same stand-in as the network alias `tracking` on :8080 (the browser events)
+  docker run -d --name "$1" --network "$NET" --network-alias tracking -e API_PORT=8080 -e WHO=tracking -v "$INFRA/envoy/test/fake-gateway.py:/fake.py:ro" "$PY_IMAGE" python /fake.py >/dev/null
 }
 envoy() { # <container> <config> [secret file]
   docker run -d --name "$1" --network "$NET" --user 101:101 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
@@ -67,6 +70,7 @@ gateway "$NET-gw"
 storefront "$NET-sf"
 admin "$NET-adm"
 media "$NET-media"
+tracking "$NET-trk"
 envoy "$NET-envoy" "$INFRA/envoy/envoy.yaml"
 waitfor '[[ "$(stat cluster.gateway.membership_healthy)" == 1 ]]' 40
 check "Envoy marks the gateway healthy through its ops port /readyz" $?
@@ -98,9 +102,12 @@ body=$(curl_in -H 'X-Edge-Secret: evil' http://127.0.0.1:8080/admin/vi/sign-in)
 [[ "$body" == *'"who": "admin"'* && "$body" != *x-edge-secret* ]]; check "/admin/* reaches the staff app, without a client's X-Edge-Secret" $?
 body=$(curl_in -H 'X-Edge-Secret: evil' http://127.0.0.1:8080/media/products/p1/a.jpg)
 [[ "$body" == *'"who": "media"'* && "$body" == *'"path": "/media/products/p1/a.jpg"'* && "$body" != *x-edge-secret* ]]; check "/media/* reaches the image server, without a client's X-Edge-Secret" $?
+body=$(curl_in -X POST -H 'X-Edge-Secret: evil' http://127.0.0.1:8080/api/v1/events)
+[[ "$body" == *'"who": "tracking"'* && "$body" != *x-edge-secret* ]]; check "/api/v1/events reaches tracking, not the gateway, without a client's X-Edge-Secret" $?
+[[ "$(curl_in http://127.0.0.1:8080/api/v1/events/x)" == *'"who": "gateway"'* ]]; check "/api/v1/events/x is not the events route: the gateway" $?
 [[ "$(curl_in http://127.0.0.1:8080/mediafiles)" == *'"who": "storefront"'* ]]; check "/mediafiles is not /media: the storefront" $?
 [[ "$(curl_in http://127.0.0.1:8080/administrator)" == *'"who": "storefront"'* ]]; check "/administrator is not /admin: the storefront" $?
-# Browser hardening headers on pages (docs/admin-security-plan.md P1): added by Envoy; no service worker.
+# Browser hardening headers on pages (docs/admin-security-plan.html P1): added by Envoy; no service worker.
 for path in / /vi/account /admin/vi; do
   hdrs=$(curl_in -D - -o /dev/null "http://127.0.0.1:8080$path" | tr -d '\r' | tr 'A-Z' 'a-z')
   [[ "$hdrs" == *'x-content-type-options: nosniff'* && "$hdrs" == *'referrer-policy: strict-origin-when-cross-origin'* && "$hdrs" == *'permissions-policy: camera=()'* && "$hdrs" == *'cross-origin-opener-policy: same-origin'* ]]; check "$path carries the browser hardening headers" $?

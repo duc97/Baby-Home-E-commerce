@@ -923,14 +923,16 @@ services:
       TRACKING_PSEUDONYM_KEY_FILE: /run/secrets/tracking/pseudonym_key # 0440, group 1000
       TRACKING_OTLP_ENDPOINT: http://victoriametrics:8428
       TRACKING_TRACES_ENDPOINT: http://tempo:4318
-      GOMEMLIMIT: 115MiB # about 90% of mem_limit
-    mem_limit: 128m
+      TRACKING_API_ADDR: :8080 # POST /api/v1/events, from Envoy
+      GOMEMLIMIT: 175MiB # about 90% of mem_limit: the event buffer (50000 records) and the rate-limit table are in it
+    mem_limit: 192m
     cpus: 1
     group_add: ["1000"] # the vault user's group, which owns the 0440 key file (infra/README.md, B4.2)
     volumes:
       - tracking_secrets:/run/secrets/tracking:ro
     networks:
       - svc
+      - front # Envoy sends /api/v1/events here
     depends_on:
       nats:
         condition: service_healthy

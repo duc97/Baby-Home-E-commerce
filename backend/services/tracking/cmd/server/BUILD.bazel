@@ -20,6 +20,7 @@ go_library(
         "//backend/libs/go-common/server",
         "//backend/libs/go-common/telemetry",
         "//backend/services/tracking/internal/consent",
+        "//backend/services/tracking/internal/ingest",
         "//backend/services/tracking/internal/pipeline",
         "@com_github_twmb_franz_go//pkg/kgo",
     ],

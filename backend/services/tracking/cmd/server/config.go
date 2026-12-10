@@ -36,6 +36,13 @@ type Config struct {
 	// holds data: a new key gives every person a new code. The gateway's analyticsId (B8.4) uses the same key.
 	PseudonymKey config.Secret `env:"PSEUDONYM_KEY_FILE,file,required"`
 
+	// The browser events (POST /api/v1/events, B8.5), routed to here by Envoy. Open to anyone: the edge limits per address, this per visitor.
+	APIAddr string `env:"API_ADDR" envDefault:":8080"`
+	// BehaviorBuffer is how many events may wait for Kafka. Past half of it product_impression is thinned; at the limit events are dropped.
+	BehaviorBuffer int `env:"BEHAVIOR_BUFFER" envDefault:"50000"`
+	// BehaviorRate is how many events one anonymous_id may send in 10 seconds (a page of 24 products shows 24 impressions).
+	BehaviorRate int `env:"BEHAVIOR_RATE" envDefault:"500"`
+
 	ReadyTimeout    time.Duration `env:"READY_TIMEOUT" envDefault:"2s"`
 	ShutdownTimeout time.Duration `env:"SHUTDOWN_TIMEOUT" envDefault:"20s"`
 	DrainDelay      time.Duration `env:"DRAIN_DELAY" envDefault:"0s"`

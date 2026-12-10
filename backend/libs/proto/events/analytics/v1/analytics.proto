@@ -82,3 +82,52 @@ message AccountDeleted {
   google.protobuf.Timestamp occurred_at = 2;
   string user_id = 3;
 }
+
+// BehaviorEvent is one record of topic user-behavior.v1, keyed by anonymous_id so a visitor's events stay in order. The browser
+// or app sends it in a batch to POST /api/v1/events; the envelope (ids, locale, platform, app_version) is copied from the batch,
+// received_at is our clock (occurred_at is the client's). event_id is made by the client and stays the same on every retry, so
+// the reader drops repeats by it. There is no user_id: the route is open to anyone; a login is linked by identify (a later event).
+// Nothing here is verified: anonymous_id is whatever the client made up, the personalization consent it declared (a batch without it
+// is never written) is its own word, a withdrawal counts only from the next batch, and the displayed price is what the page said.
+message BehaviorEvent {
+  string event_id = 1;
+  // page_view, product_impression, product_view, product_click, search, search_result_click, add_to_cart, remove_from_cart,
+  // begin_checkout, recommendation_shown, recommendation_clicked. Accept values you do not know: new types are only ever added.
+  string event_type = 2;
+  int32 schema_version = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  google.protobuf.Timestamp received_at = 5;
+  string anonymous_id = 6;
+  string session_id = 7;
+  string locale = 8;
+  // web, ios or android.
+  string platform = 9;
+  string app_version = 10;
+
+  // Which of these are set depends on event_type; an unset string or zero means "not given".
+  string path = 11; // page_view
+  string referrer = 12;
+  string utm_source = 13;
+  string utm_medium = 14;
+  string utm_campaign = 15;
+  string product_id = 16;
+  string sku_id = 17;
+  // Where the product was shown or clicked (product_impression, product_click, product_view, add_to_cart): the list it was in
+  // (home, catalog, search, related, recommendation, wishlist, ...), the id that ties a click to its impression, its place in
+  // the list (from 0), the filters and sort in use, and the price and flash-sale state the visitor saw.
+  string list_type = 18;
+  string list_id = 19;
+  string search_id = 20;
+  string recommendation_id = 21;
+  int32 position = 22;
+  map<string, string> filters = 23;
+  string sort = 24;
+  int64 displayed_price_vnd = 25;
+  bool is_flash_sale = 26;
+  string query = 27; // search
+  int32 result_count = 28; // search: 0 is a real answer
+  int32 quantity = 29; // add_to_cart, remove_from_cart
+  // Set only on a product_impression that was kept while tracking was overloaded: it stands for N like it. 0 means not thinned:
+  // weight an event by max(1, sample_one_in).
+  uint32 sample_one_in = 30;
+}

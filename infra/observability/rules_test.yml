@@ -122,6 +122,18 @@ tests:
         exp_alerts:
           - exp_labels: {severity: page}
             exp_annotations: {summary: "tracking wrote a message to commerce-events.dlq: an order, wishlist or consent event it cannot translate (infra/README.md Alerts)"}
+  - name: tracking pages when browser events keep being dropped
+    interval: 1m
+    input_series:
+      - {series: 'tracking_behavior_dropped_total{reason="buffer_full"}', values: "0+0x5 0+40x20"}
+    alert_rule_test:
+      - {eval_time: 5m, groupname: nhabe, alertname: TrackingEventsDropped, exp_alerts: []}
+      - eval_time: 16m
+        groupname: nhabe
+        alertname: TrackingEventsDropped
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations: {summary: "tracking dropped browser events for 5 minutes (200 in the last 5): Kafka unreachable or the buffer is full (infra/README.md Alerts)"}
   - name: security alerts fire on the event and on the clock, and stay quiet otherwise
     interval: 1m
     input_series:
