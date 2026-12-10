@@ -1,0 +1,35 @@
+# B8.9: the one door for the AI side to read Kafka (docs/backend-plan.html §5.8). An override of the `kafka` service, used on top of the dev files:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml:docker-compose.kafka-external.yml docker compose --profile kafka up -d kafka
+# It adds a second listener, EXTERNAL: TLS plus SCRAM-SHA-512, nothing else (no plaintext, no anonymous). The brokers' own listeners stay as they
+# were, on the internal network only, and keep working because their principal, ANONYMOUS, is a super user; the authorizer refuses every other
+# principal whatever it has no ACL for (infra/scripts/kafka-external.sh gives the AI account its ACLs).
+# ANONYMOUS is what ANY plaintext connection is, so no plaintext listener may be published: the dev HOST listener (127.0.0.1:19092) is removed
+# here, and only EXTERNAL has a port. Operate the broker with `docker compose exec kafka ...` (the internal listener).
+#
+# Needs, before it starts (infra/README.md, "Kafka for the AI side"):
+#   - ./kafka/tls/keystore.p12: the server's certificate and key, readable by uid 1000. Dev: infra/scripts/kafka-tls.sh makes a self-signed one.
+#     Production: a certificate for the hostname the AI side connects to (KAFKA_EXTERNAL_HOST), rendered by Vault into this directory.
+#   - KAFKA_TLS_KEY_PASS in the environment: the keystore's passphrase.
+# The firewall in front of the host port (an allowlist of the AI side's IPs, or a VPN) is not Compose's business.
+services:
+  kafka:
+    environment:
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:19093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://${KAFKA_EXTERNAL_HOST:-localhost}:19093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:SASL_SSL
+      # `___` is `-` in the image's variable names: listener.name.external.scram-sha-512.sasl.jaas.config
+      KAFKA_LISTENER_NAME_EXTERNAL_SASL_ENABLED_MECHANISMS: SCRAM-SHA-512
+      KAFKA_LISTENER_NAME_EXTERNAL_SCRAM___SHA___512_SASL_JAAS_CONFIG: org.apache.kafka.common.security.scram.ScramLoginModule required;
+      KAFKA_SSL_KEYSTORE_TYPE: PKCS12
+      KAFKA_SSL_KEYSTORE_LOCATION: /etc/kafka/tls/keystore.p12
+      KAFKA_SSL_KEYSTORE_PASSWORD: ${KAFKA_TLS_KEY_PASS:?the keystore passphrase}
+      KAFKA_SSL_KEY_PASSWORD: ${KAFKA_TLS_KEY_PASS:?the keystore passphrase}
+      KAFKA_SSL_CLIENT_AUTH: none
+      KAFKA_AUTHORIZER_CLASS_NAME: org.apache.kafka.metadata.authorizer.StandardAuthorizer
+      KAFKA_ALLOW_EVERYONE_IF_NO_ACL_FOUND: "false"
+      KAFKA_SUPER_USERS: User:ANONYMOUS
+    ports: !override
+      - "${KAFKA_EXTERNAL_BIND:-127.0.0.1}:19093:19093"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+      - ./kafka/tls:/etc/kafka/tls:ro
