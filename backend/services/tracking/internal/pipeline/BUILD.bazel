@@ -13,6 +13,7 @@ go_library(
         "//backend/libs/go-common/natsjs",
         "//backend/libs/proto/gen/go/events/analytics/v1:analytics",
         "//backend/libs/proto/gen/go/events/cart/v1:cart",
+        "//backend/libs/proto/gen/go/events/catalog/v1:catalog",
         "//backend/libs/proto/gen/go/events/order/v1:order",
         "//backend/libs/proto/gen/go/events/user/v1:user",
         "@com_github_google_uuid//:uuid",
@@ -34,6 +35,7 @@ go_test(
     srcs = [
         "e2e_test.go",
         "identify_test.go",
+        "items_test.go",
         "profile_test.go",
         "unit_test.go",
     ],
@@ -45,6 +47,7 @@ go_test(
         "//backend/libs/go-common/natsjs/natstest",
         "//backend/libs/proto/gen/go/events/analytics/v1:analytics",
         "//backend/libs/proto/gen/go/events/cart/v1:cart",
+        "//backend/libs/proto/gen/go/events/catalog/v1:catalog",
         "//backend/libs/proto/gen/go/events/order/v1:order",
         "//backend/libs/proto/gen/go/events/user/v1:user",
         "//backend/services/tracking/internal/consent",

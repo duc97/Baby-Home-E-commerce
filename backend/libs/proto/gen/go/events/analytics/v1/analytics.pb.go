@@ -765,6 +765,170 @@ func (x *ProfileRecord) GetAgeBands() []string {
 	return nil
 }
 
+// ItemRecord is the value of a record of topic catalog-items.v1 (compacted), keyed by product_id: the whole current state of the product,
+// as the AI side needs it to recommend (new products nobody clicked yet, and not the ones out of stock or no longer sold).
+type ItemRecord struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	EventId string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	// When the state was read: the record's updated_at.
+	OccurredAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	ProductId  string                 `protobuf:"bytes,3,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	// DRAFT, ACTIVE or ARCHIVED.
+	Status     string `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	NameVi     string `protobuf:"bytes,5,opt,name=name_vi,json=nameVi,proto3" json:"name_vi,omitempty"`
+	SlugVi     string `protobuf:"bytes,6,opt,name=slug_vi,json=slugVi,proto3" json:"slug_vi,omitempty"`
+	NameEn     string `protobuf:"bytes,7,opt,name=name_en,json=nameEn,proto3" json:"name_en,omitempty"`
+	SlugEn     string `protobuf:"bytes,8,opt,name=slug_en,json=slugEn,proto3" json:"slug_en,omitempty"`
+	CategoryId string `protobuf:"bytes,9,opt,name=category_id,json=categoryId,proto3" json:"category_id,omitempty"`
+	BrandId    string `protobuf:"bytes,10,opt,name=brand_id,json=brandId,proto3" json:"brand_id,omitempty"`
+	// The ages the product suits, in months: [min, max). A max of 32767 means no upper limit.
+	AgeMinMonths int32 `protobuf:"varint,11,opt,name=age_min_months,json=ageMinMonths,proto3" json:"age_min_months,omitempty"`
+	AgeMaxMonths int32 `protobuf:"varint,12,opt,name=age_max_months,json=ageMaxMonths,proto3" json:"age_max_months,omitempty"`
+	// The lowest regular price over the active SKUs, VND; 0 when there is none.
+	ListPriceVnd int64 `protobuf:"varint,13,opt,name=list_price_vnd,json=listPriceVnd,proto3" json:"list_price_vnd,omitempty"`
+	// The price a shopper pays now, VND; 0 when there is none.
+	SalePriceVnd int64 `protobuf:"varint,14,opt,name=sale_price_vnd,json=salePriceVnd,proto3" json:"sale_price_vnd,omitempty"`
+	// Whether at least one active SKU can be bought now. Never a quantity.
+	InStock       bool `protobuf:"varint,15,opt,name=in_stock,json=inStock,proto3" json:"in_stock,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ItemRecord) Reset() {
+	*x = ItemRecord{}
+	mi := &file_events_analytics_v1_analytics_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ItemRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ItemRecord) ProtoMessage() {}
+
+func (x *ItemRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_events_analytics_v1_analytics_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ItemRecord.ProtoReflect.Descriptor instead.
+func (*ItemRecord) Descriptor() ([]byte, []int) {
+	return file_events_analytics_v1_analytics_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ItemRecord) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *ItemRecord) GetOccurredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OccurredAt
+	}
+	return nil
+}
+
+func (x *ItemRecord) GetProductId() string {
+	if x != nil {
+		return x.ProductId
+	}
+	return ""
+}
+
+func (x *ItemRecord) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ItemRecord) GetNameVi() string {
+	if x != nil {
+		return x.NameVi
+	}
+	return ""
+}
+
+func (x *ItemRecord) GetSlugVi() string {
+	if x != nil {
+		return x.SlugVi
+	}
+	return ""
+}
+
+func (x *ItemRecord) GetNameEn() string {
+	if x != nil {
+		return x.NameEn
+	}
+	return ""
+}
+
+func (x *ItemRecord) GetSlugEn() string {
+	if x != nil {
+		return x.SlugEn
+	}
+	return ""
+}
+
+func (x *ItemRecord) GetCategoryId() string {
+	if x != nil {
+		return x.CategoryId
+	}
+	return ""
+}
+
+func (x *ItemRecord) GetBrandId() string {
+	if x != nil {
+		return x.BrandId
+	}
+	return ""
+}
+
+func (x *ItemRecord) GetAgeMinMonths() int32 {
+	if x != nil {
+		return x.AgeMinMonths
+	}
+	return 0
+}
+
+func (x *ItemRecord) GetAgeMaxMonths() int32 {
+	if x != nil {
+		return x.AgeMaxMonths
+	}
+	return 0
+}
+
+func (x *ItemRecord) GetListPriceVnd() int64 {
+	if x != nil {
+		return x.ListPriceVnd
+	}
+	return 0
+}
+
+func (x *ItemRecord) GetSalePriceVnd() int64 {
+	if x != nil {
+		return x.SalePriceVnd
+	}
+	return 0
+}
+
+func (x *ItemRecord) GetInStock() bool {
+	if x != nil {
+		return x.InStock
+	}
+	return false
+}
+
 // AccountDeleted is one record of topic user-privacy.v1: the reader must delete what it holds under user_id, its own copies included.
 type AccountDeleted struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -777,7 +941,7 @@ type AccountDeleted struct {
 
 func (x *AccountDeleted) Reset() {
 	*x = AccountDeleted{}
-	mi := &file_events_analytics_v1_analytics_proto_msgTypes[10]
+	mi := &file_events_analytics_v1_analytics_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -789,7 +953,7 @@ func (x *AccountDeleted) String() string {
 func (*AccountDeleted) ProtoMessage() {}
 
 func (x *AccountDeleted) ProtoReflect() protoreflect.Message {
-	mi := &file_events_analytics_v1_analytics_proto_msgTypes[10]
+	mi := &file_events_analytics_v1_analytics_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -802,7 +966,7 @@ func (x *AccountDeleted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountDeleted.ProtoReflect.Descriptor instead.
 func (*AccountDeleted) Descriptor() ([]byte, []int) {
-	return file_events_analytics_v1_analytics_proto_rawDescGZIP(), []int{10}
+	return file_events_analytics_v1_analytics_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AccountDeleted) GetEventId() string {
@@ -879,7 +1043,7 @@ type BehaviorEvent struct {
 
 func (x *BehaviorEvent) Reset() {
 	*x = BehaviorEvent{}
-	mi := &file_events_analytics_v1_analytics_proto_msgTypes[11]
+	mi := &file_events_analytics_v1_analytics_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -891,7 +1055,7 @@ func (x *BehaviorEvent) String() string {
 func (*BehaviorEvent) ProtoMessage() {}
 
 func (x *BehaviorEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_analytics_v1_analytics_proto_msgTypes[11]
+	mi := &file_events_analytics_v1_analytics_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -904,7 +1068,7 @@ func (x *BehaviorEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BehaviorEvent.ProtoReflect.Descriptor instead.
 func (*BehaviorEvent) Descriptor() ([]byte, []int) {
-	return file_events_analytics_v1_analytics_proto_rawDescGZIP(), []int{11}
+	return file_events_analytics_v1_analytics_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *BehaviorEvent) GetEventId() string {
@@ -1178,7 +1342,28 @@ const file_events_analytics_v1_analytics_proto_rawDesc = "" +
 	"\voccurred_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"occurredAt\x12\x17\n" +
 	"\auser_id\x18\x03 \x01(\tR\x06userId\x12\x1b\n" +
-	"\tage_bands\x18\x04 \x03(\tR\bageBands\"\x81\x01\n" +
+	"\tage_bands\x18\x04 \x03(\tR\bageBands\"\xee\x03\n" +
+	"\n" +
+	"ItemRecord\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12;\n" +
+	"\voccurred_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"occurredAt\x12\x1d\n" +
+	"\n" +
+	"product_id\x18\x03 \x01(\tR\tproductId\x12\x16\n" +
+	"\x06status\x18\x04 \x01(\tR\x06status\x12\x17\n" +
+	"\aname_vi\x18\x05 \x01(\tR\x06nameVi\x12\x17\n" +
+	"\aslug_vi\x18\x06 \x01(\tR\x06slugVi\x12\x17\n" +
+	"\aname_en\x18\a \x01(\tR\x06nameEn\x12\x17\n" +
+	"\aslug_en\x18\b \x01(\tR\x06slugEn\x12\x1f\n" +
+	"\vcategory_id\x18\t \x01(\tR\n" +
+	"categoryId\x12\x19\n" +
+	"\bbrand_id\x18\n" +
+	" \x01(\tR\abrandId\x12$\n" +
+	"\x0eage_min_months\x18\v \x01(\x05R\fageMinMonths\x12$\n" +
+	"\x0eage_max_months\x18\f \x01(\x05R\fageMaxMonths\x12$\n" +
+	"\x0elist_price_vnd\x18\r \x01(\x03R\flistPriceVnd\x12$\n" +
+	"\x0esale_price_vnd\x18\x0e \x01(\x03R\fsalePriceVnd\x12\x19\n" +
+	"\bin_stock\x18\x0f \x01(\bR\ainStock\"\x81\x01\n" +
 	"\x0eAccountDeleted\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12;\n" +
 	"\voccurred_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
@@ -1241,7 +1426,7 @@ func file_events_analytics_v1_analytics_proto_rawDescGZIP() []byte {
 	return file_events_analytics_v1_analytics_proto_rawDescData
 }
 
-var file_events_analytics_v1_analytics_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_events_analytics_v1_analytics_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_events_analytics_v1_analytics_proto_goTypes = []any{
 	(*CommerceEvent)(nil),         // 0: events.analytics.v1.CommerceEvent
 	(*OrderConfirmed)(nil),        // 1: events.analytics.v1.OrderConfirmed
@@ -1253,14 +1438,15 @@ var file_events_analytics_v1_analytics_proto_goTypes = []any{
 	(*WishlistItem)(nil),          // 7: events.analytics.v1.WishlistItem
 	(*ConsentRecord)(nil),         // 8: events.analytics.v1.ConsentRecord
 	(*ProfileRecord)(nil),         // 9: events.analytics.v1.ProfileRecord
-	(*AccountDeleted)(nil),        // 10: events.analytics.v1.AccountDeleted
-	(*BehaviorEvent)(nil),         // 11: events.analytics.v1.BehaviorEvent
-	nil,                           // 12: events.analytics.v1.BehaviorEvent.FiltersEntry
-	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
+	(*ItemRecord)(nil),            // 10: events.analytics.v1.ItemRecord
+	(*AccountDeleted)(nil),        // 11: events.analytics.v1.AccountDeleted
+	(*BehaviorEvent)(nil),         // 12: events.analytics.v1.BehaviorEvent
+	nil,                           // 13: events.analytics.v1.BehaviorEvent.FiltersEntry
+	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
 }
 var file_events_analytics_v1_analytics_proto_depIdxs = []int32{
-	13, // 0: events.analytics.v1.CommerceEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	13, // 1: events.analytics.v1.CommerceEvent.received_at:type_name -> google.protobuf.Timestamp
+	14, // 0: events.analytics.v1.CommerceEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	14, // 1: events.analytics.v1.CommerceEvent.received_at:type_name -> google.protobuf.Timestamp
 	1,  // 2: events.analytics.v1.CommerceEvent.order_confirmed:type_name -> events.analytics.v1.OrderConfirmed
 	3,  // 3: events.analytics.v1.CommerceEvent.order_cancelled:type_name -> events.analytics.v1.OrderCancelled
 	4,  // 4: events.analytics.v1.CommerceEvent.order_delivered:type_name -> events.analytics.v1.OrderDelivered
@@ -1269,17 +1455,18 @@ var file_events_analytics_v1_analytics_proto_depIdxs = []int32{
 	7,  // 7: events.analytics.v1.CommerceEvent.wishlist_remove:type_name -> events.analytics.v1.WishlistItem
 	6,  // 8: events.analytics.v1.CommerceEvent.identify:type_name -> events.analytics.v1.Identify
 	2,  // 9: events.analytics.v1.OrderConfirmed.lines:type_name -> events.analytics.v1.OrderLine
-	13, // 10: events.analytics.v1.ConsentRecord.occurred_at:type_name -> google.protobuf.Timestamp
-	13, // 11: events.analytics.v1.ProfileRecord.occurred_at:type_name -> google.protobuf.Timestamp
-	13, // 12: events.analytics.v1.AccountDeleted.occurred_at:type_name -> google.protobuf.Timestamp
-	13, // 13: events.analytics.v1.BehaviorEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	13, // 14: events.analytics.v1.BehaviorEvent.received_at:type_name -> google.protobuf.Timestamp
-	12, // 15: events.analytics.v1.BehaviorEvent.filters:type_name -> events.analytics.v1.BehaviorEvent.FiltersEntry
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	14, // 10: events.analytics.v1.ConsentRecord.occurred_at:type_name -> google.protobuf.Timestamp
+	14, // 11: events.analytics.v1.ProfileRecord.occurred_at:type_name -> google.protobuf.Timestamp
+	14, // 12: events.analytics.v1.ItemRecord.occurred_at:type_name -> google.protobuf.Timestamp
+	14, // 13: events.analytics.v1.AccountDeleted.occurred_at:type_name -> google.protobuf.Timestamp
+	14, // 14: events.analytics.v1.BehaviorEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	14, // 15: events.analytics.v1.BehaviorEvent.received_at:type_name -> google.protobuf.Timestamp
+	13, // 16: events.analytics.v1.BehaviorEvent.filters:type_name -> events.analytics.v1.BehaviorEvent.FiltersEntry
+	17, // [17:17] is the sub-list for method output_type
+	17, // [17:17] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_events_analytics_v1_analytics_proto_init() }
@@ -1302,7 +1489,7 @@ func file_events_analytics_v1_analytics_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_events_analytics_v1_analytics_proto_rawDesc), len(file_events_analytics_v1_analytics_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -9,6 +9,7 @@ go_library(
         "db.go",
         "flash.sql.go",
         "inventory.sql.go",
+        "items.sql.go",
         "listing.sql.go",
         "models.go",
         "prices.sql.go",

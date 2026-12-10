@@ -62,8 +62,14 @@ func (r *Admin) write(ctx context.Context, actor uuid.UUID, pid string, lock, dr
 				return fmt.Errorf("lock slugs: %w", err)
 			}
 		}
-		if err = fn(tx, q); err != nil || !drop {
+		if err = fn(tx, q); err != nil {
 			return err
+		}
+		if err = publishItems(ctx, q, tx, []string{pid}); err != nil {
+			return err
+		}
+		if !drop {
+			return nil
 		}
 		answers, err = q.ListProductSlugs(ctx, pid)
 		return err

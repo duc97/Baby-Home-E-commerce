@@ -27,6 +27,7 @@ import (
 
 	analyticsv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/analytics/v1"
 	cartv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/cart/v1"
+	catalogv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/catalog/v1"
 	orderv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/order/v1"
 	userv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/user/v1"
 )
@@ -37,6 +38,7 @@ const (
 	TopicConsent  = "user-consent.v1"
 	TopicPrivacy  = "user-privacy.v1"
 	TopicProfile  = "user-profile.v1"
+	TopicItems    = "catalog-items.v1"
 	TopicDLQ      = "commerce-events.dlq"
 )
 
@@ -132,6 +134,8 @@ func (p *Processor) Process(ctx context.Context, subject string, data []byte) er
 		return p.userDeleted(ctx, data)
 	case "user.profile_changed":
 		return p.profileChanged(ctx, data)
+	case "catalog.product_changed":
+		return p.productChanged(ctx, data)
 	}
 	ev, user, err := decodeCommerce(subject, data)
 	if err != nil {
@@ -198,6 +202,28 @@ func (p *Processor) userDeleted(ctx context.Context, data []byte) error {
 		}
 	}
 	return p.produce(ctx, recs...)
+}
+
+// productChanged writes the state of a product as it is: it says nothing about a person, so there is no consent to ask, and the
+// last record of a product is the one the compaction keeps.
+func (p *Processor) productChanged(ctx context.Context, data []byte) error {
+	var e catalogv1.ProductChanged
+	if err := proto.Unmarshal(data, &e); err != nil {
+		return bad("decode catalog.product_changed: %w", err)
+	}
+	if err := need(e.GetEventId(), e.GetOccurredAt()); err != nil {
+		return err
+	}
+	if _, err := uuid.Parse(e.GetProductId()); err != nil {
+		return bad("product_id %q is not a uuid", e.GetProductId())
+	}
+	val, err := proto.Marshal(&analyticsv1.ItemRecord{EventId: e.GetEventId(), OccurredAt: e.GetOccurredAt(), ProductId: e.GetProductId(), Status: e.GetStatus(),
+		NameVi: e.GetNameVi(), SlugVi: e.GetSlugVi(), NameEn: e.GetNameEn(), SlugEn: e.GetSlugEn(), CategoryId: e.GetCategoryId(), BrandId: e.GetBrandId(),
+		AgeMinMonths: e.GetAgeMinMonths(), AgeMaxMonths: e.GetAgeMaxMonths(), ListPriceVnd: e.GetListPriceVnd(), SalePriceVnd: e.GetSalePriceVnd(), InStock: e.GetInStock()})
+	if err != nil {
+		return bad("marshal: %w", err)
+	}
+	return p.produce(ctx, &kgo.Record{Topic: TopicItems, Key: []byte(e.GetProductId()), Value: val})
 }
 
 // profileBands are the age bands user-profile.v1 may hold (the catalog's).

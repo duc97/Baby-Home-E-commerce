@@ -235,7 +235,7 @@ func TestAdminSetSkuPriceIsAtomicWithItsEvent(t *testing.T) {
 	f := newAdmFx(t)
 	p := f.live()
 	sku := f.skuByCode(p, "F")
-	f.exec(`ALTER TABLE outbox ADD CONSTRAINT outbox_refuse_check CHECK (false)`) // the event cannot be written
+	f.exec(`ALTER TABLE outbox ADD CONSTRAINT outbox_refuse_check CHECK (false) NOT VALID`) // no new event can be written (the rows the fixture made stay)
 	if _, err := f.svc.SetSkuPrice(context.Background(), f.actor, p.ID, sku.ID, p.Version, model.PriceChange{Price: 110000}); err == nil {
 		t.Fatal("the price changed although its event could not be written")
 	}

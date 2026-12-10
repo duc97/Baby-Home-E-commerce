@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package events.catalog.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ProductChanged is published (outbox event type "catalog.product_changed", aggregate "product") with the WHOLE current state of a product,
+// never a delta, whenever one of these fields may have changed (a staff write, a price schedule starting or ending, stock running out
+// or coming back, and a daily pass over every product): it becomes a record of the compacted topic catalog-items.v1
+// (docs/backend-plan.html §5.8). The last event of a product is the truth.
+message ProductChanged {
+  // UUIDv7, the id of the outbox row and the Nats-Msg-Id: a consumer drops a repeat by it.
+  string event_id = 1;
+  // When the state was read.
+  google.protobuf.Timestamp occurred_at = 2;
+  string product_id = 3;
+  // DRAFT, ACTIVE or ARCHIVED.
+  string status = 4;
+  // Empty when the product has no translation in that language.
+  string name_vi = 5;
+  string slug_vi = 6;
+  string name_en = 7;
+  string slug_en = 8;
+  string category_id = 9;
+  string brand_id = 10;
+  // The ages the product suits, in months: [min, max). A max of 32767 means no upper limit.
+  int32 age_min_months = 11;
+  int32 age_max_months = 12;
+  // The lowest regular price over the active SKUs, VND; 0 when there is none.
+  int64 list_price_vnd = 13;
+  // The price a shopper pays now (the lowest over the active SKUs, a price schedule in effect included), VND; 0 when there is none.
+  int64 sale_price_vnd = 14;
+  // Whether at least one active SKU can be bought now. Never a quantity.
+  bool in_stock = 15;
+}

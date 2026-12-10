@@ -2,7 +2,10 @@ load("@rules_go//go:def.bzl", "go_library")
 
 go_library(
     name = "catalog",
-    srcs = ["price_changed.pb.go"],
+    srcs = [
+        "price_changed.pb.go",
+        "product_changed.pb.go",
+    ],
     importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/catalog/v1",
     visibility = ["//visibility:public"],
     deps = [

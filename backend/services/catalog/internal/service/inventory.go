@@ -14,13 +14,14 @@ const (
 	maxStockLines = 100
 	maxLineQty    = 99
 	// DefaultSweepGrace is how long after expires_at (20 minutes) the sweeper still leaves a held
-	// reservation to order, which releases it itself (docs/backend-plan.md §5.1): 60 minutes in all.
+	// reservation to order, which releases it itself (docs/backend-plan.html §5.1): 60 minutes in all.
 	DefaultSweepGrace = 40 * time.Minute
 	sweepEvery        = time.Minute
-	slowJobsEvery     = time.Hour // expired-lot write-off and reconciliation
+	slowJobsEvery     = time.Hour      // expired-lot write-off and reconciliation
+	itemsEvery        = 24 * time.Hour // the state of every product, for catalog-items.v1
 )
 
-// InventoryRepository is what Catalog needs from stock storage (docs/database-design.md §2.4).
+// InventoryRepository is what Catalog needs from stock storage (docs/database-design.html §2.4).
 // Writes are idempotent per order and all-or-nothing; a deadlock or serialization failure is
 // model.ErrRetryable.
 type InventoryRepository interface {
@@ -94,7 +95,7 @@ func (c *Catalog) Release(ctx context.Context, orderID string) error {
 }
 
 // Commit sells the stock held for a paid order. model.ErrReservationExpired means the hold was
-// released: Reserve again, then Commit (docs/backend-plan.md §5.1).
+// released: Reserve again, then Commit (docs/backend-plan.html §5.1).
 func (c *Catalog) Commit(ctx context.Context, orderID string) error {
 	return c.orderOp(ctx, "commit", orderID, c.repos.Inventory.Commit)
 }
@@ -184,7 +185,8 @@ func (c *Catalog) ReconcileInventory(ctx context.Context, log *slog.Logger) erro
 func (c *Catalog) RunInventoryJobs(ctx context.Context, log *slog.Logger, grace time.Duration) {
 	tick := time.NewTicker(sweepEvery)
 	defer tick.Stop()
-	slowAt := time.Time{} // zero: the slow jobs run on the first tick
+	slowAt := time.Time{}  // zero: the slow jobs run on the first tick
+	itemsAt := time.Time{} // the same for the daily pass over every product
 	for {
 		select {
 		case <-ctx.Done():
@@ -197,6 +199,17 @@ func (c *Catalog) RunInventoryJobs(ctx context.Context, log *slog.Logger, grace 
 			}
 			if err := c.RefreshListing(ctx, log); err != nil {
 				log.Warn("listing refresh failed", "error", err)
+			}
+			if _, err := c.repos.Listing.PublishStockChanges(ctx, now.Add(-2*sweepEvery)); err != nil {
+				log.Warn("product stock events failed", "error", err)
+			}
+			if now.Sub(itemsAt) >= itemsEvery {
+				itemsAt = now
+				if run, err := c.repos.Listing.PublishAllItems(ctx); err != nil {
+					log.Warn("product events for every product failed", "error", err)
+				} else if run.Rows > 0 {
+					log.Info("wrote the state of every product", "products", run.Rows)
+				}
 			}
 			if now.Sub(slowAt) < slowJobsEvery {
 				continue

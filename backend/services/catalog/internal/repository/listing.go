@@ -67,6 +67,7 @@ func (r *Listing) RefreshListingPrices(ctx context.Context, at time.Time) (model
 	})
 	if err == nil { // committed: a page cached from here on reads the new price
 		r.invalidate(ctx, changed)
+		err = r.publish(ctx, changed) // a failure here is caught up by the daily pass
 	}
 	return run, err
 }

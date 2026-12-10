@@ -99,7 +99,7 @@ func openKafka(ctx context.Context, logger *slog.Logger, cfg Config) (*kafkaSide
 	}
 	setup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if err := kafka.EnsureTopics(setup, producer, cfg.KafkaReplication, pipeline.TopicCommerce, pipeline.TopicConsent, pipeline.TopicPrivacy, pipeline.TopicProfile, pipeline.TopicDLQ, ingest.Topic); err != nil {
+	if err := kafka.EnsureTopics(setup, producer, cfg.KafkaReplication, pipeline.TopicCommerce, pipeline.TopicConsent, pipeline.TopicPrivacy, pipeline.TopicProfile, pipeline.TopicItems, pipeline.TopicDLQ, ingest.Topic); err != nil {
 		producer.Close()
 		return nil, err
 	}
@@ -188,6 +188,7 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		{Stream: "ORDERS", Durable: serviceName + "-orders", Subjects: []string{"order.confirmed", "order.cancelled", "order.delivered", "order.returned"}},
 		{Stream: "CARTS", Durable: serviceName + "-carts", Subjects: []string{"cart.wishlist_changed"}},
 		{Stream: "USERS", Durable: serviceName + "-users", Subjects: []string{"consent.changed", "user.deleted", "user.logged_in", "user.profile_changed"}},
+		{Stream: "CATALOG", Durable: serviceName + "-catalog", Subjects: []string{"catalog.product_changed"}},
 	} {
 		jobs.Go(func() {
 			select {

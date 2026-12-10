@@ -89,7 +89,10 @@ func (r *Flash) ScheduleFlashSale(ctx context.Context, id string, items []model.
 		if err := q.InsertFlashSchedules(ctx, sqlcdb.InsertFlashSchedulesParams{Ids: ids, SkuIds: skuIDs, Prices: prices, StartsAt: start, EndsAt: end, Ref: &id}); err != nil {
 			return err
 		}
-		return refreshListings(ctx, q, pids)
+		if err := refreshListings(ctx, q, pids); err != nil {
+			return err
+		}
+		return publishItems(ctx, q, tx, pids)
 	})
 	if errors.Is(err, errNoChange) {
 		return nil
@@ -142,7 +145,10 @@ func (r *Flash) EndFlashSale(ctx context.Context, id, skuID string) error {
 		if err := q.EndFlashSchedulesRunning(ctx, sqlcdb.EndFlashSchedulesRunningParams{At: now, Ref: &id, SkuID: sku}); err != nil {
 			return err
 		}
-		return refreshListings(ctx, q, pids)
+		if err := refreshListings(ctx, q, pids); err != nil {
+			return err
+		}
+		return publishItems(ctx, q, tx, pids)
 	})
 	if err != nil {
 		return writeError(err)
