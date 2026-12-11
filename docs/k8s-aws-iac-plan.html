@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nhà Bé: IaC trên AWS (Terragrunt)</title>
+<style>
+  :root {
+    --bg: #fbf8f4; --panel: #ffffff; --ink: #2b2622; --muted: #6f665e; --line: #e6ddd3;
+    --accent: #b3452f; --accent-soft: #fbe9e4; --code-bg: #f3ede6; --ok: #2f7d4f; --ok-bg: #e5f3ea;
+    --warn: #a8620b; --warn-bg: #fdf3e0; --info: #2f5f8a; --info-bg: #e7f0f8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1b1917; --panel: #24211e; --ink: #ece6df; --muted: #a59c93; --line: #3a3530;
+      --accent: #ef8d76; --accent-soft: #3a2621; --code-bg: #2d2925; --ok: #7fcf9c; --ok-bg: #1f3227;
+      --warn: #f0b458; --warn-bg: #3a2e19; --info: #8dbbe6; --info-bg: #1e2a36;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1b1917; --panel: #24211e; --ink: #ece6df; --muted: #a59c93; --line: #3a3530;
+    --accent: #ef8d76; --accent-soft: #3a2621; --code-bg: #2d2925; --ok: #7fcf9c; --ok-bg: #1f3227;
+    --warn: #f0b458; --warn-bg: #3a2e19; --info: #8dbbe6; --info-bg: #1e2a36;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 32px; max-width: 1180px; margin: 0 auto; padding: 32px 16px 80px; }
+  aside { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow-y: auto; }
+  aside .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  aside h4 { margin: 0 0 6px; font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  aside ol { list-style: none; margin: 0; padding: 0; font-size: .92rem; }
+  aside li { margin: 2px 0; }
+  aside a { color: var(--ink); text-decoration: none; display: flex; justify-content: space-between; gap: 8px; padding: 5px 10px; border-radius: 6px; }
+  aside a:hover, aside a.active { background: var(--accent-soft); color: var(--accent); }
+  aside .pct { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .82rem; }
+  aside a.done .pct { color: var(--ok); }
+  main { min-width: 0; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; text-wrap: balance; }
+  .lede { color: var(--muted); margin: 0 0 16px; max-width: 70ch; }
+  .status { display: inline-block; background: var(--warn-bg); color: var(--warn); border-radius: 999px; padding: 4px 14px; font-size: .85rem; font-weight: 600; }
+  h2 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin: 48px 0 12px; }
+  h3 { margin: 0 0 8px; font-size: 1.15rem; }
+  p { margin: 8px 0; }
+  ul { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { background: var(--code-bg); border-radius: 4px; padding: 1px 5px; font: .88em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  pre { margin: 10px 0; background: var(--code-bg); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font: .84rem/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 16px 0; }
+  .warn { background: var(--warn-bg); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+  .warn b { color: var(--warn); }
+  .note { background: var(--info-bg); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+  .note b { color: var(--info); }
+  .tablewrap { overflow-x: auto; margin: 10px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  th { background: var(--code-bg); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.total td { font-weight: 700; background: var(--accent-soft); }
+
+  .progress-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 20px 0 0; }
+  .bar { flex: 1 1 240px; height: 10px; background: var(--code-bg); border-radius: 999px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .3s; }
+  .bar.small { height: 6px; flex: 1 1 120px; }
+  .btn { border: 1px solid var(--line); background: var(--panel); color: var(--muted); border-radius: 8px; font: .82rem system-ui, sans-serif; padding: 4px 10px; cursor: pointer; }
+  .btn:hover { color: var(--accent); border-color: var(--accent); }
+
+  .timeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+  .tl { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; text-decoration: none; color: var(--ink); display: block; }
+  .tl:hover { border-color: var(--accent); }
+  .tl .k { font-weight: 800; color: var(--accent); }
+  .tl .t { font-size: .9rem; display: block; margin: 2px 0 6px; }
+  .tl .w { font-size: .78rem; color: var(--muted); }
+  .tl.done { border-color: var(--ok); }
+  .tl.done .k { color: var(--ok); }
+
+  .phase { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin: 20px 0; overflow: hidden; }
+  .phase > header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .phase > header .badge { background: var(--accent); color: var(--panel); border-radius: 8px; padding: 4px 12px; font-weight: 800; }
+  .phase.done > header .badge { background: var(--ok); }
+  .phase > header h3 { margin: 0; flex: 1 1 200px; }
+  .phase > header .meta { font-size: .85rem; color: var(--muted); display: flex; align-items: center; gap: 10px; flex: 1 1 200px; }
+  .phase .body { padding: 4px 20px 18px; }
+  .goal { font-weight: 500; margin: 12px 0; }
+  .block { margin: 16px 0 0; }
+  .block > h5 { margin: 0 0 6px; font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .block.dw > h5 { color: var(--ok); }
+  .block.learn { background: var(--info-bg); border-radius: 8px; padding: 10px 14px; }
+  .block.learn > h5 { color: var(--info); }
+  ul.checks { list-style: none; padding: 0; }
+  ul.checks li { margin: 6px 0; }
+  ul.checks label { display: grid; grid-template-columns: 20px 1fr; gap: 8px; cursor: pointer; }
+  ul.checks input { margin: 4px 0 0; accent-color: var(--ok); width: 16px; height: 16px; }
+  ul.checks input:checked + span { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+  .block.dw ul.checks li { background: var(--ok-bg); border-radius: 8px; padding: 6px 10px; }
+
+  .arch { display: grid; gap: 8px; }
+  .layer { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: stretch; }
+  .layer .lbl { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding-top: 8px; }
+  .layer .row { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px dashed var(--line); border-radius: 10px; }
+  .chip { background: var(--code-bg); border-radius: 6px; padding: 4px 10px; font-size: .85rem; }
+  .chip.hot { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .arrow { text-align: center; color: var(--muted); font-size: .85rem; line-height: 1; }
+  .filter { width: 100%; max-width: 360px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    aside { position: static; max-height: none; }
+    .layer { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .layer .lbl { padding-top: 0; }
+  }
+  @media print { aside, .btn, .filter { display: none; } .layout { display: block; } }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<aside>
+  <div class="box">
+    <h4>Mục lục</h4>
+    <ol>
+      <li><a href="#scope">0. Phạm vi và ranh giới</a></li>
+      <li><a href="#tools">1. Công cụ và phiên bản</a></li>
+      <li><a href="#layout">2. Cấu trúc thư mục</a></li>
+      <li><a href="#units">2.1 Unit và state</a></li>
+      <li><a href="#graph">2.2 Đồ thị phụ thuộc</a></li>
+      <li><a href="#root">3. Terragrunt: root, include</a></li>
+      <li><a href="#modules">4. Module</a></li>
+      <li><a href="#identity">5. Danh tính và quyền</a></li>
+      <li><a href="#secrets">6. Secret và state</a></li>
+      <li><a href="#safety">7. Bảo vệ tài nguyên</a></li>
+      <li><a href="#ci">8. CI/CD</a></li>
+      <li><a href="#testing">9. Kiểm thử, policy</a></li>
+      <li><a href="#phases">10. Các giai đoạn</a></li>
+    </ol>
+    <h4 style="margin-top:12px">Giai đoạn</h4>
+    <ol id="toc-phases"></ol>
+    <h4 style="margin-top:12px">Tham khảo</h4>
+    <ol>
+      <li><a href="#runbook">11. Runbook state</a></li>
+      <li><a href="#pitfalls">12. Bẫy hay gặp</a></li>
+      <li><a href="#status">13. Trạng thái code</a></li>
+    </ol>
+  </div>
+</aside>
+
+<main>
+  <span class="status">Bản nháp · chờ duyệt · 2026-12-11</span>
+  <h1>Hạ tầng dạng code (IaC) cho Nhà Bé trên AWS — OpenTofu + Terragrunt</h1>
+  <p class="lede">Cách dựng toàn bộ phần AWS của <code>docs/k8s-aws-plan.html</code> bằng code: mỗi tài khoản, region và thành phần là một <b>unit</b> Terragrunt với state riêng; mọi thay đổi đi qua PR → plan được lưu → người duyệt → apply đúng plan đó. Mỗi giai đoạn có <b>mục tiêu → làm gì → xong khi nào → học gì</b>; I1–I5 chạy song song với A1–A5 của plan AWS.</p>
+
+  <div class="progress-head">
+    <b>Tiến độ tổng: <span id="overall-txt">0/0</span></b>
+    <div class="bar"><i id="overall-bar"></i></div>
+    <button class="btn" id="export">Xuất tiến độ</button>
+    <button class="btn" id="reset">Xoá tiến độ</button>
+  </div>
+
+  <h2 id="scope">0. Phạm vi và ranh giới — ai sở hữu cái gì</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Lớp</th><th>Công cụ sở hữu</th><th>Ví dụ</th></tr>
+    <tr><td>Tài khoản, tổ chức, quyền</td><td><b>OpenTofu + Terragrunt</b></td><td>Organizations, SCP, Identity Center, role CI</td></tr>
+    <tr><td>Hạ tầng AWS</td><td><b>OpenTofu + Terragrunt</b></td><td>VPC, NAT, KMS, EKS, node group, RDS, ECR, S3, AWS Backup, alarm, budget</td></tr>
+    <tr><td>Khởi động cụm (chỉ hai thứ)</td><td><b>OpenTofu</b>, unit riêng</td><td>Cilium (phải có trước khi node nhận pod) và <code>flux bootstrap</code></td></tr>
+    <tr><td>Mọi thứ trong cụm</td><td><b>Flux</b> (<code>clusters/aws</code>)</td><td>Vault, Kyverno, Strimzi, NATS, ứng dụng, observability</td></tr>
+    <tr><td>Dữ liệu trong Postgres</td><td>Job migrate trong cụm</td><td>Database, role mỗi service, <code>ALTER DATABASE</code> — Terraform không với vào RDS private</td></tr>
+    <tr><td>Cloudflare</td><td>Thủ công có ghi chép, sau này một unit riêng</td><td>Tunnel, DNS — token tunnel không bao giờ nằm trong state AWS</td></tr>
+  </table></div>
+  <div class="note"><b>Quy tắc ranh giới:</b> một tài nguyên có đúng một chủ. Terraform không tạo Deployment; Flux không tạo IAM role. Thứ gì Flux cần từ AWS (role Pod Identity, ARN khoá KMS, tên bucket) thì Terraform ghi vào một <code>ConfigMap</code> <code>aws-outputs</code> trong <code>flux-system</code> — Flux đọc qua <code>postBuild.substituteFrom</code>. Không có ID AWS nào chép tay vào manifest.</div>
+
+  <h2 id="tools">1. Công cụ và phiên bản</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Công cụ</th><th>Ghim</th><th>Lý do</th></tr>
+    <tr><td><b>OpenTofu</b></td><td><code>1.11.x</code> chính xác (<code>.mise.toml</code>), <code>required_version = "~&gt; 1.11.0"</code></td><td>Giấy phép MPL; <b>mã hoá state phía client</b> bằng KMS; <code>use_lockfile</code> cho S3 (không cần DynamoDB); ephemeral + thuộc tính write-only (kiểm lại theo bản ghim). Khối <code>encryption</code> chỉ OpenTofu hiểu — chuyển sang Terraform sau này phải giải mã state rồi bỏ khối đó</td></tr>
+    <tr><td><b>Terragrunt</b></td><td>bản chính xác trong <code>.mise.toml</code></td><td>DRY cho backend + provider, đồ thị phụ thuộc giữa unit, chạy theo thứ tự. Dùng CLI mới: <code>terragrunt run --all plan</code>, <code>terragrunt hcl fmt</code>; file gốc tên <code>root.hcl</code> (không đặt <code>terragrunt.hcl</code> ở gốc — cách cũ đã bị khuyến cáo bỏ). Kiểm lại cú pháp theo bản đã ghim</td></tr>
+    <tr><td>Provider <code>aws</code></td><td><code>~&gt; 6.0</code> + <code>.terraform.lock.hcl</code> commit cho từng unit</td><td>Lock file ghi checksum cho <code>linux_amd64</code> và <code>darwin_arm64</code></td></tr>
+    <tr><td>Module cộng đồng</td><td><code>terraform-aws-modules/vpc</code>, <code>/eks</code>, <code>/rds</code>, <code>/kms</code>, <code>/s3-bucket</code> — <b>ghim bản chính xác</b></td><td>Không tự viết lại VPC/EKS; bọc trong module của mình để giữ giao diện nhỏ</td></tr>
+    <tr><td>Provider phụ</td><td><code>helm</code>, <code>flux</code> (chỉ trong unit khởi động cụm)</td><td>Không dùng provider <code>kubernetes</code>/<code>helm</code> trong cùng state với cụm EKS</td></tr>
+    <tr><td>Kiểm tra</td><td><code>tflint</code> (+ ruleset AWS), <code>trivy config</code>, <code>checkov</code>, <code>conftest</code></td><td>Chạy giống hệt ở máy và CI qua <code>mise</code></td></tr>
+  </table></div>
+  <div class="warn"><b>Công cụ mới cho repo.</b> mise, OpenTofu, Terragrunt, tflint, trivy, checkov, conftest đều chưa có trong repo — cần bạn duyệt trước I0. Không thêm gì vào <code>package.json</code>/<code>go.mod</code>; mọi thứ nằm trong <code>.mise.toml</code> của <code>infra/aws/</code>.</div>
+
+  <h2 id="layout">2. Cấu trúc thư mục</h2>
+<pre>infra/aws/
+├── .mise.toml                 # ghim tofu, terragrunt, tflint, trivy, checkov, conftest
+├── .tflint.hcl
+├── policy/                    # conftest (Rego) chạy trên plan JSON
+├── modules/                   # module của mình — mỗi cái có README, examples/, tests/
+│   ├── account-baseline/      # Access Analyzer, EBS mã hoá mặc định, S3 public block
+│   ├── network/               # bọc terraform-aws-modules/vpc: 3 AZ, NAT mỗi AZ, S3 endpoint, flow logs
+│   ├── kms-keys/              # khoá multi-Region + key policy tối thiểu + alias
+│   ├── eks-cluster/           # bọc terraform-aws-modules/eks: control plane, access entries, log, không node
+│   ├── eks-nodegroup/         # một managed node group trong đúng một subnet/AZ
+│   ├── eks-bootstrap/         # helm Cilium (ENI mode) + Pod Identity cilium-operator
+│   ├── pod-identity/          # IAM role + aws_eks_pod_identity_association
+│   ├── rds-postgres/          # Multi-AZ, parameter group, master password do RDS quản
+│   ├── ecr/                   # repo + lifecycle + replication
+│   ├── backup/                # AWS Backup vault/plan + copy cross-Region
+│   ├── s3-secure-bucket/      # versioning, KMS, Object Lock tuỳ chọn, chặn public, TLS-only
+│   ├── alarms/                # CloudWatch alarm + SNS
+│   └── github-oidc-role/      # role CI theo tài khoản, ràng buộc sub claim
+├── bootstrap/                 # chạy MỘT lần mỗi tài khoản, state local → chuyển lên S3 (I1)
+│   └── &lt;account&gt;/             # bucket state + khoá state + OIDC provider + role tf-plan/tf-apply
+└── live/
+    ├── root.hcl               # remote_state, provider, mã hoá state, tag chung
+    ├── _envcommon/            # cấu hình chung cho mỗi loại unit (network.hcl, eks-cluster.hcl, …)
+    ├── management/
+    │   ├── account.hcl
+    │   └── _global/{organizations, scp, identity-center, budgets}/
+    ├── log-archive/
+    │   ├── account.hcl
+    │   └── ap-southeast-1/{region.hcl, log-buckets}/
+    ├── prod/
+    │   ├── account.hcl        # account_id, account_name, state_key_arn
+    │   ├── _global/{account-baseline, guardduty, security-hub}/
+    │   ├── ap-southeast-1/
+    │   │   ├── region.hcl
+    │   │   └── prod/
+    │   │       ├── env.hcl    # env = "prod", cỡ node, cỡ RDS…
+    │   │       ├── kms/  network/  ecr/  s3-backups/
+    │   │       ├── eks-cluster/  eks-bootstrap/  eks-nodegroups/  eks-addons/  pod-identities/  flux-bootstrap/
+    │   │       └── rds/  backup/  tailscale-router/  alarms/
+    │   └── &lt;dr-region&gt;/       # region DR (chốt ở A0) — chỉ bản sao
+    │       └── dr/{kms-replicas, s3-replicas, backup-vault}/
+    └── nonprod/
+        ├── account.hcl
+        └── ap-southeast-1/staging/   # cùng danh sách unit với prod, khác env.hcl</pre>
+  <ul>
+    <li><b>Đường dẫn = danh tính:</b> <code>live/&lt;tài khoản&gt;/&lt;region&gt;/&lt;môi trường&gt;/&lt;thành phần&gt;</code>. Key state lấy đúng đường dẫn đó, nhìn state biết ngay nó là gì.</li>
+    <li><b>Môi trường khác nhau chỉ ở input</b> (<code>env.hcl</code>), không chép tài nguyên. Không dùng workspace để tách prod/nonprod — tách bằng tài khoản và bucket state.</li>
+    <li><code>_envcommon/&lt;unit&gt;.hcl</code> giữ phần giống nhau (nguồn module + input chung); <code>terragrunt.hcl</code> của từng unit chỉ có phần khác.</li>
+  </ul>
+
+  <h2 id="units">2.1 Unit, state và nhịp thay đổi</h2>
+  <p>Chia state theo <b>blast radius và nhịp thay đổi</b>: thứ hiếm đổi và nguy hiểm (KMS, mạng) tách khỏi thứ đổi thường (node group, alarm).</p>
+  <div class="tablewrap"><table>
+    <tr><th>Unit (prod)</th><th>Chứa</th><th>Nhịp đổi</th><th>Rủi ro nếu hỏng</th></tr>
+    <tr><td><code>kms</code></td><td>Khoá multi-Region: EBS, RDS, S3 backup, Vault seal</td><td>Gần như không</td><td>Rất cao — mất khoá = mất dữ liệu</td></tr>
+    <tr><td><code>network</code></td><td>VPC, subnet, NAT ×3, route, S3 endpoint, flow log</td><td>Hiếm</td><td>Cao — cả site</td></tr>
+    <tr><td><code>ecr</code>, <code>s3-backups</code></td><td>Repo image, bucket backup</td><td>Hiếm</td><td>Trung bình</td></tr>
+    <tr><td><code>eks-cluster</code></td><td>Control plane, access entries, log (không add-on cần node)</td><td>Theo nâng cấp EKS (~2 lần/năm)</td><td>Cao</td></tr>
+    <tr><td><code>eks-bootstrap</code></td><td>Cilium (helm, <code>wait = false</code>) + Pod Identity cilium-operator</td><td>Theo bản Cilium</td><td>Cao — mạng của pod</td></tr>
+    <tr><td><code>eks-addons</code></td><td>CoreDNS, EBS CSI, Pod Identity agent (ghim bản)</td><td>Theo nâng cấp EKS</td><td>Trung bình</td></tr>
+    <tr><td><code>flux-bootstrap</code></td><td>Flux trỏ <code>clusters/aws</code>, ConfigMap <code>aws-outputs</code> (chủ duy nhất)</td><td>Theo bản Flux</td><td>Trung bình — GitOps dừng, cụm vẫn chạy</td></tr>
+    <tr><td><code>eks-nodegroups</code></td><td>3 node group (<code>for_each</code> theo AZ), launch template</td><td>Hằng tháng (AMI)</td><td>Trung bình — cuốn chiếu từng AZ</td></tr>
+    <tr><td><code>pod-identities</code></td><td>Role cho Vault, EBS CSI, backup job (role dưới path <code>/workload/</code>, gắn boundary)</td><td>Khi service cần AWS</td><td>Thấp</td></tr>
+    <tr><td><code>rds</code></td><td>Instance Multi-AZ, subnet group, parameter group, SG</td><td>Hiếm</td><td>Rất cao</td></tr>
+    <tr><td><code>backup</code></td><td>Vault, plan, copy cross-Region</td><td>Hiếm</td><td>Cao (hỏng âm thầm)</td></tr>
+    <tr><td><code>tailscale-router</code>, <code>alarms</code></td><td>EC2 t4g.nano; alarm + SNS</td><td>Thường</td><td>Thấp</td></tr>
+  </table></div>
+
+  <h2 id="graph">2.2 Đồ thị phụ thuộc</h2>
+<pre>kms ──► network ──► tailscale-router ─┐ (CI + người vào API private qua đây)
+ │          │                            ▼
+ │          ├──► eks-cluster ──► eks-bootstrap (Cilium, wait=false) ──► eks-nodegroups ──► eks-addons ──► pod-identities ──► flux-bootstrap
+ │          │         │                                                                                                    (ghi aws-outputs)
+ │          ├──► rds ◄┘ (SG node → 5432)
+ ├──► s3-backups ──► backup
+ ├──► ecr
+ └──► dr/kms-replicas ──► dr/s3-replicas, dr/backup-vault</pre>
+  <ul>
+    <li>Phụ thuộc khai bằng khối <code>dependency</code> của Terragrunt, đọc output đã apply của unit kia. <b>Không</b> dùng <code>terraform_remote_state</code> trực tiếp.</li>
+    <li><code>mock_outputs</code> chỉ cho <code>validate</code> (<code>mock_outputs_allowed_terraform_commands = ["validate"]</code>). Plan với giá trị giả là plan sai — unit mới được plan sau khi unit nó cần đã apply.</li>
+    <li>Cilium nằm <b>giữa</b> cụm và node group: cụm tạo với <code>bootstrap_self_managed_addons = false</code> (không vpc-cni, không kube-proxy). <code>helm_release</code> Cilium đặt <code>wait = false</code> (chưa có node thì operator còn Pending — đợi sẽ treo), values có <code>k8sServiceHost</code> = endpoint cụm vì không có kube-proxy; Pod Identity của cilium-operator tạo <b>trong</b> <code>eks-bootstrap</code> vì operator cần nó để gắn ENI ngay khi node đầu tiên lên.</li>
+    <li>Add-on cần pod chạy (CoreDNS, EBS CSI) nằm ở <code>eks-addons</code> <b>sau</b> node group — đặt trong <code>eks-cluster</code> thì chúng DEGRADED/timeout. Pod Identity agent (DaemonSet) cũng ở đây.</li>
+    <li>Flux là unit cuối <code>flux-bootstrap</code> (đợi controller Ready). Nó là <b>chủ duy nhất</b> của ConfigMap <code>aws-outputs</code>, gom output từ mọi unit qua <code>dependency</code>.</li>
+    <li>Endpoint API là private: runner GitHub không với tới. Job chạm unit Kubernetes (<code>eks-bootstrap</code>, <code>eks-addons</code>, <code>flux-bootstrap</code>, drift) dùng Tailscale action (khoá ephemeral, tag <code>tag:ci</code>) qua <code>tailscale-router</code>, hoặc sau này một runner trong VPC.</li>
+  </ul>
+
+  <h2 id="root">3. Terragrunt: <code>root.hcl</code>, account/region/env</h2>
+<pre># live/root.hcl — credential gốc: OIDC (CI) hoặc SSO (người) vào tài khoản đích;
+# role đích tin chính nó (self-trust) để assume_role lặp lại không bị từ chối
+locals {
+  account = read_terragrunt_config(find_in_parent_folders("account.hcl")).locals
+  region  = read_terragrunt_config(find_in_parent_folders("region.hcl", "missing.hcl"), { locals = { aws_region = "ap-southeast-1" } }).locals
+  env     = read_terragrunt_config(find_in_parent_folders("env.hcl", "missing.hcl"), { locals = { env = "global" } }).locals
+  # vai trò chọn bằng biến môi trường: tf-plan trên PR, tf-apply trên main
+  role     = get_env("NHABE_TF_ROLE", "tf-plan")
+  role_arn = "arn:aws:iam::${local.account.account_id}:role/nhabe-${local.role}"
+  # nơi chứa state: region chính; sự cố/diễn tập region thì đặt NHABE_STATE_REGION sang bản sao
+  state_region = get_env("NHABE_STATE_REGION", "ap-southeast-1")
+  state_bucket = "nhabe-tfstate-${local.account.account_name}-${local.state_region}"
+  state_key    = local.account.state_key_arn   # ARN khoá multi-Region, không dùng alias (alias phân giải theo tài khoản của credential)
+}
+
+remote_state {
+  backend  = "s3"
+  generate = { path = "backend.tf", if_exists = "overwrite_terragrunt" }
+  config = {
+    bucket       = local.state_bucket   # một bucket mỗi tài khoản, trong chính tài khoản đó, do bootstrap/ tạo
+    key          = "${path_relative_to_include()}/tofu.tfstate"
+    region       = local.state_region
+    encrypt      = true
+    kms_key_id   = local.state_key
+    use_lockfile = true
+    assume_role  = { role_arn = local.role_arn }
+  }
+  # bucket thuộc bootstrap/: Terragrunt không được tạo hay sửa nó (tên cờ kiểm theo bản ghim)
+  disable_bucket_update = true
+}
+
+generate "provider" {
+  path      = "provider.tf"
+  if_exists = "overwrite_terragrunt"
+  contents  = &lt;&lt;EOF
+provider "aws" {
+  region              = "${local.region.aws_region}"
+  allowed_account_ids = ["${local.account.account_id}"]   # sai tài khoản = lỗi ngay
+  assume_role { role_arn = "${local.role_arn}" }
+  default_tags {
+    tags = {
+      project    = "nhabe"
+      env        = "${local.env.env}"
+      component  = "${basename(get_terragrunt_dir())}"
+      managed-by = "opentofu"
+      iac-path   = "${path_relative_to_include()}"
+    }
+  }
+}
+EOF
+}
+
+# mã hoá state + plan phía client (OpenTofu); fallback dùng khi xoay khoá
+generate "encryption" {
+  path      = "encryption.tf"
+  if_exists = "overwrite_terragrunt"
+  contents  = &lt;&lt;EOF
+terraform {
+  encryption {
+    # key_provider không dùng assume_role của provider/backend — phải tự khai
+    key_provider "aws_kms" "state" {
+      kms_key_id = "${local.state_key}"
+      region     = "${local.state_region}"
+      key_spec   = "AES_256"
+      assume_role { role_arn = "${local.role_arn}" }
+    }
+    method "aes_gcm" "state" { keys = key_provider.aws_kms.state }
+    state {
+      method   = method.aes_gcm.state
+      enforced = true
+    }
+    plan {
+      method   = method.aes_gcm.state
+      enforced = true
+    }
+  }
+}
+EOF
+}</pre>
+<pre># live/prod/ap-southeast-1/prod/rds/terragrunt.hcl
+include "root" { path = find_in_parent_folders("root.hcl") }
+include "common" {
+  path   = "${dirname(find_in_parent_folders("root.hcl"))}/_envcommon/rds.hcl"
+  expose = true
+}
+
+dependency "network" {
+  config_path  = "../network"
+  mock_outputs = { vpc_id = "vpc-mock", data_subnet_ids = ["subnet-mock"] }
+  mock_outputs_allowed_terraform_commands = ["validate"]
+}
+dependency "eks" { config_path = "../eks-cluster" }
+dependency "kms" { config_path = "../kms" }
+
+inputs = {
+  instance_class      = "db.t4g.medium"
+  multi_az            = true
+  vpc_id              = dependency.network.outputs.vpc_id
+  subnet_ids          = dependency.network.outputs.data_subnet_ids
+  allowed_sg_ids      = [dependency.eks.outputs.node_security_group_id]
+  kms_key_arn         = dependency.kms.outputs.key_arns["rds"]
+  deletion_protection = true
+}</pre>
+  <ul>
+    <li>Nguồn module ở <code>_envcommon</code>: <code>terraform { source = "${get_repo_root()}/infra/aws/modules//rds-postgres" }</code> — module nội bộ đi theo commit của repo; module cộng đồng được ghim bên trong module nội bộ.</li>
+    <li>Không có giá trị bí mật nào trong <code>account.hcl</code>/<code>env.hcl</code>; account ID là định danh, không phải secret.</li>
+  </ul>
+
+  <h2 id="modules">4. Chuẩn module</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Quy tắc</th><th>Cụ thể</th></tr>
+    <tr><td>Tệp</td><td><code>main.tf</code>, <code>variables.tf</code>, <code>outputs.tf</code>, <code>versions.tf</code>, <code>README.md</code>, <code>examples/minimal</code>, <code>tests/*.tftest.hcl</code></td></tr>
+    <tr><td>Biến</td><td>Luôn có <code>description</code> + <code>type</code> cụ thể (<code>object({...})</code> với <code>optional()</code>, không <code>map(any)</code>); <code>validation</code> cho CIDR, cỡ instance, tên môi trường; <code>nullable = false</code> khi có default</td></tr>
+    <tr><td>Output</td><td>Chỉ thứ unit khác cần (ID, ARN); không trả cả object provider</td></tr>
+    <tr><td>Danh tính tài nguyên</td><td><code>for_each</code> với key ổn định (tên AZ, tên khoá <code>"rds"</code>, <code>"vault"</code>); <code>count</code> chỉ cho bật/tắt</td></tr>
+    <tr><td>Provider</td><td>Module con không có khối <code>provider</code>, chỉ <code>required_providers</code>; region DR dùng provider alias truyền vào</td></tr>
+    <tr><td>Security group</td><td><code>aws_vpc_security_group_ingress_rule</code>/<code>egress_rule</code> riêng, không khối inline</td></tr>
+    <tr><td>Đổi tên / dời</td><td><code>moved</code> block, plan không được có destroy + create; nhận tài nguyên có sẵn bằng <code>import</code> block</td></tr>
+    <tr><td>Ngừng quản lý</td><td><code>removed { lifecycle { destroy = false } }</code>, không xoá khối tài nguyên</td></tr>
+    <tr><td>Phiên bản module nội bộ</td><td>Đi theo commit (monorepo). Đổi giao diện module: sửa mọi unit dùng nó trong cùng PR, plan cả prod và nonprod</td></tr>
+  </table></div>
+
+  <h2 id="identity">5. Danh tính, quyền và tài khoản</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Ai</th><th>Bằng gì</th><th>Quyền</th></tr>
+    <tr><td>CI trên PR + drift đêm</td><td>GitHub OIDC → role <code>nhabe-tf-plan</code> mỗi tài khoản; <code>sub</code> ∈ {<code>repo:&lt;org&gt;/&lt;repo&gt;:pull_request</code>, <code>repo:&lt;org&gt;/&lt;repo&gt;:ref:refs/heads/main</code>}</td><td><code>ViewOnlyAccess</code> + danh sách <code>Describe*/Get*/List*</code> mà provider cần (không <code>ReadOnlyAccess</code>: PR có thể thêm <code>data "external"</code> hay sửa workflow để đọc mọi object S3); <b>deny</b> đọc object bucket backup/log; state: đọc state, <code>s3:PutObject/DeleteObject</code> trên <code>*.tflock</code>, <code>kms:Decrypt</code> + <code>kms:GenerateDataKey</code> (plan mã hoá, lock file SSE-KMS). Không ghi tài nguyên</td></tr>
+    <tr><td>CI apply nonprod</td><td>OIDC → <code>nhabe-tf-apply</code> của nonprod; <code>sub</code> = <code>repo:&lt;org&gt;/&lt;repo&gt;:environment:nonprod</code></td><td>Tạo/sửa trong nonprod, có permissions boundary</td></tr>
+    <tr><td>CI apply prod</td><td>OIDC → <code>nhabe-tf-apply</code> của prod; <code>sub</code> = <code>…:environment:prod</code>. <code>sub</code> không chứa nhánh, nên Environment <code>prod</code> phải giới hạn <b>deployment branch = main</b> + bắt buộc người duyệt; trust policy kiểm thêm <code>job_workflow_ref</code> = workflow apply trên main</td><td>Tạo/sửa, với chặn leo thang quyền bên dưới; SCP chặn xoá dữ liệu (§7)</td></tr>
+    <tr><td>Người (break-glass)</td><td>Identity Center permission set <code>InfraAdmin</code>, MFA, phiên 1 giờ</td><td>Chỉ để gỡ kẹt (state lock, import); mỗi lần dùng được ghi lại và báo Telegram qua CloudTrail</td></tr>
+    <tr><td>Management account</td><td>Role apply riêng, chỉ unit <code>management/_global/*</code></td><td>Organizations, SCP, Identity Center, Budgets</td></tr>
+  </table></div>
+  <ul>
+    <li>Role CI được tạo ở <b>bootstrap</b> (I1) và chỉ sửa được bằng bootstrap.</li>
+    <li><b>Chặn leo thang quyền của <code>tf-apply</code></b> (boundary một mình không đủ — nó tạo được role admin mới rồi assume): <code>iam:CreateRole</code>/<code>PutRolePolicy</code>/<code>AttachRolePolicy</code>/<code>PutRolePermissionsBoundary</code> chỉ được phép khi <code>iam:PermissionsBoundary</code> = ARN <code>nhabe-workload-boundary</code> và role dưới path <code>/workload/</code>; deny <code>DeleteRolePermissionsBoundary</code>, mọi sửa đổi chính policy boundary, mọi <code>iam:*</code> trên <code>role/nhabe-tf-*</code> và OIDC provider, <code>iam:CreateUser</code>/<code>CreateAccessKey</code>. Kiểm ở nonprod: PR thử tạo role không boundary → AccessDenied.</li>
+    <li>Không có access key dài hạn ở đâu cả: máy dev dùng <code>aws sso login</code>, CI dùng OIDC.</li>
+  </ul>
+
+  <h2 id="secrets">6. Secret và state</h2>
+  <ul>
+    <li><b>Không sinh secret trong Terraform</b> nếu tránh được:
+      <ul>
+        <li>RDS: <code>manage_master_user_password = true</code> → mật khẩu do RDS giữ trong Secrets Manager, không nằm trong state.</li>
+        <li>Không dùng <code>random_password</code> cho thứ sống lâu; buộc phải thì dùng thuộc tính write-only (<code>*_wo</code>) khi provider hỗ trợ.</li>
+        <li>Token Cloudflare Tunnel, khoá Vault, mật khẩu ứng dụng: ngoài Terraform (Vault / người vận hành).</li>
+        <li>Flux đọc Git bằng GitHub App, người vận hành tạo Secret sẵn trong <code>flux-system</code>; <code>flux-bootstrap</code> không sinh deploy key/token (sẽ nằm trong state).</li>
+      </ul></li>
+    <li><b>State</b>: bucket mỗi tài khoản, versioning, SSE-KMS, chặn public, policy chỉ cho role CI + break-glass, chỉ TLS; <b>thêm</b> mã hoá phía client của OpenTofu (tải state bằng <code>aws s3 cp</code> chỉ thấy bản mã).</li>
+    <li>Plan lưu làm artifact CI cũng được mã hoá (<code>plan { enforced = true }</code>), giữ 30 ngày, chỉ job apply đọc được. <b>Không</b> upload <code>plan.json</code> (<code>show -json</code> in giá trị nhạy cảm dạng rõ): conftest chạy trên nó trong cùng job rồi xoá; comment PR chỉ có tên tài nguyên và hành động, không giá trị.</li>
+    <li>Không in <code>tofu output -json</code> trong log CI; không bật <code>TF_LOG</code> trên CI.</li>
+  </ul>
+
+  <h2 id="safety">7. Bảo vệ tài nguyên khỏi xoá nhầm — năm lớp</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Lớp</th><th>Cái gì</th><th>Áp cho</th></tr>
+    <tr><td>Code</td><td><code>lifecycle { prevent_destroy = true }</code></td><td>KMS, RDS, bucket state/backup/log, VPC, cụm EKS</td></tr>
+    <tr><td>Tài nguyên</td><td><code>deletion_protection</code>, final snapshot, KMS <code>deletion_window_in_days = 30</code>, S3 Object Lock (log, backup)</td><td>RDS, KMS, S3</td></tr>
+    <tr><td>Tổ chức</td><td>SCP theo <b>ARN cụ thể</b> (không theo tag — <code>tf-apply</code> gỡ được tag rồi xoá): bucket state/backup/log, khoá KMS, instance RDS. Deny <code>rds:DeleteDBInstance</code>, <code>rds:ModifyDBInstance</code> tắt deletion protection, <code>kms:ScheduleKeyDeletion</code>/<code>DisableKey</code>/<code>PutKeyPolicy</code>, <code>s3:DeleteBucket</code>/<code>DeleteObjectVersion</code>/<code>PutBucketVersioning</code>/<code>PutLifecycleConfiguration</code>/<code>PutBucketPolicy</code>. Tag <code>protected</code> chỉ còn để conftest đọc; deny đổi tag key đó (<code>aws:TagKeys</code>). Trừ role break-glass</td><td>Tài khoản prod</td></tr>
+    <tr><td>Backup</td><td>AWS Backup <b>Vault Lock</b> trên vault chính và vault DR (governance khi đang học, compliance khi chạy thật)</td><td>Bản backup</td></tr>
+    <tr><td>Quy trình</td><td>CI <b>chặn</b> plan prod (conftest) khi tài nguyên được bảo vệ bị <code>delete</code>/<code>replace</code> <b>hoặc</b> bị hạ bảo vệ: <code>deletion_protection</code> true→false, <code>skip_final_snapshot</code>, đổi versioning/lifecycle/Object Lock của S3, đổi key policy/alias KMS, mọi thay đổi IAM role/policy/OIDC. Muốn làm: PR riêng nhãn <code>destroy-approved</code> và chờ 24 giờ trước khi apply (một người vận hành nên không có "hai người duyệt")</td><td>Mọi unit prod</td></tr>
+  </table></div>
+  <div class="note"><code>prevent_destroy</code> chỉ bảo vệ khi khối tài nguyên còn trong code — xoá khối là mất bảo vệ. Vì thế lớp SCP và lớp conftest mới là lưới thật; <code>prevent_destroy</code> là lời nhắc sớm.</div>
+
+  <h2 id="ci">8. CI/CD (GitHub Actions)</h2>
+<pre>PR chạm infra/aws/**
+  ├─ static   : tofu fmt -check · terragrunt hcl fmt --check · tflint · trivy config · checkov
+  ├─ test     : tofu test (module, mock provider) cho module bị đổi
+  ├─ plan     : terragrunt run --all plan cho unit bị đổi + unit phụ thuộc chúng
+  │             -out=tfplan → tofu show -json → conftest (policy/) → comment tóm tắt vào PR
+  │             artifact: tfplan (mã hoá) + plan.json, gắn SHA commit
+  └─ không merge khi plan có thay đổi ngoài ý muốn (drift)
+
+merge vào main
+  ├─ nonprod  : apply đúng artifact tfplan của commit đó (không plan lại)
+  └─ prod     : GitHub Environment "prod" → người duyệt xem plan → apply đúng artifact
+                state của chính unit đổi sau lúc plan → tofu từ chối (plan cũ) → plan lại
+                output của unit phụ thuộc đổi → tofu KHÔNG phát hiện → CI tự chặn (xem dưới)
+
+hằng đêm
+  └─ drift    : terragrunt run --all plan -detailed-exitcode trên prod + nonprod → exit 2 = báo Telegram</pre>
+  <ul>
+    <li>Action ghim theo <b>SHA</b>, không theo tag. <code>permissions: id-token: write, contents: read, pull-requests: write</code>.</li>
+    <li><code>concurrency</code> theo tài khoản: không bao giờ hai job apply cùng tài khoản chạy song song.</li>
+    <li><b>Plan đã lưu của unit phụ thuộc có thể cũ mà không bị từ chối</b>: tofu chỉ so serial state của chính unit, không biết <code>network</code> vừa đổi output. Quy tắc: một lượt apply bằng plan đã lưu chỉ gồm các unit <b>không phụ thuộc nhau</b>; job plan ghi lại output của mọi <code>dependency</code> đã đọc, job apply so lại — lệch thì dừng, đòi plan mới. Đổi output của unit nền (vd. thêm subnet) đi hai lượt: apply unit nền → plan + duyệt + apply unit phụ thuộc. Plan từng unit gom bằng <code>--out-dir</code> của Terragrunt (kiểm tên cờ theo bản ghim).</li>
+    <li>Renovate mở PR nâng provider/module/tofu/terragrunt riêng, không trộn với thay đổi chức năng.</li>
+    <li>Repo chưa có CI (B9.4 đang hoãn). Trước khi có CI, plan/apply chạy tay theo đúng quy trình trên (<code>plan -out</code>, người khác xem, apply đúng plan) và <b>chỉ ở nonprod</b>. Prod không apply tay.</li>
+  </ul>
+
+  <h2 id="testing">9. Kiểm thử và policy</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Tầng</th><th>Công cụ</th><th>Kiểm gì</th></tr>
+    <tr><td>Tĩnh</td><td><code>tofu validate</code>, <code>tflint</code> (ruleset aws)</td><td>Cú pháp, tham số sai, loại instance không tồn tại, biến không dùng</td></tr>
+    <tr><td>Bảo mật</td><td><code>trivy config</code> (checkov trùng phần lớn — chỉ thêm khi trivy thiếu luật cần)</td><td>Mã hoá, public, SG mở, IMDSv2, log. Ngoại lệ ghi <code>#checkov:skip=…</code> kèm lý do</td></tr>
+    <tr><td>Module</td><td><code>tofu test</code> + <code>mock_provider "aws"</code></td><td>Logic module: đúng 3 subnet theo AZ, node group đúng 1 subnet, khoá có policy, bucket có Object Lock khi bật. Giá trị computed (ARN) dùng <code>command = apply</code> với mock</td></tr>
+    <tr><td>Plan</td><td><code>conftest</code> trên <code>plan.json</code></td><td>Không ingress <code>0.0.0.0/0</code>; mọi tài nguyên có tag; không delete/replace tài nguyên <code>protected</code>; loại instance và region cho phép</td></tr>
+    <tr><td>Tích hợp</td><td>Dựng nonprod thật từ số 0 rồi xoá (hằng tháng hoặc khi đổi module lớn)</td><td>Toàn đồ thị apply được từ đầu — cũng là diễn tập DR cho IaC</td></tr>
+  </table></div>
+
+  <h2 id="phases">10. Các giai đoạn</h2>
+  <div class="timeline" id="timeline"></div>
+  <div id="phase-list"></div>
+
+  <h2 id="runbook">11. Runbook state</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Tình huống</th><th>Làm</th><th>Không làm</th></tr>
+    <tr><td>State bị khoá sau job chết</td><td>Kiểm không còn job nào chạy (Actions + <code>concurrency</code>), rồi <code>tofu force-unlock &lt;ID&gt;</code> bằng role break-glass, ghi lại</td><td><code>-lock=false</code></td></tr>
+    <tr><td>Drift (ai đó sửa ở console)</td><td><code>terragrunt plan -refresh-only</code>; quyết định đưa vào code hay để code ghi đè; tìm người sửa qua CloudTrail</td><td>Thêm <code>ignore_changes</code> để im báo động</td></tr>
+    <tr><td>State hỏng / ghi nhầm</td><td>Lấy version trước từ S3 versioning, đặt lại, plan để so</td><td>Sửa tay file state</td></tr>
+    <tr><td>Đổi tên / tách unit</td><td><code>moved</code> trong cùng unit; giữa hai unit: <code>removed { destroy = false }</code> ở unit cũ + <code>import</code> ở unit mới, cùng một PR</td><td><code>tofu state mv</code> giữa hai backend bằng tay</td></tr>
+    <tr><td>Xoay khoá mã hoá state</td><td>Thêm <code>fallback</code> trỏ khoá cũ, apply một lượt mọi unit, rồi bỏ fallback</td><td>Đổi khoá thẳng (không đọc được state cũ)</td></tr>
+    <tr><td>Mất region chính</td><td>Đặt <code>NHABE_STATE_REGION=&lt;dr-region&gt;</code> (bucket bản sao + bản sao khoá multi-Region, cùng key ID), <code>region.hcl</code> của môi trường trỏ region DR, rồi <code>terragrunt run --all plan</code> → duyệt → apply theo đồ thị. Diễn tập ở nonprod mỗi quý</td><td>Tạo bucket state mới bằng tay rồi chạy (mất lịch sử, lệch state)</td></tr>
+    <tr><td>Mất cả tài khoản</td><td><code>bootstrap/</code> tài khoản mới, <code>import</code> những gì còn sống, apply phần còn lại</td><td>—</td></tr>
+  </table></div>
+
+  <h2 id="pitfalls">12. Bẫy hay gặp</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Bẫy</th><th>Hậu quả</th><th>Phòng</th></tr>
+    <tr><td>Provider <code>kubernetes</code>/<code>helm</code> cùng state với cụm EKS</td><td>Plan lỗi khi cụm chưa có hoặc đang thay; xoá cụm kẹt</td><td>Unit <code>eks-bootstrap</code> riêng, chỉ Cilium + Flux</td></tr>
+    <tr><td><code>mock_outputs</code> dùng cho plan</td><td>Plan "xanh" với ID giả, apply mới lộ lỗi</td><td>Chỉ cho <code>validate</code></td></tr>
+    <tr><td><code>count</code> cho node group / subnet theo danh sách AZ</td><td>Bỏ một AZ = dời index, thay cả node group khác</td><td><code>for_each</code> theo tên AZ</td></tr>
+    <tr><td>Đổi AMI / launch template cả 3 node group một lần</td><td>Ba AZ cuốn chiếu cùng lúc, quorum Kafka/NATS/Vault rơi</td><td>Mỗi PR một node group, apply tuần tự theo AZ</td></tr>
+    <tr><td>Đổi thuộc tính RDS gây thay instance (tên, khoá KMS)</td><td>Plan có <code>replace</code> — mất DB</td><td>conftest chặn; đọc plan; <code>apply_immediately = false</code></td></tr>
+    <tr><td>Quên <code>bootstrap_self_managed_addons = false</code></td><td>vpc-cni + kube-proxy chạy cùng Cilium; đổi sau phải tạo lại cụm</td><td>Validation trong module <code>eks-cluster</code></td></tr>
+    <tr><td><code>upgrade_policy</code> để mặc định</td><td>Cụm mới mặc định EXTENDED, phí ×6</td><td>Biến bắt buộc trong module, không default</td></tr>
+    <tr><td>Role apply tự sửa được quyền của nó</td><td>Leo thang quyền qua PR</td><td>Role CI chỉ trong <code>bootstrap/</code>, permissions boundary</td></tr>
+    <tr><td><code>run --all apply</code> prod từ máy cá nhân</td><td>Apply ngoài quy trình</td><td>Role apply prod chỉ tin <code>environment:prod</code> của GitHub</td></tr>
+    <tr><td>Lock file chỉ có một nền tảng</td><td>CI (linux) và Mac ra checksum khác, <code>init</code> lỗi</td><td><code>tofu providers lock -platform=linux_amd64 -platform=darwin_arm64</code></td></tr>
+  </table></div>
+
+  <h2 id="status">13. Trạng thái code (2026-12-11)</h2>
+  <p>Code nằm ở <code>infra/aws/</code> (xem <code>infra/aws/README.md</code>). Chưa apply gì; chưa chạy <code>init/validate/plan</code> vì máy dev không có mạng tới registry — chỉ <code>fmt</code> và <code>terragrunt list --dag</code> đã chạy.</p>
+  <div class="tablewrap"><table>
+    <tr><th>Phần</th><th>Trạng thái</th></tr>
+    <tr><td>Module: kms-keys, kms-replica, s3-secure-bucket, network, ecr, account-baseline, github-oidc-role, account-bootstrap, eks-cluster, eks-nodegroup, eks-bootstrap, eks-addons, pod-identity, flux-bootstrap, tailscale-router, rds-postgres, rds-backup-replication, backup, alarms, scp, budgets, guardduty</td><td>Đã viết, <code>fmt</code> sạch, chưa validate với provider</td></tr>
+    <tr><td><code>live/</code>: root.hcl, 14 envcommon, prod + staging, DR (kms-replicas, s3-replica, backup-vault, rds-backup-replica), management (scp, budgets), log-archive, baseline + guardduty</td><td>Đã viết; DAG đúng</td></tr>
+    <tr><td><code>bootstrap/</code> 4 tài khoản, <code>policy/protected.rego</code> + test, pre-commit hook</td><td>Đã viết; Rego chưa chạy (chưa có conftest)</td></tr>
+    <tr><td>Module + unit: organizations (import), identity-center, cloudtrail-org, config, securityhub (mọi tài khoản)</td><td>Đã viết, <code>fmt</code> sạch, <code>terragrunt render</code> đọc được; chưa validate với provider</td></tr>
+    <tr><td>Workflow GitHub Actions, Cloudflare</td><td>Cố ý chưa viết: CI (B9.4) đang hoãn; edge trên AWS không dùng Cloudflare</td></tr>
+  </table></div>
+  <p><b>Khác với plan phía trên (có lý do):</b></p>
+  <ul>
+    <li><code>flux-bootstrap</code> dùng hai Helm chart của fluxcd-community (<code>flux2</code>, <code>flux2-sync</code>) thay cho <code>flux_bootstrap_git</code>: provider Flux cần credential Git, nên sẽ ghi nó vào state. Secret Git do người vận hành tạo sẵn, IaC chỉ tham chiếu tên.</li>
+    <li>Role EBS CSI nằm trong <code>eks-addons</code> (cùng add-on, tránh pod CSI khởi động trước khi có association); <code>pod-identities</code> giữ Vault và các role workload khác.</li>
+    <li>Module <code>eks-nodegroup</code> nhận map <code>groups</code> theo AZ và <code>for_each</code> bên trong, một role node dùng chung.</li>
+    <li>RDS viết bằng resource <code>aws_db_instance</code> trực tiếp, không bọc module cộng đồng: <code>prevent_destroy</code> không đặt được trên một khối <code>module</code>.</li>
+    <li>Ổ root của node dùng khoá EBS do AWS quản lý (<code>kms_key_arn = null</code>): khoá CMK cần service-linked role Auto Scaling trong key policy, role đó chỉ có sau node group đầu tiên. Volume tạo qua CSI vẫn dùng CMK.</li>
+    <li>SCP không nhìn được tham số <code>deletion_protection</code> của <code>rds:ModifyDBInstance</code>, nên phần "hạ bảo vệ RDS" chỉ do conftest chặn; SCP chặn xoá, xoá version/lifecycle của bucket state/log, KMS destruction và gỡ tag <code>protected</code>.</li>
+    <li>Plan role <b>không</b> có quyền vào cụm Kubernetes: unit Helm/Flux chỉ plan + apply bằng role apply trên main (kèm Tailscale), vì quyền đọc release Helm cũng đọc được mọi Secret trong cụm.</li>
+  </ul>
+</main>
+</div>
+
+<script>
+// shortcut: progress keys are phase id + list index, so reordering items moves ticks; fine for a personal tracker.
+const PHASES = [
+  { id: 'I0', title: 'Công cụ và quy ước', where: 'repo', result: 'Repo IaC trống nhưng đủ luật',
+    goal: 'Mọi công cụ ghim phiên bản, chạy giống nhau ở máy và CI, trước dòng HCL đầu tiên.',
+    tasks: [
+      'Duyệt thêm công cụ (mise, OpenTofu, Terragrunt, tflint, trivy, checkov, conftest) — ghi ADR trong <code>docs/adr/</code>',
+      '<code>infra/aws/.mise.toml</code> ghim bản chính xác; <code>.tflint.hcl</code> với ruleset AWS',
+      'Khung thư mục §2, <code>live/root.hcl</code>, <code>account.hcl</code>/<code>region.hcl</code>/<code>env.hcl</code>',
+      '<code>.gitignore</code>: <code>.terraform/</code>, <code>.terragrunt-cache/</code>, <code>*.tfstate*</code>, <code>tfplan</code>',
+      'Mở rộng <code>.githooks/pre-commit</code>: file trong <code>infra/aws/</code> đổi → <code>tofu fmt -check</code>, <code>terragrunt hcl fmt --check</code>, <code>tflint</code>',
+      'Quy ước tên <code>nhabe-&lt;env&gt;-&lt;thành phần&gt;</code>; danh sách tag bắt buộc',
+    ],
+    done: [
+      '<code>mise install</code> trên máy sạch cài đúng phiên bản',
+      'Commit một file HCL sai định dạng → hook từ chối',
+    ],
+    learn: 'Terragrunt include/dependency, OpenTofu khác Terraform ở đâu (state encryption), mise.' },
+  { id: 'I1', title: 'Bootstrap mỗi tài khoản', where: 'bootstrap/', result: 'Bucket state, khoá state, role CI',
+    goal: 'Giải bài toán con gà – quả trứng: nơi chứa state và quyền chạy Terraform phải có trước.',
+    tasks: [
+      'Chạy bằng người có quyền admin (Identity Center), state local tạm thời, cho từng tài khoản',
+      'Khoá KMS state (multi-Region; key policy luôn giữ root tài khoản; SCP deny Disable/ScheduleDeletion/PutKeyPolicy theo ARN — khoá này hỏng thì mọi state và mọi version cũ đều không đọc được, kể cả state của bootstrap); bucket <code>nhabe-tfstate-&lt;account&gt;-&lt;region&gt;</code>: versioning, SSE-KMS, chặn public, TLS-only, replication sang bucket cùng quy ước tên ở region DR, <code>prevent_destroy</code>',
+      'OIDC provider <code>token.actions.githubusercontent.com</code>; role <code>nhabe-tf-plan</code>, <code>nhabe-tf-apply</code> với điều kiện <code>sub</code> chặt, permissions boundary',
+      'Chuyển state bootstrap lên chính bucket vừa tạo (<code>tofu init -migrate-state</code>); lần chuyển này khối encryption cần <code>method "unencrypted"</code> làm <code>fallback</code> để đọc state local dạng rõ, xong thì bỏ fallback; xoá file local',
+      'Runbook: chỉ bootstrap mới sửa được role CI',
+    ],
+    done: [
+      'Workflow thử: assume <code>tf-plan</code> được, <code>ec2:RunInstances</code> bị từ chối',
+      'Từ nhánh khác main: assume <code>tf-apply</code> prod bị từ chối',
+      '<code>aws s3 cp</code> file state về → nội dung là bản mã',
+    ],
+    learn: 'OIDC trust policy, điều kiện sub/aud, permissions boundary.' },
+  { id: 'I2', title: 'Tổ chức và nền tài khoản', where: 'live/management, live/log-archive, */_global', result: 'A1 bằng code',
+    goal: 'Đưa toàn bộ A1 (Organizations, SCP, Identity Center, CloudTrail, GuardDuty, Budgets) vào code.',
+    tasks: [
+      '<code>import</code> block cho Organizations và tài khoản đã tạo tay (không tạo lại)',
+      'SCP: khoá region, chặn tắt bảo mật, chặn xoá tài nguyên <code>protected</code>; thử ở nonprod trước khi gắn prod',
+      'Identity Center: permission set <code>InfraAdmin</code>, <code>ReadOnly</code>; gán nhóm',
+      'Bucket log (Object Lock <b>governance</b> khi đang học — compliance không rút ngắn được, kể cả root) ở log-archive; CloudTrail org trail',
+      'GuardDuty, Security Hub, Access Analyzer, Config tối thiểu — qua tài khoản quản trị bảo mật được uỷ quyền',
+      'Budgets + Cost Anomaly Detection',
+    ],
+    done: [
+      'Plan sau khi import: "No changes"',
+      'SCP chặn tạo EC2 ngoài region cho phép (thử trong nonprod)',
+    ],
+    learn: 'Cách SCP được đánh giá, delegated administrator, import block.' },
+  { id: 'I3', title: 'Khoá và mạng', where: 'live/prod/…/kms, network', result: 'VPC 3 AZ bằng code',
+    goal: 'Hai unit nền: KMS và network, apply nonprod trước rồi prod.',
+    tasks: [
+      'Module <code>kms-keys</code>: <code>for_each</code> theo tên khoá, multi-Region, policy tối thiểu, xoay vòng, <code>prevent_destroy</code>',
+      'Unit <code>dr/kms-replicas</code> với provider alias region DR',
+      'Module <code>network</code> bọc <code>terraform-aws-modules/vpc</code> (ghim bản): private /19, data /24, public /24, NAT mỗi AZ, S3 gateway endpoint, flow log → log-archive',
+      '<code>tofu test</code> cho <code>network</code>: đúng 3 AZ, mỗi subnet private có route tới NAT cùng AZ',
+      'Output: <code>vpc_id</code>, <code>private_subnet_ids</code> (map theo AZ), <code>data_subnet_ids</code>',
+    ],
+    done: [
+      'Nonprod: apply → destroy → apply lại sạch',
+      'Prod: plan được duyệt, apply, plan lại "No changes"',
+    ],
+    learn: 'Module composition, output dạng map theo AZ thay vì list.' },
+  { id: 'I4', title: 'Cụm EKS', where: 'eks-cluster, eks-bootstrap, eks-nodegroups, pod-identities', result: 'A3 bằng code',
+    goal: 'Dựng cụm theo đúng thứ tự cụm → Cilium → node → Flux.',
+    tasks: [
+      'Tailscale router trước tiên (CI cần nó để với tới API private); module <code>eks-cluster</code>: endpoint private, log control plane, access entries, <code>bootstrap_self_managed_addons = false</code>, <code>upgrade_policy</code> bắt buộc',
+      'Unit <code>eks-bootstrap</code>: <code>helm_release</code> Cilium (ENI mode, thay kube-proxy, <code>wait = false</code>, <code>k8sServiceHost</code>) + Pod Identity cilium-operator; unit <code>eks-addons</code> sau node group; unit cuối <code>flux-bootstrap</code> trỏ <code>clusters/aws</code> + ConfigMap <code>aws-outputs</code>',
+      'Module <code>eks-nodegroup</code>: một subnet, launch template IMDSv2 hop 1, EBS mã hoá, không key SSH; unit gọi <code>for_each</code> theo AZ',
+      'Unit <code>pod-identities</code>: role Vault (KMS unseal + S3 snapshot), EBS CSI, backup job',
+    ],
+    done: [
+      'Nonprod: cả chuỗi apply từ số 0 không can thiệp tay',
+      '<code>kubectl get ds -n kube-system</code> không có <code>aws-node</code>, <code>kube-proxy</code>',
+      'Flux reconcile <code>clusters/aws</code> thành công, đọc được <code>aws-outputs</code>',
+      'Đổi AMI một node group → chỉ AZ đó cuốn chiếu',
+    ],
+    learn: 'Vì sao không để provider kubernetes cùng state với cụm; Pod Identity association.' },
+  { id: 'I5', title: 'Dữ liệu và DR', where: 'rds, ecr, s3-backups, backup, dr/*', result: 'A5 bằng code',
+    goal: 'Lớp dữ liệu và bản sao DR, với năm lớp chống xoá (§7).',
+    tasks: [
+      'Module <code>rds-postgres</code>: Multi-AZ, <code>manage_master_user_password</code>, parameter group (<code>rds.force_ssl</code>), backup 14 ngày, cross-Region automated backup, deletion protection, final snapshot',
+      'Module <code>ecr</code>: tag immutable, scan, lifecycle, replication sang region DR',
+      'Module <code>s3-secure-bucket</code> + <code>backup</code>: vault, plan EBS hằng ngày, copy cross-Region',
+      'Tag <code>protected=true</code> cho RDS, KMS, bucket — SCP và conftest dựa vào tag này',
+    ],
+    done: [
+      'conftest chặn một PR thử đổi <code>identifier</code> của RDS (plan có replace)',
+      'State RDS không chứa mật khẩu master',
+      'Bản backup đầu tiên xuất hiện ở region DR',
+    ],
+    learn: 'Secret do dịch vụ quản / write-only, replace vs update-in-place trong plan.' },
+  { id: 'I6', title: 'CI/CD và policy', where: '.github/workflows, policy/', result: 'Không còn apply tay',
+    goal: 'Pipeline §8 chạy đầy đủ; từ đây mọi thay đổi chỉ qua PR.',
+    tasks: [
+      'Workflow PR: static → test → plan unit bị đổi → conftest → comment PR; artifact mã hoá',
+      'Workflow main: apply nonprod tự động; prod qua GitHub Environment có người duyệt; <code>concurrency</code> theo tài khoản',
+      'Policy Rego: tag bắt buộc, không <code>0.0.0.0/0</code>, không delete/replace <code>protected</code>, region và loại instance cho phép',
+      'Drift hằng đêm → Telegram; Renovate cho tofu/terragrunt/provider/module',
+      'Bỏ quyền assume <code>tf-apply</code> prod của người (chỉ còn break-glass)',
+    ],
+    done: [
+      'PR thử mở SG <code>0.0.0.0/0</code> bị chặn ở CI',
+      'Sửa một tag ở console → báo drift trong đêm',
+      'Apply prod chỉ chạy khi có người duyệt trong GitHub',
+    ],
+    learn: 'Plan artifact, OIDC theo environment, policy as code.' },
+  { id: 'I7', title: 'Vận hành IaC', where: 'liên tục', result: 'Code và AWS luôn khớp',
+    goal: 'Giữ IaC là nguồn sự thật duy nhất.',
+    tasks: [
+      'Nâng provider/module theo PR Renovate, đọc changelog, plan cả prod + nonprod',
+      'Nâng EKS: đổi phiên bản trong <code>env.hcl</code> nonprod → prod; add-on và node group theo sau',
+      'Hằng tháng: dựng nonprod từ số 0 rồi xoá (diễn tập DR cho chính IaC)',
+      'Hằng quý: diễn tập runbook §11 (khôi phục state từ version cũ, force-unlock)',
+    ],
+    done: [
+      'Drift = 0 trong 30 ngày liên tiếp',
+      'Dựng lại nonprod từ số 0 &lt; 1 giờ, không bước tay nào ngoài bootstrap',
+    ],
+    learn: 'Vận hành GitOps cho hạ tầng, đo thời gian khôi phục của chính IaC.' },
+];
+
+const KEY = 'nhabe_iac_plan_progress_v1';
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { state = {}; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage blocked: ticks last only for this tab */ } }
+
+function checklist(phaseId, kind, items) {
+  return '<ul class="checks">' + items.map((html, i) => {
+    const id = `${phaseId}-${kind}-${i}`;
+    return `<li><label><input type="checkbox" data-id="${id}"${state[id] ? ' checked' : ''}><span>${html}</span></label></li>`;
+  }).join('') + '</ul>';
+}
+
+const list = document.getElementById('phase-list');
+list.innerHTML = PHASES.map(p => `
+  <section class="phase" id="${p.id}">
+    <header>
+      <span class="badge">${p.id}</span>
+      <h3>${p.title}</h3>
+      <div class="meta"><span>${p.where}</span><div class="bar small"><i data-bar="${p.id}"></i></div><span data-txt="${p.id}"></span></div>
+    </header>
+    <div class="body">
+      <p class="goal">🎯 ${p.goal}</p>
+      ${p.pre ? `<pre>${p.pre.replace(/</g, '&lt;')}</pre>` : ''}
+      <div class="block"><h5>Làm gì</h5>${checklist(p.id, 't', p.tasks)}</div>
+      <div class="block dw"><h5>✓ Xong khi</h5>${checklist(p.id, 'd', p.done)}</div>
+      <div class="block learn"><h5>Học gì</h5><p>${p.learn}</p></div>
+    </div>
+  </section>`).join('');
+
+document.getElementById('timeline').innerHTML = PHASES.map(p =>
+  `<a class="tl" href="#${p.id}" data-tl="${p.id}"><span class="k">${p.id}</span><span class="t">${p.title}</span><span class="w">${p.result}</span></a>`).join('');
+document.getElementById('toc-phases').innerHTML = PHASES.map(p =>
+  `<li><a href="#${p.id}" data-toc="${p.id}"><span>${p.id} ${p.title}</span><span class="pct" data-tocpct="${p.id}"></span></a></li>`).join('');
+
+function refresh() {
+  let all = 0, ticked = 0;
+  for (const p of PHASES) {
+    const boxes = document.querySelectorAll(`#${p.id} input[type=checkbox]`);
+    const n = boxes.length, c = [...boxes].filter(b => b.checked).length;
+    all += n; ticked += c;
+    const pct = n ? Math.round(c / n * 100) : 0, done = n > 0 && c === n;
+    document.querySelector(`[data-bar="${p.id}"]`).style.width = pct + '%';
+    document.querySelector(`[data-txt="${p.id}"]`).textContent = `${c}/${n}`;
+    document.querySelector(`[data-tocpct="${p.id}"]`).textContent = pct + '%';
+    document.getElementById(p.id).classList.toggle('done', done);
+    document.querySelector(`[data-tl="${p.id}"]`).classList.toggle('done', done);
+    document.querySelector(`[data-toc="${p.id}"]`).classList.toggle('done', done);
+  }
+  document.getElementById('overall-txt').textContent = `${ticked}/${all} (${all ? Math.round(ticked / all * 100) : 0}%)`;
+  document.getElementById('overall-bar').style.width = (all ? ticked / all * 100 : 0) + '%';
+}
+
+list.addEventListener('change', e => {
+  const id = e.target.dataset.id;
+  if (!id) return;
+  if (e.target.checked) state[id] = new Date().toISOString().slice(0, 10); else delete state[id];
+  save(); refresh();
+});
+
+document.getElementById('reset').addEventListener('click', () => {
+  state = {}; save();
+  document.querySelectorAll('ul.checks input').forEach(b => { b.checked = false; });
+  refresh();
+});
+
+document.getElementById('export').addEventListener('click', () => {
+  const lines = PHASES.map(p => {
+    const boxes = [...document.querySelectorAll(`#${p.id} input[type=checkbox]`)];
+    return `${p.id} ${p.title}: ${boxes.filter(b => b.checked).length}/${boxes.length}`;
+  });
+  const blob = new Blob([lines.join('\n') + '\n\n' + JSON.stringify(state, null, 2)], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'iac-plan-progress.txt'; a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+document.getElementById('mapfilter').addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('#maptable tr').forEach((tr, i) => {
+    if (i === 0) return;
+    tr.style.display = !q || tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+});
+
+const links = [...document.querySelectorAll('aside a')];
+const io = new IntersectionObserver(entries => {
+  for (const en of entries) if (en.isIntersecting) {
+    links.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id));
+  }
+}, { rootMargin: '0px 0px -70% 0px' });
+document.querySelectorAll('h2[id], section.phase').forEach(el => io.observe(el));
+
+refresh();
+</script>
+</body>
+</html>

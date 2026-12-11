@@ -1,0 +1,8 @@
+# Pinned toolchain for infra/aws. `mise install` here gives the same versions as CI will.
+# Verify each pin exists with `mise ls-remote <tool>` before the first install (written offline).
+[tools]
+opentofu = "1.11.0"
+terragrunt = "0.99.1"
+tflint = "0.59.1"
+trivy = "0.67.2"
+conftest = "0.62.0"

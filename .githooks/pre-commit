@@ -7,3 +7,4 @@ set -euo pipefail
 backend/scripts/pre-commit.sh
 packages/api-client/scripts/pre-commit.sh
 apps/admin/scripts/pre-commit.sh
+infra/aws/scripts/pre-commit.sh

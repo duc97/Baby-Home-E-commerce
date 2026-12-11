@@ -1,0 +1,14 @@
+# Step 2 of bootstrap: rename this file to backend.tf, then run
+#   tofu init -migrate-state
+# While migrating, the encryption block in encryption.tf.example needs method "unencrypted" as a fallback
+# so OpenTofu can read the plaintext local state; remove the fallback afterwards.
+terraform {
+  backend "s3" {
+    bucket       = "nhabe-tfstate-management-ap-southeast-1"
+    key          = "bootstrap/tofu.tfstate"
+    region       = "ap-southeast-1"
+    encrypt      = true
+    kms_key_id   = "STATE_KEY_ARN"
+    use_lockfile = true
+  }
+}

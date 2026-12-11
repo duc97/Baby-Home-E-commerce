@@ -1,0 +1,11 @@
+.terraform/
+.terragrunt-cache/
+*.tfstate
+*.tfstate.*
+tfplan
+*.tfplan
+plan.json
+crash.log
+# .terraform.lock.hcl is committed on purpose (provider checksums); *.auto.tfvars with values are not.
+*.auto.tfvars
+.ruff_cache/

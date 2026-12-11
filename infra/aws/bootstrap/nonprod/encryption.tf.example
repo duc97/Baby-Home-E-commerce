@@ -1,0 +1,21 @@
+# Step 2 of bootstrap, OpenTofu only: rename to encryption.tf.
+terraform {
+  encryption {
+    key_provider "aws_kms" "state" {
+      kms_key_id = "STATE_KEY_ARN"
+      region     = "ap-southeast-1"
+      key_spec   = "AES_256"
+    }
+    method "aes_gcm" "state" {
+      keys = key_provider.aws_kms.state
+    }
+    method "unencrypted" "migrate" {}
+    state {
+      method   = method.aes_gcm.state
+      enforced = true
+      fallback {
+        method = method.unencrypted.migrate # remove after the state has been migrated and re-encrypted
+      }
+    }
+  }
+}

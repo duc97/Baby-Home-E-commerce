@@ -180,7 +180,7 @@
     <div class="layer"><div class="lbl">Nền tảng</div><div class="row"><span class="chip hot">EKS · 3 managed node group, mỗi AZ một node m7i.xlarge</span><span class="chip">VPC 3 AZ, node ở subnet private, NAT mỗi AZ</span><span class="chip">Cilium ENI mode (thay kube-proxy, Hubble)</span><span class="chip">EBS CSI (gp3, mã hoá)</span><span class="chip">ECR</span><span class="chip">Flux</span><span class="chip">Terraform / OpenTofu</span></div></div>
   </div>
 
-  <div class="note">Sơ đồ bằng icon AWS: <code>docs/k8s-aws-architecture.drawio</code> (tài khoản, region, VPC, 3 AZ, subnet, dịch vụ managed, region DR). Phần bên trong cụm vẫn như <code>docs/k8s-architecture.drawio</code>.</div>
+  <div class="note">Sơ đồ bằng icon AWS: <code>docs/k8s-aws-architecture.drawio</code> (tài khoản, region, VPC, 3 AZ, subnet, dịch vụ managed, region DR). Phần bên trong cụm vẫn như <code>docs/k8s-architecture.drawio</code>. Cách dựng tất cả bằng code (OpenTofu + Terragrunt): <a href="k8s-aws-iac-plan.html"><code>docs/k8s-aws-iac-plan.html</code></a>.</div>
 
   <h2 id="decisions">1.1 Các quyết định chính và lý do</h2>
   <div class="tablewrap"><table>
