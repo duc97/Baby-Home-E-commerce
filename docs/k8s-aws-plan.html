@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nhà Bé: Kubernetes trên AWS</title>
+<style>
+  :root {
+    --bg: #fbf8f4; --panel: #ffffff; --ink: #2b2622; --muted: #6f665e; --line: #e6ddd3;
+    --accent: #b3452f; --accent-soft: #fbe9e4; --code-bg: #f3ede6; --ok: #2f7d4f; --ok-bg: #e5f3ea;
+    --warn: #a8620b; --warn-bg: #fdf3e0; --info: #2f5f8a; --info-bg: #e7f0f8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1b1917; --panel: #24211e; --ink: #ece6df; --muted: #a59c93; --line: #3a3530;
+      --accent: #ef8d76; --accent-soft: #3a2621; --code-bg: #2d2925; --ok: #7fcf9c; --ok-bg: #1f3227;
+      --warn: #f0b458; --warn-bg: #3a2e19; --info: #8dbbe6; --info-bg: #1e2a36;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1b1917; --panel: #24211e; --ink: #ece6df; --muted: #a59c93; --line: #3a3530;
+    --accent: #ef8d76; --accent-soft: #3a2621; --code-bg: #2d2925; --ok: #7fcf9c; --ok-bg: #1f3227;
+    --warn: #f0b458; --warn-bg: #3a2e19; --info: #8dbbe6; --info-bg: #1e2a36;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 32px; max-width: 1180px; margin: 0 auto; padding: 32px 16px 80px; }
+  aside { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow-y: auto; }
+  aside .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  aside h4 { margin: 0 0 6px; font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  aside ol { list-style: none; margin: 0; padding: 0; font-size: .92rem; }
+  aside li { margin: 2px 0; }
+  aside a { color: var(--ink); text-decoration: none; display: flex; justify-content: space-between; gap: 8px; padding: 5px 10px; border-radius: 6px; }
+  aside a:hover, aside a.active { background: var(--accent-soft); color: var(--accent); }
+  aside .pct { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .82rem; }
+  aside a.done .pct { color: var(--ok); }
+  main { min-width: 0; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; text-wrap: balance; }
+  .lede { color: var(--muted); margin: 0 0 16px; max-width: 70ch; }
+  .status { display: inline-block; background: var(--warn-bg); color: var(--warn); border-radius: 999px; padding: 4px 14px; font-size: .85rem; font-weight: 600; }
+  h2 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin: 48px 0 12px; }
+  h3 { margin: 0 0 8px; font-size: 1.15rem; }
+  p { margin: 8px 0; }
+  ul { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { background: var(--code-bg); border-radius: 4px; padding: 1px 5px; font: .88em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  pre { margin: 10px 0; background: var(--code-bg); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font: .84rem/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 16px 0; }
+  .warn { background: var(--warn-bg); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+  .warn b { color: var(--warn); }
+  .note { background: var(--info-bg); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+  .note b { color: var(--info); }
+  .tablewrap { overflow-x: auto; margin: 10px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  th { background: var(--code-bg); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.total td { font-weight: 700; background: var(--accent-soft); }
+
+  .progress-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 20px 0 0; }
+  .bar { flex: 1 1 240px; height: 10px; background: var(--code-bg); border-radius: 999px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .3s; }
+  .bar.small { height: 6px; flex: 1 1 120px; }
+  .btn { border: 1px solid var(--line); background: var(--panel); color: var(--muted); border-radius: 8px; font: .82rem system-ui, sans-serif; padding: 4px 10px; cursor: pointer; }
+  .btn:hover { color: var(--accent); border-color: var(--accent); }
+
+  .timeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+  .tl { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; text-decoration: none; color: var(--ink); display: block; }
+  .tl:hover { border-color: var(--accent); }
+  .tl .k { font-weight: 800; color: var(--accent); }
+  .tl .t { font-size: .9rem; display: block; margin: 2px 0 6px; }
+  .tl .w { font-size: .78rem; color: var(--muted); }
+  .tl.done { border-color: var(--ok); }
+  .tl.done .k { color: var(--ok); }
+
+  .phase { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin: 20px 0; overflow: hidden; }
+  .phase > header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .phase > header .badge { background: var(--accent); color: var(--panel); border-radius: 8px; padding: 4px 12px; font-weight: 800; }
+  .phase.done > header .badge { background: var(--ok); }
+  .phase > header h3 { margin: 0; flex: 1 1 200px; }
+  .phase > header .meta { font-size: .85rem; color: var(--muted); display: flex; align-items: center; gap: 10px; flex: 1 1 200px; }
+  .phase .body { padding: 4px 20px 18px; }
+  .goal { font-weight: 500; margin: 12px 0; }
+  .block { margin: 16px 0 0; }
+  .block > h5 { margin: 0 0 6px; font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .block.dw > h5 { color: var(--ok); }
+  .block.learn { background: var(--info-bg); border-radius: 8px; padding: 10px 14px; }
+  .block.learn > h5 { color: var(--info); }
+  ul.checks { list-style: none; padding: 0; }
+  ul.checks li { margin: 6px 0; }
+  ul.checks label { display: grid; grid-template-columns: 20px 1fr; gap: 8px; cursor: pointer; }
+  ul.checks input { margin: 4px 0 0; accent-color: var(--ok); width: 16px; height: 16px; }
+  ul.checks input:checked + span { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+  .block.dw ul.checks li { background: var(--ok-bg); border-radius: 8px; padding: 6px 10px; }
+
+  .arch { display: grid; gap: 8px; }
+  .layer { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: stretch; }
+  .layer .lbl { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding-top: 8px; }
+  .layer .row { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px dashed var(--line); border-radius: 10px; }
+  .chip { background: var(--code-bg); border-radius: 6px; padding: 4px 10px; font-size: .85rem; }
+  .chip.hot { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .arrow { text-align: center; color: var(--muted); font-size: .85rem; line-height: 1; }
+  .filter { width: 100%; max-width: 360px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    aside { position: static; max-height: none; }
+    .layer { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .layer .lbl { padding-top: 0; }
+  }
+  @media print { aside, .btn, .filter { display: none; } .layout { display: block; } }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<aside>
+  <div class="box">
+    <h4>Mục lục</h4>
+    <ol>
+      <li><a href="#gate">0. Khi nào lên AWS</a></li>
+      <li><a href="#arch">1. Kiến trúc đích</a></li>
+      <li><a href="#decisions">1.1 Quyết định</a></li>
+      <li><a href="#accounts">1.2 Tài khoản, dữ liệu</a></li>
+      <li><a href="#network">1.3 Mạng</a></li>
+      <li><a href="#budget">1.4 Node và RAM</a></li>
+      <li><a href="#cost">1.5 Chi phí</a></li>
+      <li><a href="#dr">1.6 RPO / RTO</a></li>
+      <li><a href="#mapping">2. LAN → AWS</a></li>
+      <li><a href="#wa">2.1 Well-Architected</a></li>
+      <li><a href="#phases">3. Các giai đoạn</a></li>
+    </ol>
+    <h4 style="margin-top:12px">Giai đoạn</h4>
+    <ol id="toc-phases"></ol>
+    <h4 style="margin-top:12px">Tham khảo</h4>
+    <ol>
+      <li><a href="#pitfalls">4. Bẫy trên AWS</a></li>
+      <li><a href="#learn">5. Lộ trình học</a></li>
+    </ol>
+  </div>
+</aside>
+
+<main>
+  <span class="status">Bản nháp · chờ duyệt · 2026-12-11</span>
+  <h1>Chạy cụm Kubernetes 3 node của Nhà Bé trên AWS</h1>
+  <p class="lede">Bản AWS của <code>docs/k8s-plan.html</code> (cụm kubeadm 3 node cùng LAN). Cùng ứng dụng, cùng manifest Flux, khác lớp hạ tầng: control plane do EKS giữ, ba node nằm ở ba Availability Zone, dữ liệu cần bền nhất đưa sang dịch vụ managed. Mỗi giai đoạn có <b>mục tiêu → làm gì → xong khi nào (kiểm được) → học gì</b>. Tick để theo dõi — lưu trong trình duyệt này.</p>
+
+  <div class="progress-head">
+    <b>Tiến độ tổng: <span id="overall-txt">0/0</span></b>
+    <div class="bar"><i id="overall-bar"></i></div>
+    <button class="btn" id="export">Xuất tiến độ</button>
+    <button class="btn" id="reset">Xoá tiến độ</button>
+  </div>
+
+  <h2 id="gate">0. Khi nào lên AWS — cổng vào A0</h2>
+  <p>Cụm LAN là để học; AWS là để chạy thật với tiền thật. Chỉ bắt đầu A1 khi <b>cả bốn</b> điều sau đúng:</p>
+  <div class="tablewrap"><table>
+    <tr><th>Điều kiện</th><th>Vì sao</th></tr>
+    <tr><td>K1–K4 của <code>k8s-plan.html</code> đã chạy được trên cụm LAN (manifest trong <code>clusters/</code>, Flux, Vault, Kyverno)</td><td>AWS chỉ thay lớp hạ tầng; học Kubernetes trên hoá đơn theo giờ là cách học đắt nhất</td></tr>
+    <tr><td>CI (B9.4) có: build, ký cosign, đẩy image, <code>terraform plan</code> trên PR</td><td>Không ai chạy <code>terraform apply</code> hay <code>kubectl apply</code> từ laptop vào prod</td></tr>
+    <tr><td>Ý kiến pháp lý về việc đưa dữ liệu cá nhân người Việt ra nước ngoài (§1.2)</td><td>Region gần nhất có đủ 3 AZ là Singapore — dữ liệu khách nằm ngoài Việt Nam</td></tr>
+    <tr><td>Ngân sách tháng được duyệt (§1.5) + AWS Budgets cảnh báo ở 50/80/100%</td><td>Cụm này tốn khoảng 1.100–1.200 USD/tháng kể cả khi chưa có khách</td></tr>
+  </table></div>
+  <div class="note"><b>Vì sao EKS chứ không kubeadm trên EC2?</b> Trên LAN, kubeadm buộc bạn hiểu etcd, PKI và control plane — đó là mục tiêu học. Trên AWS, tự giữ control plane là chi phí không mua thêm được gì: EKS chạy etcd và API server trên nhiều AZ, có SLA, tự vá; 73 USD/tháng rẻ hơn ba máy control plane riêng. EKS vẫn là Kubernetes upstream đạt chuẩn conformance, nên manifest dùng lại nguyên. Phần "hiểu control plane" đã học xong ở K3.</div>
+
+  <h2 id="arch">1. Kiến trúc đích</h2>
+  <div class="card arch">
+    <div class="layer"><div class="lbl">Biên</div><div class="row"><span class="chip">Internet</span><span class="chip">Cloudflare CDN · WAF · DDoS</span><span class="chip hot">cloudflared ×3, một bản mỗi AZ (Tunnel đi ra qua NAT, không port nào mở vào VPC)</span></div></div>
+    <div class="arrow">▼</div>
+    <div class="layer"><div class="lbl">Cổng vào</div><div class="row"><span class="chip hot">Envoy Gateway ×2 (Service ClusterIP, cứng hoá §6.4) — không có ALB/NLB công khai</span></div></div>
+    <div class="arrow">▼</div>
+    <div class="layer"><div class="lbl">Web + App</div><div class="row"><span class="chip">storefront · admin · gateway · tracking · imgproxy</span><span class="chip">catalog · user · cart · order · payment · content · notification</span><span class="chip">trải đều 3 AZ, gọi nhau ưu tiên cùng AZ</span></div></div>
+    <div class="arrow">▼</div>
+    <div class="layer"><div class="lbl">Dữ liệu managed</div><div class="row"><span class="chip hot">RDS for PostgreSQL 17 Multi-AZ (PITR, KMS, TLS bắt buộc)</span><span class="chip">S3: backup Vault/NATS/Kafka, CloudTrail (Object Lock)</span></div></div>
+    <div class="layer"><div class="lbl">Dữ liệu trong cụm</div><div class="row"><span class="chip">NATS JetStream ×3 (mỗi AZ một bản, EBS gp3)</span><span class="chip">Kafka Strimzi ×3 (rack = AZ, EBS gp3)</span><span class="chip">Redis cache ×1</span><span class="chip">Unleash</span></div></div>
+    <div class="layer"><div class="lbl">Bảo mật</div><div class="row"><span class="chip hot">Vault raft ×3, auto-unseal bằng AWS KMS</span><span class="chip">EKS Pod Identity (không access key)</span><span class="chip">Kyverno + PSA restricted</span><span class="chip">GuardDuty (EKS + Runtime), CloudTrail toàn org</span><span class="chip">SCP khoá region</span></div></div>
+    <div class="layer"><div class="lbl">Quan sát</div><div class="row"><span class="chip">VictoriaMetrics / Logs, Tempo, Grafana trong cụm</span><span class="chip">CloudWatch: log control plane EKS, alarm RDS/NAT/EBS</span><span class="chip">Alertmanager ×2 → Telegram + dead-man switch ngoài AWS</span></div></div>
+    <div class="layer"><div class="lbl">Nền tảng</div><div class="row"><span class="chip hot">EKS · 3 managed node group, mỗi AZ một node m7i.xlarge</span><span class="chip">VPC 3 AZ, node ở subnet private, NAT mỗi AZ</span><span class="chip">Cilium ENI mode (thay kube-proxy, Hubble)</span><span class="chip">EBS CSI (gp3, mã hoá)</span><span class="chip">ECR</span><span class="chip">Flux</span><span class="chip">Terraform / OpenTofu</span></div></div>
+  </div>
+
+  <div class="note">Sơ đồ bằng icon AWS: <code>docs/k8s-aws-architecture.drawio</code> (tài khoản, region, VPC, 3 AZ, subnet, dịch vụ managed, region DR). Phần bên trong cụm vẫn như <code>docs/k8s-architecture.drawio</code>.</div>
+
+  <h2 id="decisions">1.1 Các quyết định chính và lý do</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Chủ đề</th><th>Chọn</th><th>Lý do / đánh đổi</th></tr>
+    <tr><td>Region</td><td><code>ap-southeast-1</code> Singapore</td><td>Gần Việt Nam nhất có đủ 3 AZ và mọi dịch vụ dùng ở đây (RTT ~30–40 ms). Local Zone (nếu có ở Việt Nam) chỉ có EC2/EBS cơ bản, không có control plane EKS hay RDS Multi-AZ — không thay được region</td></tr>
+    <tr><td>Control plane</td><td>Amazon EKS, phiên bản trong <b>standard support</b></td><td>Managed, nhiều AZ, có SLA. ⚠️ Phiên bản rơi sang extended support bị tính 0,60 USD/giờ thay vì 0,10 (≈ +365 USD/tháng) — nâng cấp là việc bắt buộc theo lịch (A8). ⚠️ Cụm mới mặc định <code>upgradePolicy.supportType = EXTENDED</code>: quên nâng cấp là tự bị tính phí ×6. Đặt <code>STANDARD</code> trong Terraform (AWS tự nâng control plane khi hết standard support) — chấp nhận bị nâng ngoài ý muốn còn hơn hoá đơn ngầm</td></tr>
+    <tr><td>Node</td><td>3 <b>managed node group</b>, mỗi nhóm trong <b>đúng một AZ</b>, <code>min 1 / desired 1 / max 2</code>, <code>m7i.xlarge</code> (4 vCPU, 16 GiB), AL2023</td><td>EBS gắn chặt một AZ: pod NATS/Kafka/Vault ở AZ-a chỉ chạy lại được trên node AZ-a. Một node group trải 3 AZ có thể dựng node thay thế ở AZ khác → pod nằm Pending. <code>max 2</code> để cập nhật AMI kiểu surge. Image đang build <code>linux/amd64</code> (<code>distroless_static_linux_amd64</code>) nên chưa dùng Graviton; build đa kiến trúc thì đổi sang <code>m7g</code> rẻ hơn ~15–20%. Không dùng Karpenter: 3 node cố định chưa cần</td></tr>
+    <tr><td>Postgres</td><td><b>RDS for PostgreSQL 17 Multi-AZ</b> (instance + standby đồng bộ), bắt đầu <code>db.t4g.medium</code></td><td>Postgres giữ dữ liệu đắt nhất (đơn hàng, tiền). Multi-AZ, PITR, backup, vá lỗi, failover ~1–2 phút đều có sẵn; bỏ được CloudNativePG + pgBackRest + Pooler. Giữ nguyên một database + role cho mỗi service (<code>database-design.html</code>). <code>t4g</code> là burstable và RDS chạy nó ở chế độ <b>unlimited</b> (vượt credit thì bị tính thêm tiền, không chậm đi): alarm <code>CPUCreditBalance</code> và <code>CPUSurplusCreditsCharged</code>, lên <code>db.m7g.large</code> khi credit tụt đều. Đánh đổi: không có superuser — extension phải nằm trong danh sách RDS hỗ trợ (<code>unaccent</code>, <code>pg_trgm</code> của catalog search đều có)</td></tr>
+    <tr><td>Kết nối Postgres</td><td>Không PgBouncer / RDS Proxy ở bước đầu; tổng <code>MaxConns</code> mọi pool &lt; 80% <code>max_connections</code></td><td>Ít service, ít replica: pool của pgx đủ. TLS bắt buộc: <code>rds.force_ssl=1</code>, DSN trong Vault template thêm <code>sslmode=verify-full sslrootcert=…</code> (bundle CA của RDS mount vào pod) — không sửa code vì DSN đến từ file <code>DATABASE_URL_FILE</code></td></tr>
+    <tr><td>NATS, Kafka</td><td>Giữ <b>trong cụm</b> như bản LAN: StatefulSet ×3, mỗi AZ một bản, EBS gp3</td><td>AWS không có NATS managed. Kafka chỉ phục vụ luồng hành vi cho bên AI; MSK 3 broker nhỏ tốn khoảng gấp đôi phần Kafka trong cụm (kiểm bằng Pricing Calculator). <b>Chuyển sang MSK khi bên AI cần đọc</b> (multi-VPC private connectivity, SCRAM/IAM) thay vì tự mở NLB mỗi broker. Producer của <code>tracking</code> ghi <code>acks=all</code>. Strimzi đặt <code>rack.topologyKey: topology.kubernetes.io/zone</code> → mỗi bản sao của một partition ở một AZ</td></tr>
+    <tr><td>Redis</td><td>Trong cụm, 1 bản</td><td>Chỉ là cache + session admin; mất thì staff đăng nhập lại. ElastiCache (Valkey) Multi-AZ ~50 USD/tháng — đáng khi session admin không được phép mất</td></tr>
+    <tr><td>Vault</td><td>Trong cụm, raft ×3, <b>auto-unseal bằng AWS KMS</b> qua Pod Identity</td><td>Giải rủi ro lớn nhất của bản LAN (Shamir + reboot = mất quorum). Recovery key chia 3/2, cất ngoài AWS. Vault dùng user <code>vault_admin</code> riêng trên RDS, không dùng master user</td></tr>
+    <tr><td>CNI</td><td><b>Cilium ENI mode</b>, thay kube-proxy, không cài VPC CNI</td><td>Giữ nguyên <code>CiliumNetworkPolicy</code> (cả <code>toFQDNs</code> cho đường ra) và cân bằng gRPC theo request (<code>lb-l7</code>) đã viết cho LAN. Pod lấy IP thật của VPC. Đánh đổi: AWS Support không hỗ trợ CNI bên thứ ba. Không cần WireGuard: m7i tự mã hoá traffic tới instance hỗ trợ khác trong cùng VPC (hoặc VPC peering) khi không qua NAT/LB/TGW. Không phủ traffic tới RDS (đã có TLS) — muốn ép thay vì tin, xem VPC Encryption Controls. ⚠️ Tạo cụm với <code>bootstrap_self_managed_addons = false</code> (chỉ đặt được lúc tạo), nếu không EKS cài sẵn vpc-cni và kube-proxy. Cilium operator cần quyền EC2 ENI: cấp qua Pod Identity cho riêng ServiceAccount của nó, <b>không</b> để trong node role</td></tr>
+    <tr><td>Lưu trữ</td><td>EBS CSI (add-on), StorageClass <code>gp3</code> mã hoá KMS, <code>WaitForFirstConsumer</code>, <code>reclaimPolicy: Retain</code> cho dữ liệu</td><td>Thay TopoLVM. <code>WaitForFirstConsumer</code> để volume sinh đúng AZ của pod. <code>Retain</code> để xoá nhầm PVC không xoá ổ</td></tr>
+    <tr><td>Cổng vào</td><td><b>Giữ Cloudflare Tunnel</b>, không load balancer công khai</td><td>Không mở port nào vào VPC; DNS, cache HTML, WAF đã ở Cloudflare. Đánh đổi: tunnel đi ra qua NAT nên NAT là đường sống của cả site → NAT mỗi AZ (§1.3). Thay thế nếu bỏ Cloudflare: CloudFront + VPC origin tới ALB nội bộ + AWS WAF</td></tr>
+    <tr><td>Image</td><td><b>ECR</b> private, tag immutable, scan khi đẩy, lifecycle giữ 30 bản</td><td>Lớp image kéo qua S3 gateway endpoint → không tốn phí xử lý NAT. Chữ ký cosign giữ nguyên, Kyverno kiểm như bản LAN</td></tr>
+    <tr><td>Khoá KMS và DR</td><td><b>Multi-Region KMS key</b> (bản sao ở region DR) cho Vault seal, RDS, S3 backup; ECR replication sang region DR</td><td>Vault auto-unseal: recovery key <b>không</b> giải mã được barrier khi mất khoá KMS — khoá một region = snapshot Vault vô dụng ở region DR. Backup mã hoá bằng khoá region cũng vậy. SCP chặn <code>kms:ScheduleKeyDeletion</code> và <code>kms:DisableKey</code> trên các khoá này</td></tr>
+    <tr><td>Danh tính pod → AWS</td><td><b>EKS Pod Identity</b></td><td>Vault (KMS unseal, snapshot S3), backup, EBS CSI. Không có access key trong cụm. IMDSv2 bắt buộc, hop limit 1 → pod không mượn được quyền của node</td></tr>
+    <tr><td>Truy cập người</td><td>IAM Identity Center + EKS access entries; API endpoint <b>private</b>, vào qua Tailscale subnet router chạy trên <b>EC2 <code>t4g.nano</code></b> (ngoài cụm: cụm hỏng vẫn vào được); đường thứ hai: SSM port forwarding</td><td>Không IAM user, không access key dài hạn. Node không SSH, chỉ SSM Session Manager</td></tr>
+    <tr><td>IaC</td><td>Terraform/OpenTofu, module <code>terraform-aws-modules/vpc</code> + <code>/eks</code>, state ở S3 (khoá <code>use_lockfile</code>: Terraform ≥ 1.11 / OpenTofu ≥ 1.10 — pin <code>required_version</code>; mỗi môi trường một bucket nằm trong chính tài khoản đó, <code>prevent_destroy</code>), thư mục <code>infra/aws/</code></td><td>Ngoài Kubernetes đi qua IaC + PR; trong Kubernetes đi qua Flux. CI dùng GitHub OIDC → role AWS, không secret AWS trong GitHub. ⚠️ Công cụ mới cho repo — cần duyệt trước A2</td></tr>
+  </table></div>
+
+  <h2 id="accounts">1.2 Tài khoản, môi trường và dữ liệu cá nhân</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Tài khoản (AWS Organizations)</th><th>Chứa gì</th></tr>
+    <tr><td>management</td><td>Chỉ Organizations, Identity Center, billing. Không chạy workload</td></tr>
+    <tr><td>log-archive</td><td>Bucket CloudTrail toàn org + flow log, S3 Object Lock (compliance, 1 năm); không ai trong prod xoá được</td></tr>
+    <tr><td>prod</td><td>VPC, EKS, RDS, KMS, ECR, backup</td></tr>
+    <tr><td>nonprod</td><td>Staging dựng bằng cùng Terraform khi cần rồi xoá; node Spot, RDS Single-AZ nhỏ — trả theo giờ dùng thay vì 24/7</td></tr>
+  </table></div>
+  <ul>
+    <li><b>SCP</b> trên OU workload: chặn region ngoài <code>ap-southeast-1</code> (trừ dịch vụ global và region DR §1.6), chặn tắt CloudTrail/GuardDuty/Config, chặn rời org, chặn dùng root.</li>
+    <li>Root mọi tài khoản: MFA phần cứng, không access key; quản lý root tập trung của Organizations.</li>
+    <li>Khác bản LAN: staging <b>không</b> chung cụm với prod. Trên AWS tách tài khoản không tốn gì và là ranh giới an toàn thật.</li>
+  </ul>
+  <div class="warn"><b>Dữ liệu cá nhân ra nước ngoài.</b> Singapore nằm ngoài Việt Nam. Trước A5 cần ý kiến pháp lý về: hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài (Nghị định 13/2023 và Luật Bảo vệ dữ liệu cá nhân có hiệu lực 2026), và nghĩa vụ lưu dữ liệu trong nước nếu có (Luật An ninh mạng, Nghị định 53/2022). Plan không tự kết luận phần pháp lý. Phần kỹ thuật đã sẵn: dữ liệu mã hoá bằng khoá KMS của mình, xoá tài khoản (<code>database-design.html</code> §10) chạy y hệt, backup có thời hạn.</div>
+
+  <h2 id="network">1.3 Mạng</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Phần</th><th>Thiết kế</th></tr>
+    <tr><td>VPC</td><td><code>10.40.0.0/16</code>, 3 AZ, không trùng dải LAN/Tailscale</td></tr>
+    <tr><td>Subnet private (node + pod)</td><td>3 × <code>/19</code> (~8.000 IP mỗi AZ). ENI mode cấp IP VPC cho từng pod — subnet nhỏ là lý do số 1 pod Pending trên EKS. <code>m7i.xlarge</code> nhận tối đa <b>58 pod</b> theo công thức ENI; đếm pod mỗi node lúc N−1, bật prefix delegation nếu gần trần</td></tr>
+    <tr><td>Subnet private (dữ liệu)</td><td>3 × <code>/24</code> cho RDS subnet group, không route ra Internet</td></tr>
+    <tr><td>Subnet public</td><td>3 × <code>/24</code>, chỉ có NAT gateway. Không node, không load balancer</td></tr>
+    <tr><td>Đi ra Internet</td><td><b>NAT gateway mỗi AZ</b>, route table mỗi subnet private trỏ NAT cùng AZ. Đi ra gồm: Cloudflare Tunnel (cả traffic vào site), cổng thanh toán, SMS/OTP, Telegram, GitHub (Flux)</td></tr>
+    <tr><td>VPC endpoint</td><td>Chỉ <b>S3 gateway endpoint</b> (miễn phí; ECR lấy lớp image từ S3). Interface endpoint (ECR API, STS, KMS…) mỗi cái ~25–30 USD/tháng cho 3 AZ — đắt hơn phần NAT tiết kiệm được ở quy mô này; xem lại khi xử lý qua NAT &gt; 300 GB/tháng. Ngoại lệ: GuardDuty Runtime Monitoring tự tạo một interface endpoint do GuardDuty quản (tính phí riêng) — policy Cilium phải cho agent tới nó</td></tr>
+    <tr><td>Security group</td><td>Node SG: trong VPC + control plane EKS. RDS SG: chỉ 5432 từ node SG. Không rule <code>0.0.0.0/0</code> chiều vào ở đâu cả</td></tr>
+    <tr><td>Chặn ra theo tên miền</td><td><code>CiliumNetworkPolicy</code> <code>toFQDNs</code> cho từng service. Tuỳ chọn sau: Route 53 Resolver DNS Firewall</td></tr>
+    <tr><td>Log mạng</td><td>VPC Flow Logs → S3 log-archive, giữ 90 ngày</td></tr>
+    <tr><td>Truy cập vận hành</td><td>Tailscale subnet router trên EC2 <code>t4g.nano</code> (ngoài cụm) → API private của EKS, Grafana, Hubble; dự phòng: SSM port forwarding. Không bastion SSH</td></tr>
+  </table></div>
+
+  <h2 id="budget">1.4 Node và RAM — 3 × 16 GiB, mỗi AZ một node</h2>
+  <p>So với bản LAN: Postgres ra RDS (bớt ~5 GB), control plane ra EKS (bớt ~1,5 GB mỗi node), ba node bằng nhau. Ước lượng, đo lại ở A4. CPU chưa có ngân sách — đặt <code>requests</code> theo số đo B11.4.</p>
+  <div class="tablewrap"><table>
+    <tr><th>Thành phần (mỗi node)</th><th class="num">GiB</th></tr>
+    <tr><td>OS + kubelet + containerd (phần dành riêng mặc định của AMI EKS) + <code>evictionHard</code> — còn ~14,5 GiB allocatable</td><td class="num">1,5</td></tr>
+    <tr><td>DaemonSet: Cilium agent + cilium-envoy, Fluent Bit, node-exporter, EBS CSI node, Pod Identity agent, GuardDuty agent; cilium-operator</td><td class="num">1,0</td></tr>
+    <tr><td>Kafka 2 (heap 512 MB + page cache) + NATS 0,25 + Vault 0,2 (mỗi AZ một bản)</td><td class="num">2,45</td></tr>
+    <tr><td>Service Go (+ sidecar Vault), chia 3 node</td><td class="num">1,2</td></tr>
+    <tr><td>storefront, admin, imgproxy, Envoy, cloudflared, Redis, Unleash (chia 3)</td><td class="num">1,2</td></tr>
+    <tr><td>Operator + nền tảng (Flux, Kyverno, Strimzi + Entity Operator, Envoy Gateway, cert-manager, CoreDNS, KEDA), chia 3</td><td class="num">0,9</td></tr>
+    <tr><td>Observability (VictoriaMetrics, VictoriaLogs, Tempo, Grafana, Alertmanager ×2), chia 3</td><td class="num">1,0</td></tr>
+    <tr class="total"><td>Tổng mỗi node</td><td class="num">~9,3</td></tr>
+  </table></div>
+  <div class="note"><b>N−1 thoải mái:</b> mất một node (hoặc cả một AZ), hai node còn lại gánh thêm ~2,2 GiB phần không trạng thái mỗi node → ~11,5 / 14,5 GiB allocatable. Quorum giữ 2/3. Node group của AZ đó dựng node mới trong ~5–10 phút, pod có EBS về đúng AZ. Phần trống lúc bình thường là chỗ cho HPA — <code>m7i.large</code> (8 GiB) không qua được N−1.</div>
+
+  <h2 id="cost">1.5 Chi phí ước lượng mỗi tháng (on-demand, Singapore)</h2>
+  <div class="warn"><b>Chưa lấy được bảng giá:</b> tài khoản AWS dùng lúc viết plan không có quyền <code>pricing:GetProducts</code>. Con số là ước lượng theo giá công bố, làm tròn. Trước A1, nhập đúng cấu hình này vào <b>AWS Pricing Calculator</b> và thay bảng.</div>
+  <div class="tablewrap"><table>
+    <tr><th>Hạng mục</th><th>Giả định</th><th class="num">USD/tháng</th></tr>
+    <tr><td>EKS control plane</td><td>0,10 USD/giờ, standard support</td><td class="num">~73</td></tr>
+    <tr><td>EC2 3 × <code>m7i.xlarge</code></td><td>~0,25 USD/giờ mỗi node</td><td class="num">~550</td></tr>
+    <tr><td>EBS gp3</td><td>root 3 × 50 + Kafka 3 × 50 + NATS 3 × 20 + Vault 3 × 5 + observability 100 ≈ 475 GB</td><td class="num">~45</td></tr>
+    <tr><td>RDS PostgreSQL Multi-AZ</td><td><code>db.t4g.medium</code>, 50 GB gp3, backup 14 ngày</td><td class="num">~140</td></tr>
+    <tr><td>NAT gateway × 3</td><td>giờ chạy + ~350 GB xử lý (toàn bộ ~300 GB ra Cloudflare đi qua NAT, cộng API AWS, log, agent) + 3 IPv4 công khai</td><td class="num">~160</td></tr>
+    <tr><td>Data ra Internet</td><td>~300 GB/tháng ra Cloudflare (phần cache miss), ~0,12 USD/GB</td><td class="num">~35</td></tr>
+    <tr><td>Traffic giữa AZ</td><td>Kafka RF 3, NATS R3, gọi chéo AZ — 0,01 USD/GB mỗi chiều</td><td class="num">~10–30</td></tr>
+    <tr><td>Bảo mật + log</td><td>CloudTrail org, GuardDuty (EKS, Runtime, S3, RDS), Config tối thiểu, CloudWatch Logs (audit control plane 30 ngày), KMS ~5 khoá</td><td class="num">~60–90</td></tr>
+    <tr><td>Backup + DR</td><td>S3 versioning, snapshot EBS, AWS Backup copy sang region DR (lưu trữ + truyền), RDS cross-Region automated backup, ECR replication</td><td class="num">~40</td></tr>
+    <tr class="total"><td>Tổng prod</td><td></td><td class="num">~1.100–1.200</td></tr>
+    <tr><td>Nonprod (staging theo giờ)</td><td>~40 giờ/tháng, node Spot, RDS Single-AZ</td><td class="num">~30–50</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Compute Savings Plan 1 năm</b> (không trả trước) sau 1–2 tháng tải ổn định: EC2 giảm ~25–30%. RDS Reserved Instance tương tự. Không cam kết trước khi có số đo.</li>
+    <li>Tag <code>project</code>, <code>env</code>, <code>component</code> mọi tài nguyên (Terraform <code>default_tags</code>), bật làm cost allocation tag.</li>
+    <li>Cost Anomaly Detection + Budgets (tổng 50/80/100%, và một budget riêng cho data transfer).</li>
+  </ul>
+
+  <h2 id="dr">1.6 Mục tiêu khôi phục (RPO / RTO)</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Sự cố</th><th>RPO</th><th>RTO</th><th>Cách</th></tr>
+    <tr><td>Mất một node / pod</td><td>0</td><td>&lt; 10 phút</td><td>Pod dời node; node group dựng node mới cùng AZ</td></tr>
+    <tr><td>Mất một AZ</td><td>0</td><td>&lt; 5 phút (chạy giảm sức)</td><td>RDS failover sang standby (app nối bằng tên DNS của RDS, pgx tự nối lại); quorum 2/3; 2 node còn lại gánh (§1.4)</td></tr>
+    <tr><td>Xoá nhầm / hỏng dữ liệu Postgres</td><td>≤ 5 phút</td><td>&lt; 2 giờ</td><td>Hỏng <b>một</b> database: PITR sang instance phụ, <code>pg_dump</code> đúng database đó rồi <code>pg_restore</code> vào instance đang chạy (đổi DSN cả cụm sẽ làm mất dữ liệu mới của các database khác). Hỏng toàn bộ: PITR rồi đổi host trong Vault. Viết thành runbook</td></tr>
+    <tr><td>Mất cả cụm EKS</td><td>0 (RDS) / ≤ 1 giờ (Vault, snapshot mỗi giờ) / ≤ 24 giờ (NATS, Kafka)</td><td>&lt; 4 giờ</td><td>Terraform dựng cụm mới, Flux kéo lại, Vault restore snapshot. NATS chỉ giữ sự kiện chưa xử lý — outbox trong Postgres gửi lại được</td></tr>
+    <tr><td>Mất cả region</td><td>Postgres: vài phút (RDS cross-Region automated backup replication) · còn lại ≤ 24 giờ</td><td>≤ 1 ngày</td><td>RDS backup + WAL sao sang region DR; AWS Backup copy, S3 replication, ECR replication; khoá KMS multi-Region (§1.1); dựng lại bằng cùng Terraform. Không chạy song song region thứ hai</td></tr>
+  </table></div>
+
+  <h2 id="mapping">2. Bảng chuyển đổi cụm LAN → AWS</h2>
+  <input class="filter" id="mapfilter" type="search" placeholder="Lọc, ví dụ: vault, postgres, kafka…" aria-label="Lọc bảng chuyển đổi">
+  <div class="tablewrap"><table id="maptable">
+    <tr><th>Cụm LAN (<code>k8s-plan.html</code>)</th><th>AWS</th><th>Manifest đổi gì</th></tr>
+    <tr><td>kubeadm, etcd xếp chồng, kube-vip</td><td>EKS control plane</td><td>Bỏ; overlay <code>clusters/aws</code></td></tr>
+    <tr><td>etcd <code>EncryptionConfiguration</code></td><td>EKS đã mã hoá envelope mọi dữ liệu API bằng KMS (khoá AWS) <b>mặc định</b>; khoá của mình là tuỳ chọn — và khoá bị disable thì cụm hỏng</td><td>Không (giữ mặc định)</td></tr>
+    <tr><td>KubeletConfiguration reservations</td><td>Mặc định AMI EKS (tính theo cỡ máy) — kiểm bằng <code>kubectl describe node</code></td><td>Không</td></tr>
+    <tr><td>Cilium (thay kube-proxy, WireGuard)</td><td>Cilium ENI mode; không WireGuard (Nitro mã hoá)</td><td>Values Helm: <code>eni.enabled</code>, <code>ipam.mode: eni</code></td></tr>
+    <tr><td>TopoLVM (ổ cục bộ)</td><td>EBS CSI gp3</td><td><code>storageClassName</code> mọi PVC</td></tr>
+    <tr><td>CloudNativePG + Pooler + Barman</td><td>RDS Multi-AZ</td><td>Bỏ Cluster/Pooler; Vault template DSN đổi host + TLS</td></tr>
+    <tr><td>pgBackRest repo2</td><td>Backup tự động RDS + AWS Backup copy sang region khác</td><td>Bỏ</td></tr>
+    <tr><td>Vault Shamir + runbook unseal</td><td>Vault auto-unseal KMS</td><td><code>seal "awskms"</code>, ServiceAccount có Pod Identity</td></tr>
+    <tr><td>Snapshot raft → object storage</td><td>CronJob mỗi giờ → S3 (versioning, Object Lock); snapshot EBS chỉ crash-consistent nên snapshot của Vault là bản chính</td><td>Đích S3, quyền qua Pod Identity</td></tr>
+    <tr><td>Kafka NodePort cho bên AI</td><td>Chưa mở. Khi có hợp đồng: PrivateLink (bên AI ở AWS) hoặc NLB mỗi broker, SG lọc IP</td><td>Listener Strimzi</td></tr>
+    <tr><td>Anti-affinity theo node</td><td>Trải theo AZ: <code>topology.kubernetes.io/zone</code></td><td><code>topologySpreadConstraints</code> đổi key</td></tr>
+    <tr><td>kured</td><td>Bỏ — vá node bằng thay AMI của node group</td><td>Bỏ</td></tr>
+    <tr><td>GHCR</td><td>ECR</td><td>Đường dẫn image, chính sách Kyverno</td></tr>
+    <tr><td>UPS, mất điện, cold start</td><td>Không còn — AZ là đơn vị hỏng</td><td>—</td></tr>
+  </table></div>
+
+  <h2 id="wa">2.1 Đối chiếu AWS Well-Architected</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Trụ cột</th><th>Plan làm gì</th><th>Còn nợ (chấp nhận có chủ đích)</th></tr>
+    <tr><td>Vận hành xuất sắc</td><td>IaC + GitOps cho mọi thay đổi; runbook; game day theo quý; nâng cấp EKS theo lịch</td><td>Một người vận hành — runbook phải đủ để người thứ hai làm theo</td></tr>
+    <tr><td>Bảo mật</td><td>Tách tài khoản, SCP, Identity Center, Pod Identity, không access key, KMS khắp nơi, TLS tới RDS, API private, GuardDuty, CloudTrail bất biến</td><td>Một người đọc finding — Security Hub (chuẩn AWS Foundational) bật từ A1, finding High về Telegram</td></tr>
+    <tr><td>Độ tin cậy</td><td>3 AZ, RDS Multi-AZ, quorum mỗi AZ một bản, NAT mỗi AZ, PITR, backup sang region khác, RPO/RTO viết ra và diễn tập</td><td>Redis 1 bản; không chạy song song 2 region</td></tr>
+    <tr><td>Hiệu năng</td><td>Cỡ node theo số đo, gọi cùng AZ, HPA, gp3 chỉnh IOPS riêng khi cần</td><td>Chưa có số đo tải thật (B11.4)</td></tr>
+    <tr><td>Chi phí</td><td>Tag + budget + anomaly, staging theo giờ, chỉ S3 gateway endpoint, Savings Plan sau khi đo</td><td>NAT ×3 đắt hơn NAT ×1 ~90 USD — đổi lấy việc site không chết theo một AZ</td></tr>
+    <tr><td>Bền vững</td><td>Một cụm cho prod, staging không chạy 24/7, Graviton khi có image đa kiến trúc</td><td>Image chưa có bản arm64</td></tr>
+  </table></div>
+
+  <h2 id="phases">3. Các giai đoạn</h2>
+  <div class="timeline" id="timeline"></div>
+  <div id="phase-list"></div>
+
+  <h2 id="pitfalls">4. Bẫy trên AWS — biết trước đỡ trả giá</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Bẫy</th><th>Hậu quả</th><th>Phòng</th></tr>
+    <tr><td>Một node group trải 3 AZ</td><td>Node thay thế sinh ở AZ khác, pod có EBS nằm Pending</td><td>Mỗi AZ một node group</td></tr>
+    <tr><td>Phiên bản EKS hết standard support</td><td>Phí control plane ×6 tự động (cụm mới mặc định là EXTENDED)</td><td><code>upgrade_policy = STANDARD</code>; nâng mỗi minor trong ~14 tháng</td></tr>
+    <tr><td>Khoá KMS một region cho Vault / backup</td><td>Không khôi phục được ở region DR</td><td>Multi-Region key + SCP chặn xoá/disable khoá</td></tr>
+    <tr><td>Quên <code>bootstrap_self_managed_addons = false</code></td><td>vpc-cni + kube-proxy chạy song song với Cilium</td><td>Đặt lúc tạo cụm — đổi sau phải tạo lại cụm</td></tr>
+    <tr><td>Router truy cập chạy trong cụm</td><td>Cụm hỏng = không vào được API private</td><td>Tailscale trên EC2 + SSM port forwarding</td></tr>
+    <tr><td>NAT duy nhất + Cloudflare Tunnel</td><td>Mất AZ chứa NAT = mất cả site</td><td>NAT mỗi AZ</td></tr>
+    <tr><td>Subnet nhỏ với IP pod của VPC</td><td>Pod Pending vì hết IP</td><td>Subnet <code>/19</code>; theo dõi IP còn trống</td></tr>
+    <tr><td>IMDS hop limit 2</td><td>Pod đọc được quyền IAM của node</td><td>IMDSv2, hop limit 1 trong launch template</td></tr>
+    <tr><td><code>sslmode=require</code> thay vì <code>verify-full</code></td><td>Mã hoá nhưng không kiểm server</td><td>Bundle CA của RDS trong pod; theo dõi lịch xoay CA</td></tr>
+    <tr><td>Bảo trì RDS</td><td>Failover 60–120 s</td><td>Cửa sổ lúc vắng khách; app thử lại; Idempotency-Key cho đơn hàng đã có</td></tr>
+    <tr><td>Xoá cụm để lại tài nguyên</td><td>EBS <code>Retain</code>, snapshot, log group vẫn tính tiền</td><td>Tag + báo cáo tài nguyên mồ côi hằng tháng</td></tr>
+    <tr><td>Traffic chéo AZ không ai để ý</td><td>Hoá đơn data transfer lớn dần</td><td><code>trafficDistribution: PreferClose</code>, cost theo tag</td></tr>
+    <tr><td>Spot cho pod có trạng thái</td><td>Kafka/NATS/Vault bị thu hồi với 2 phút báo trước</td><td>Spot chỉ ở nonprod</td></tr>
+    <tr><td><code>terraform destroy</code> nhầm prod</td><td>Mất RDS</td><td><code>deletion_protection</code>, final snapshot, <code>prevent_destroy</code>, role CI prod tách nonprod</td></tr>
+    <tr><td>Quên giới hạn region</td><td>Tài nguyên lạ chạy ở region khác khi bị chiếm tài khoản</td><td>SCP khoá region + GuardDuty mọi region</td></tr>
+  </table></div>
+
+  <h2 id="learn">5. Lộ trình học song song</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Giai đoạn</th><th>Học gì</th><th>Ở đâu</th></tr>
+    <tr><td>A1</td><td>Organizations, SCP, Identity Center</td><td>AWS Security Reference Architecture</td></tr>
+    <tr><td>A2</td><td>VPC, subnet, NAT, route table, Terraform</td><td>VPC User Guide; developer.hashicorp.com/terraform</td></tr>
+    <tr><td>A3</td><td>EKS, Pod Identity, access entries</td><td><b>EKS Best Practices Guide</b>; EKS Workshop</td></tr>
+    <tr><td>A5</td><td>RDS Multi-AZ, PITR, parameter group</td><td>RDS User Guide</td></tr>
+    <tr><td>A6</td><td>GuardDuty, CloudTrail, CloudWatch</td><td>AWS Security Maturity Model</td></tr>
+    <tr><td>A8</td><td>Well-Architected, FIS</td><td>AWS Well-Architected Framework + Container Build Lens</td></tr>
+  </table></div>
+  <div class="note"><b>Chứng chỉ:</b> AWS Solutions Architect – Associate khớp A1–A5; Security – Specialty khớp A1, A3, A6.</div>
+</main>
+</div>
+
+<script>
+// shortcut: progress keys are phase id + list index, so reordering items moves ticks; fine for a personal tracker.
+const PHASES = [
+  { id: 'A0', title: 'Điều kiện tiên quyết', where: 'repo + pháp lý', result: 'Được phép bắt đầu',
+    goal: 'Mọi thứ không phụ thuộc AWS đã xong, để từ A1 chỉ còn việc hạ tầng.',
+    tasks: [
+      'K1–K4 của <code>k8s-plan.html</code> xong trên cụm LAN; manifest trong <code>clusters/base</code> + overlay',
+      'CI (B9.4): build, ký cosign keyless, SBOM, quét; <code>terraform plan</code> và <code>kubeconform</code> trên mỗi PR',
+      'Ý kiến pháp lý về chuyển dữ liệu cá nhân ra nước ngoài (§1.2), lưu vào <code>docs/adr/</code>',
+      'Ngân sách tháng được duyệt; Pricing Calculator thay bảng §1.5',
+      'ADR "chạy trên AWS" ghi lý do, RPO/RTO §1.6 và các khoản nợ ở §2.1',
+      'Duyệt thêm Terraform/OpenTofu vào repo (công cụ mới)',
+    ],
+    done: [
+      'ADR được duyệt, có ý kiến pháp lý đính kèm',
+      'Một PR thử cho thấy CI chạy <code>terraform plan</code> bằng OIDC, không có secret AWS trong GitHub',
+    ],
+    learn: 'Well-Architected: 6 trụ cột, cách viết RPO/RTO từ yêu cầu kinh doanh.' },
+  { id: 'A1', title: 'Nền tài khoản', where: 'AWS Organizations', result: 'Tài khoản an toàn trước khi có workload',
+    goal: 'Dựng ranh giới bảo mật và kiểm soát chi phí trước tài nguyên đầu tiên.',
+    tasks: [
+      'Organizations: management, log-archive, prod, nonprod; OU Workloads',
+      'IAM Identity Center: nhóm <code>admin</code> (MFA, phiên ngắn), <code>readonly</code>; không IAM user',
+      'Root: MFA phần cứng, không access key; quản lý root tập trung',
+      'SCP: khoá region, chặn tắt CloudTrail/GuardDuty/Config, chặn rời org, chặn <code>kms:ScheduleKeyDeletion</code>/<code>kms:DisableKey</code> trên khoá Vault và backup',
+      'CloudTrail toàn org → S3 log-archive (Object Lock compliance 1 năm, KMS)',
+      'GuardDuty toàn org (EKS Protection, Runtime Monitoring, S3, RDS Protection); IAM Access Analyzer; Security Hub với chuẩn AWS Foundational',
+      'AWS Config với bộ rule tối thiểu (EBS/RDS/S3 mã hoá, S3 không public, root MFA)',
+      'Budgets (tổng + data transfer), Cost Anomaly Detection, cost allocation tags',
+      'Kênh cảnh báo: SNS → email + Telegram cho GuardDuty High, Budget, Config non-compliant',
+    ],
+    done: [
+      'Đăng nhập bằng Identity Center vào prod được; tạo EC2 ở <code>us-east-1</code> bị SCP từ chối',
+      'Tắt CloudTrail từ prod bị từ chối',
+      'Finding mẫu của GuardDuty (<code>CreateSampleFindings</code>) tới Telegram',
+    ],
+    learn: 'Multi-account strategy, SCP vs IAM policy (SCP không cấp quyền, chỉ giới hạn), CloudTrail org trail.' },
+  { id: 'A2', title: 'IaC và mạng', where: 'infra/aws, prod', result: 'VPC 3 AZ dựng bằng Terraform',
+    goal: 'Mạng theo §1.3, tạo và sửa chỉ qua PR.',
+    tasks: [
+      'Bucket state Terraform (versioning, KMS, chặn public, khoá <code>use_lockfile</code>); role <code>tf-plan</code> (chỉ đọc) cho PR, <code>tf-apply</code> cho main có duyệt',
+      'VPC <code>10.40.0.0/16</code>: subnet private /19, data /24, public /24 cho 3 AZ',
+      'NAT gateway mỗi AZ, route table theo AZ',
+      'S3 gateway endpoint; VPC Flow Logs → log-archive',
+      'KMS key riêng cho EBS, RDS, S3 backup, Vault unseal — <b>multi-Region</b> (bản sao ở region DR) cho Vault, RDS, backup; key policy tối thiểu, xoay vòng tự động',
+      'Bucket state mỗi môi trường nằm trong tài khoản của môi trường đó; <code>required_version &gt;= 1.11</code>',
+      '<code>default_tags</code> cho mọi tài nguyên',
+    ],
+    done: [
+      '<code>terraform plan</code> trên main trả "No changes"',
+      'Từ EC2 thử trong subnet private: ra Internet qua NAT cùng AZ được; từ Internet vào không được',
+      'Xoá NAT của một AZ trên nonprod → chỉ subnet AZ đó mất đường ra',
+    ],
+    learn: 'Route table, NAT vs Internet gateway, gateway vs interface endpoint, Terraform state và module.' },
+  { id: 'A3', title: 'Cụm EKS', where: 'prod', result: 'Cụm trống, an toàn, 3 node 3 AZ',
+    goal: 'Cụm EKS theo §1.1, chưa có ứng dụng.',
+    tasks: [
+      'EKS phiên bản mới nhất trong standard support, <code>upgrade_policy = STANDARD</code>, <code>bootstrap_self_managed_addons = false</code>; API endpoint <b>private</b>; log control plane (api, audit, authenticator) → CloudWatch 30 ngày',
+      'Mã hoá envelope giữ mặc định của EKS; access entries (không dùng ConfigMap <code>aws-auth</code>)',
+      'Tailscale subnet router trên EC2 <code>t4g.nano</code> + thử SSM port forwarding làm đường dự phòng',
+      'Pod Identity riêng cho cilium-operator (quyền EC2 ENI), node role không giữ quyền đó',
+      'Ba managed node group (mỗi AZ một), <code>m7i.xlarge</code>, AL2023; launch template: IMDSv2 hop limit 1, EBS root mã hoá, không key SSH, SSM agent',
+      'Cài Cilium ENI mode trước khi node nhận pod (không VPC CNI, không kube-proxy); taint <code>node.cilium.io/agent-not-ready</code>',
+      'Add-on: CoreDNS, EBS CSI driver, Pod Identity agent, metrics-server',
+      'StorageClass <code>gp3</code> (KMS, <code>WaitForFirstConsumer</code>, <code>Retain</code>, <code>allowVolumeExpansion</code>) làm mặc định',
+    ],
+    done: [
+      '<code>cilium status</code> và <code>cilium connectivity test</code> sạch',
+      'Pod thử không đọc được credential của node qua IMDS',
+      '<code>kubectl get ds -n kube-system</code> không có <code>aws-node</code> và <code>kube-proxy</code>',
+      'PVC + pod ở AZ-b → volume sinh ở AZ-b',
+      'Terminate node AZ-a → node group dựng node mới ở AZ-a trong &lt; 10 phút',
+    ],
+    learn: 'EKS shared responsibility, ENI và giới hạn pod/node, Pod Identity vs IRSA, AMI EKS.' },
+  { id: 'A4', title: 'Nền tảng trong cụm', where: 'Flux, clusters/aws', result: 'Flux, Vault, Kyverno, ingress chạy',
+    goal: 'Đưa lớp nền tảng của bản LAN lên bằng overlay <code>clusters/aws</code>.',
+    tasks: [
+      'ECR: repo mỗi image, tag immutable, scan khi đẩy, lifecycle; CI đẩy bằng OIDC',
+      'Flux bootstrap (deploy key chỉ đọc); overlay <code>clusters/aws</code> chỉ chứa phần khác LAN (§2)',
+      'Kyverno: chỉ image ECR đã ký cosign, theo digest, có memory limit; PSA labels như bản LAN',
+      'Vault raft ×3 (mỗi AZ một bản), <code>seal "awskms"</code> qua Pod Identity; recovery key chia 3/2, cất ngoài AWS',
+      'CronJob snapshot Vault <b>mỗi giờ</b> → S3 (versioning, Object Lock governance 30 ngày, replication sang region DR)',
+      'ECR replication sang region DR',
+      'Envoy Gateway (Service ClusterIP) + cloudflared ×3 trải 3 AZ, tunnel mới <code>nhabe-aws</code>',
+      'Observability: VictoriaMetrics stack, Fluent Bit, Tempo, Alertmanager ×2 + dead-man switch ngoài AWS',
+      'PriorityClass <code>nhabe-data</code> / <code>nhabe-critical</code> / <code>batch</code> như bản LAN',
+      'Đo RAM thật mỗi node, sửa bảng §1.4',
+    ],
+    done: [
+      'Xoá cả 3 pod Vault cùng lúc → tự unseal, không ai gõ key',
+      'Restore snapshot Vault từ S3 vào cụm nonprod',
+      'Đẩy image không ký → Kyverno từ chối',
+      'Tắt Alertmanager → dead-man switch báo trong 10 phút',
+    ],
+    learn: 'KMS key policy, Vault seal, Flux overlay, supply chain trên ECR.' },
+  { id: 'A5', title: 'Dữ liệu', where: 'RDS + cụm', result: 'Postgres, NATS, Kafka, Redis sẵn sàng',
+    goal: 'Dựng lớp dữ liệu theo §1.1 và nạp dữ liệu thử.',
+    tasks: [
+      'RDS PostgreSQL 17 Multi-AZ: subnet group data, SG chỉ từ node, KMS, <code>rds.force_ssl=1</code>, backup 14 ngày, deletion protection, Performance Insights, cửa sổ bảo trì lúc vắng',
+      'Parameter group: <code>max_connections</code> theo tổng pool, <code>log_min_duration_statement</code>; extension <code>unaccent</code>, <code>pg_trgm</code>',
+      'Master password do RDS quản trong Secrets Manager; tạo <code>vault_admin</code>, database + role mỗi service đúng <code>database-design.html</code>; giữ <code>plan_cache_mode</code> của database <code>catalog</code> như hiện tại',
+      'Vault template DSN: host RDS, <code>sslmode=verify-full</code>, <code>sslrootcert</code> = bundle CA của RDS (ConfigMap)',
+      'Job <code>&lt;svc&gt;-migrate</code> chạy với role migrator trước service (Flux <code>dependsOn</code>)',
+      'NATS ×3 và Kafka ×3 (rack = AZ, <code>KAFKA_REPLICATION=3</code>, <code>min.insync.replicas=2</code>) trên gp3',
+      'Redis ×1; AWS Backup plan: snapshot EBS của NATS/Kafka/Vault hằng ngày, copy sang region DR; RDS cross-Region automated backup replication',
+      '<code>SHOW rds.extensions</code> có <code>unaccent</code>, <code>pg_trgm</code>',
+      'CloudWatch alarm: RDS CPU, <code>CPUCreditBalance</code>, <code>CPUSurplusCreditsCharged</code>, <code>FreeStorageSpace</code>, <code>DatabaseConnections</code>; EBS <code>VolumeQueueLength</code>',
+    ],
+    done: [
+      'Từ pod <code>catalog</code>: kết nối RDS bằng TLS được; bỏ <code>sslrootcert</code> → bị từ chối',
+      '<code>kafka-topics --describe</code>: mọi topic RF 3, ba bản sao ở ba AZ',
+      'Reboot RDS có failover khi chạy k6 → không mất đơn, lỗi chỉ trong ~2 phút',
+      'PITR sang instance mới tới một thời điểm cụ thể; đếm đúng số đơn',
+      'Runbook "hỏng một database": PITR sang instance phụ → <code>pg_restore</code> đúng database đó, các database khác không mất ghi',
+    ],
+    learn: 'RDS Multi-AZ instance vs cluster, PITR, parameter group, rack awareness của Kafka.' },
+  { id: 'A6', title: 'Ứng dụng và bảo mật vận hành', where: 'nhabe-prod', result: 'Mọi service chạy, chưa có khách thật',
+    goal: 'Chạy mọi service như bản LAN, kiểm bảo mật trước khi mở cửa.',
+    tasks: [
+      'Kustomization/HelmRelease các service; <code>topologySpreadConstraints</code> theo zone, PDB, HPA không ghi <code>replicas</code>',
+      '<code>trafficDistribution: PreferClose</code> cho Service gọi nhau (ưu tiên cùng AZ)',
+      '<code>CiliumNetworkPolicy</code> default-deny + <code>toFQDNs</code> cho đường ra (thanh toán, SMS, Telegram, Cloudflare)',
+      'GuardDuty Runtime Monitoring agent trên cả 3 node (policy Cilium cho agent tới endpoint của GuardDuty); Inspector quét ECR',
+      '<code>infra/scripts/edge-test.sh</code> trỏ vào tunnel mới',
+      'k6 theo kịch bản B11 trên hostname thử của tunnel',
+    ],
+    done: [
+      'k6 đạt SLO của <code>backend-plan.html</code> trên AWS',
+      'Pod <code>cart</code> gọi <code>example.com</code> bị chặn, gọi <code>catalog</code> được',
+      'Terminate một node khi chạy k6 → SLO giữ',
+    ],
+    learn: 'Topology-aware routing, GuardDuty Runtime, threat model một cụm EKS.' },
+  { id: 'A7', title: 'Chuyển nhà', where: 'Compose/LAN → AWS', result: 'Khách thật trên AWS',
+    goal: 'Chuyển dữ liệu và lưu lượng với cửa sổ bảo trì ngắn và đường lui rõ ràng.',
+    tasks: [
+      'Diễn tập toàn bộ trên nonprod trước, đo thời gian',
+      'Cửa sổ bảo trì: chặn ghi (trang bảo trì ở Cloudflare), <code>pg_dump</code> từng database → <code>pg_restore</code> vào RDS (tạo role nhóm trước)',
+      'So số dòng các bảng chính hai bên',
+      'Outbox: để relay bên cũ gửi hết rồi mới dừng; bên mới bắt đầu từ outbox rỗng',
+      '<code>user -republish-consents</code> trước khi bật <code>tracking</code>; luồng hành vi trong cửa sổ bảo trì chấp nhận mất',
+      'Đổi route Cloudflare sang tunnel <code>nhabe-aws</code>; giữ hệ cũ chỉ đọc 7 ngày',
+    ],
+    done: [
+      'Đơn thử COD và online đi trọn vòng trên AWS',
+      'Đường lui đã diễn tập: đổi route về tunnel cũ trong &lt; 5 phút (chỉ khi chưa có đơn mới bên AWS)',
+      'Hệ cũ tắt sau 7 ngày; backup cuối giữ 90 ngày rồi xoá',
+    ],
+    learn: 'Chiến lược cutover, khi nào dump/restore đủ, khi nào cần logical replication.' },
+  { id: 'A8', title: 'Vận hành lâu dài', where: 'liên tục', result: 'Cụm khoẻ, hoá đơn không bất ngờ',
+    goal: 'Giữ cụm cập nhật, diễn tập sự cố, xem hoá đơn mỗi tháng.',
+    tasks: [
+      'Nâng cấp EKS mỗi minor (control plane → add-on → node group), thử trên nonprod trước; không chạm extended support',
+      'Cập nhật AMI node group mỗi tháng (vá OS)',
+      'Cost Explorer theo tag mỗi tháng; Savings Plan sau 2 tháng có số đo',
+      'Xoay CA của RDS theo lịch AWS báo',
+      'Well-Architected review lại mỗi năm (Container Build Lens)',
+    ],
+    done: [
+      '<b>Game day</b> (quý) bằng AWS FIS: dừng node một AZ, failover RDS — SLO giữ',
+      'Restore RDS PITR + Vault snapshot (quý)',
+      '<b>DR region</b> (năm): dựng lại ở region DR từ Terraform + backup, <b>unseal Vault bằng bản sao khoá KMS ở đó</b>, đo RTO',
+      'Báo cáo tài nguyên mồ côi (EBS, snapshot, ENI, log group) hằng tháng = 0',
+    ],
+    learn: 'AWS FIS, chaos engineering, FinOps cơ bản.' },
+];
+
+const KEY = 'nhabe_k8s_aws_plan_progress_v1';
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { state = {}; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage blocked: ticks last only for this tab */ } }
+
+function checklist(phaseId, kind, items) {
+  return '<ul class="checks">' + items.map((html, i) => {
+    const id = `${phaseId}-${kind}-${i}`;
+    return `<li><label><input type="checkbox" data-id="${id}"${state[id] ? ' checked' : ''}><span>${html}</span></label></li>`;
+  }).join('') + '</ul>';
+}
+
+const list = document.getElementById('phase-list');
+list.innerHTML = PHASES.map(p => `
+  <section class="phase" id="${p.id}">
+    <header>
+      <span class="badge">${p.id}</span>
+      <h3>${p.title}</h3>
+      <div class="meta"><span>${p.where}</span><div class="bar small"><i data-bar="${p.id}"></i></div><span data-txt="${p.id}"></span></div>
+    </header>
+    <div class="body">
+      <p class="goal">🎯 ${p.goal}</p>
+      ${p.pre ? `<pre>${p.pre.replace(/</g, '&lt;')}</pre>` : ''}
+      <div class="block"><h5>Làm gì</h5>${checklist(p.id, 't', p.tasks)}</div>
+      <div class="block dw"><h5>✓ Xong khi</h5>${checklist(p.id, 'd', p.done)}</div>
+      <div class="block learn"><h5>Học gì</h5><p>${p.learn}</p></div>
+    </div>
+  </section>`).join('');
+
+document.getElementById('timeline').innerHTML = PHASES.map(p =>
+  `<a class="tl" href="#${p.id}" data-tl="${p.id}"><span class="k">${p.id}</span><span class="t">${p.title}</span><span class="w">${p.result}</span></a>`).join('');
+document.getElementById('toc-phases').innerHTML = PHASES.map(p =>
+  `<li><a href="#${p.id}" data-toc="${p.id}"><span>${p.id} ${p.title}</span><span class="pct" data-tocpct="${p.id}"></span></a></li>`).join('');
+
+function refresh() {
+  let all = 0, ticked = 0;
+  for (const p of PHASES) {
+    const boxes = document.querySelectorAll(`#${p.id} input[type=checkbox]`);
+    const n = boxes.length, c = [...boxes].filter(b => b.checked).length;
+    all += n; ticked += c;
+    const pct = n ? Math.round(c / n * 100) : 0, done = n > 0 && c === n;
+    document.querySelector(`[data-bar="${p.id}"]`).style.width = pct + '%';
+    document.querySelector(`[data-txt="${p.id}"]`).textContent = `${c}/${n}`;
+    document.querySelector(`[data-tocpct="${p.id}"]`).textContent = pct + '%';
+    document.getElementById(p.id).classList.toggle('done', done);
+    document.querySelector(`[data-tl="${p.id}"]`).classList.toggle('done', done);
+    document.querySelector(`[data-toc="${p.id}"]`).classList.toggle('done', done);
+  }
+  document.getElementById('overall-txt').textContent = `${ticked}/${all} (${all ? Math.round(ticked / all * 100) : 0}%)`;
+  document.getElementById('overall-bar').style.width = (all ? ticked / all * 100 : 0) + '%';
+}
+
+list.addEventListener('change', e => {
+  const id = e.target.dataset.id;
+  if (!id) return;
+  if (e.target.checked) state[id] = new Date().toISOString().slice(0, 10); else delete state[id];
+  save(); refresh();
+});
+
+document.getElementById('reset').addEventListener('click', () => {
+  state = {}; save();
+  document.querySelectorAll('ul.checks input').forEach(b => { b.checked = false; });
+  refresh();
+});
+
+document.getElementById('export').addEventListener('click', () => {
+  const lines = PHASES.map(p => {
+    const boxes = [...document.querySelectorAll(`#${p.id} input[type=checkbox]`)];
+    return `${p.id} ${p.title}: ${boxes.filter(b => b.checked).length}/${boxes.length}`;
+  });
+  const blob = new Blob([lines.join('\n') + '\n\n' + JSON.stringify(state, null, 2)], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'k8s-aws-plan-progress.txt'; a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+document.getElementById('mapfilter').addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('#maptable tr').forEach((tr, i) => {
+    if (i === 0) return;
+    tr.style.display = !q || tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+});
+
+const links = [...document.querySelectorAll('aside a')];
+const io = new IntersectionObserver(entries => {
+  for (const en of entries) if (en.isIntersecting) {
+    links.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id));
+  }
+}, { rootMargin: '0px 0px -70% 0px' });
+document.querySelectorAll('h2[id], section.phase').forEach(el => io.observe(el));
+
+refresh();
+</script>
+</body>
+</html>
