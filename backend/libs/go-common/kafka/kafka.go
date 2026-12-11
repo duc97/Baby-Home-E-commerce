@@ -62,6 +62,12 @@ func EnsureTopics(ctx context.Context, cl *kgo.Client, replication int16, names 
 			cfg["cleanup.policy"] = kadm.StringPtr("compact")
 			// How long a tombstone (a deletion) stays readable: a reader that was away longer than the default day would never learn of it.
 			cfg["delete.retention.ms"] = kadm.StringPtr(strconv.FormatInt(7*int64(day), 10))
+			// The active segment is never compacted and rolls after 7 days by default: a deleted account's records and a withdrawn
+			// grant would stay in the log that long. A daily roll and a 1-day lag bound bring it to about a day (APPI, Decree 13) on a
+			// topic written to daily (a segment rolls only when the next record comes); the tombstone itself, holding no data, stays 7 days.
+			cfg["segment.ms"] = kadm.StringPtr(strconv.FormatInt(int64(day), 10))
+			cfg["max.compaction.lag.ms"] = kadm.StringPtr(strconv.FormatInt(int64(day), 10))
+			cfg["min.cleanable.dirty.ratio"] = kadm.StringPtr("0.1")
 		}
 		if spec.RetentionBytes > 0 {
 			cfg["retention.bytes"] = kadm.StringPtr(strconv.FormatInt(spec.RetentionBytes, 10))

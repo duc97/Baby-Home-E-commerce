@@ -10,6 +10,8 @@ import (
 	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/kafka"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/natsjs"
@@ -84,6 +86,7 @@ func handle(ctx context.Context, s Spec, p *Processor, msg jetstream.Msg) {
 	if md, mdErr := msg.Metadata(); mdErr == nil {
 		n = md.NumDelivered
 	}
+	retries.Add(context.Background(), 1, metric.WithAttributes(attribute.String("consumer", s.Durable)))
 	p.Logger.Warn("event not written, will retry", "consumer", s.Durable, "subject", msg.Subject(), "nats_msg_id", id, "attempt", n, "error", err)
 	_ = msg.NakWithDelay(min(time.Second<<min(n, 10), maxBackoff))
 }

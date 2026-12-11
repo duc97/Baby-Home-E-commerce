@@ -99,6 +99,11 @@ groups:
         for: 5m
         labels: {severity: page}
         annotations: {summary: "tracking dropped browser events for 5 minutes ({{ $value }} in the last 5): Kafka unreachable or the buffer is full (infra/README.md Alerts)"}
+      - alert: TrackingWritesFailing # server events keep failing to reach Kafka: they wait in NATS (nothing lost), the AI side's topics fall behind. A short blip clears before the 15 min
+        expr: sum(increase(tracking_write_retries_total[10m])) > 0
+        for: 15m
+        labels: {severity: page}
+        annotations: {summary: 'tracking could not write server events to Kafka for 15 minutes ({{ $value | printf "%.0f" }} retries in the last 10): they wait in NATS (infra/README.md Alerts)'}
   - name: nhabe-services
     rules:
       # Pushed by the services (go-common/telemetry). Errors that are ours: HTTP 5xx, gRPC Unknown/DeadlineExceeded/Unimplemented/

@@ -17,7 +17,6 @@ import (
 	"net/http"
 	"os"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -84,11 +83,15 @@ func run(replay bool) int {
 type kafkaSide struct {
 	processor *pipeline.Processor
 	ready     chan struct{} // closed once the consent table holds what user-consent.v1 held at the start
-	failed    atomic.Bool   // the table loader died: what tracking knows of consent is going stale
 	close     func()
 }
 
-func openKafka(ctx context.Context, logger *slog.Logger, cfg Config) (*kafkaSide, error) {
+// errConsentStale ends the process when the consent table stops following user-consent.v1: judging consent from a frozen
+// table would let events through after a withdrawal, so tracking stops and Docker starts it again, reading the topic afresh.
+var errConsentStale = errors.New("the consent table stopped being updated")
+
+// openKafka calls stop(errConsentStale) if the consent table loader dies.
+func openKafka(ctx context.Context, logger *slog.Logger, cfg Config, stop context.CancelCauseFunc) (*kafkaSide, error) {
 	key := cfg.PseudonymKey.Reveal()
 	if len(key) < pipeline.MinKeyBytes {
 		return nil, fmt.Errorf("TRACKING_PSEUDONYM_KEY_FILE holds %d bytes, at least %d are needed: a short key makes the user codes guessable", len(key), pipeline.MinKeyBytes)
@@ -119,8 +122,7 @@ func openKafka(ctx context.Context, logger *slog.Logger, cfg Config) (*kafkaSide
 	go func() {
 		defer close(tailDone)
 		if err := table.Load(tailCtx, tail, pipeline.TopicConsent, func() { once.Do(func() { close(side.ready) }) }); err != nil && tailCtx.Err() == nil {
-			logger.Error("the consent table stopped being updated: /readyz fails until the process is restarted", "error", err)
-			side.failed.Store(true)
+			stop(fmt.Errorf("%w: %w", errConsentStale, err))
 		}
 	}()
 	side.close = func() { stopTail(); <-tailDone; tail.Close(); producer.Close() }
@@ -133,7 +135,9 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		return err
 	}
 	defer func() { _ = stopTraces(context.Background()) }()
-	side, err := openKafka(ctx, logger, cfg)
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	side, err := openKafka(ctx, logger, cfg, stop)
 	if err != nil {
 		return err
 	}
@@ -171,9 +175,6 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 	probes := health.New(logger, cfg.ReadyTimeout, health.Check{Name: "consent-table", Fn: func(context.Context) error {
 		select {
 		case <-side.ready:
-			if side.failed.Load() {
-				return errors.New("the consent table is no longer being updated")
-			}
 			return nil
 		default:
 			return errors.New("still reading user-consent.v1")
@@ -200,7 +201,7 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		})
 	}
 
-	return server.Run(ctx, logger, server.Options{
+	err = server.Run(ctx, logger, server.Options{
 		ShutdownTimeout: cfg.ShutdownTimeout,
 		DrainDelay:      cfg.DrainDelay,
 		OnShutdownStart: probes.SetDraining,
@@ -220,17 +221,30 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		server.HTTP{Name: "api", Server: api, Listener: apiLn},
 		server.HTTP{Name: "admin", Server: server.NewHTTPServer(admin.Handler(probes, level, logger), logger), Listener: adminLn},
 	)
+	if cause := context.Cause(ctx); err == nil && errors.Is(cause, errConsentStale) {
+		return cause // shut down like on SIGTERM, then exit 1
+	}
+	return err
 }
 
 // replayDLQ writes the dead-letter records again, through the same path as live events (consent included), and exits.
-func replayDLQ(ctx context.Context, logger *slog.Logger, cfg Config) error {
-	side, err := openKafka(ctx, logger, cfg)
+func replayDLQ(ctx context.Context, logger *slog.Logger, cfg Config) (err error) {
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	defer func() { // the replay stops part way, offsets of what was handled committed: run it again
+		if cause := context.Cause(ctx); errors.Is(cause, errConsentStale) {
+			err = cause
+		}
+	}()
+	side, err := openKafka(ctx, logger, cfg, stop)
 	if err != nil {
 		return err
 	}
 	defer side.close()
 	select {
 	case <-side.ready:
+	case <-ctx.Done():
+		return context.Cause(ctx)
 	case <-time.After(2 * time.Minute):
 		return errors.New("the consent table was not read in 2 minutes")
 	}

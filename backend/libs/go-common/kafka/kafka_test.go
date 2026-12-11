@@ -233,6 +233,11 @@ func TestKafka(t *testing.T) {
 		if got := setting("user-profile.v1", "delete.retention.ms"); got != fmt.Sprint(7*24*60*60*1000) {
 			t.Errorf("user-profile.v1 delete.retention.ms = %q, want 7 days", got)
 		}
+		for k, want := range map[string]string{"segment.ms": fmt.Sprint(24 * 60 * 60 * 1000), "max.compaction.lag.ms": fmt.Sprint(24 * 60 * 60 * 1000), "min.cleanable.dirty.ratio": "0.1"} {
+			if got := setting("user-profile.v1", k); got != want { // a deleted account's records leave the log within about a day
+				t.Errorf("user-profile.v1 %s = %q, want %s", k, got, want)
+			}
+		}
 		if got := setting("commerce-events.dlq", "retention.ms"); got != fmt.Sprint(7*24*60*60*1000) {
 			t.Errorf("commerce-events.dlq retention.ms = %q, want 7 days", got)
 		}

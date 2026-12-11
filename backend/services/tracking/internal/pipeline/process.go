@@ -58,6 +58,7 @@ var (
 	meter     = otel.Meter("tracking")
 	skipped   = must(meter.Int64Counter("tracking_events_skipped_total", metric.WithDescription("events left out on purpose, by reason")))
 	deadCount = must(meter.Int64Counter("tracking_dead_letters_total", metric.WithDescription("messages written to the dead-letter topic")))
+	retries   = must(meter.Int64Counter("tracking_write_retries_total", metric.WithDescription("server events not written yet, given back to NATS to retry, by consumer")))
 	latency   = must(meter.Float64Histogram("tracking_write_delay_seconds", metric.WithUnit("s"), metric.WithDescription("from occurred_at to Kafka's confirmation")))
 )
 
