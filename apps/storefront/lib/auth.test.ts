@@ -50,7 +50,10 @@ describe("refresh", () => {
     const otherTab = new BroadcastChannel("nhabe-auth");
     otherTab.postMessage({ type: "refreshed", at: since + 1_000_000 });
     otherTab.close();
-    await new Promise((r) => setTimeout(r, 20)); // let the message arrive
+    // Wait for the message itself, not a fixed time: a busy machine delivers it late.
+    for (const end = Date.now() + 5_000; refreshMark() < since + 1_000_000 && Date.now() < end;) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
 
     assert.equal(await refresh(since), "ok");
     assert.equal(fetch.mock.callCount(), 0);

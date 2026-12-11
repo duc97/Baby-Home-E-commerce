@@ -68,6 +68,9 @@ func EnsureTopics(ctx context.Context, cl *kgo.Client, replication int16, names 
 		}
 		_, err := adm.CreateTopic(ctx, spec.Partitions, replication, cfg, name)
 		if err == nil {
+			if _, err := describe(ctx, adm, name); err != nil { // usable once this returns
+				return err
+			}
 			continue
 		}
 		if !errors.Is(err, kerr.TopicAlreadyExists) {
@@ -81,14 +84,11 @@ func EnsureTopics(ctx context.Context, cl *kgo.Client, replication int16, names 
 }
 
 func alignTopic(ctx context.Context, adm *kadm.Client, name string, partitions int32, cfg map[string]*string) error {
-	details, err := adm.ListTopics(ctx, name)
+	detail, err := describe(ctx, adm, name)
 	if err != nil {
-		return fmt.Errorf("describe topic %s: %w", name, err)
+		return err
 	}
-	if err := details[name].Err; err != nil {
-		return fmt.Errorf("describe topic %s: %w", name, err)
-	}
-	if n := len(details[name].Partitions); n != int(partitions) {
+	if n := len(detail.Partitions); n != int(partitions) {
 		return fmt.Errorf("topic %s has %d partitions, §9 says %d: adding partitions would move keys, so it is left alone", name, n, partitions)
 	}
 	var set []kadm.AlterConfig
@@ -147,5 +147,30 @@ func Consume(ctx context.Context, cl *kgo.Client, handle func(context.Context, [
 			}
 		}
 		cl.AllowRebalance()
+	}
+}
+
+// describe waits until the broker's metadata knows the topic: right after it was made (here, or by another instance
+// starting at the same time) the broker may still answer UNKNOWN_TOPIC_OR_PARTITION, longer when it is busy.
+func describe(ctx context.Context, adm *kadm.Client, name string) (kadm.TopicDetail, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	for {
+		details, err := adm.ListTopics(ctx, name)
+		if err != nil {
+			return kadm.TopicDetail{}, fmt.Errorf("describe topic %s: %w", name, err)
+		}
+		d := details[name]
+		if d.Err != nil && !errors.Is(d.Err, kerr.UnknownTopicOrPartition) {
+			return d, fmt.Errorf("describe topic %s: %w", name, d.Err)
+		}
+		if d.Err == nil && len(d.Partitions) > 0 {
+			return d, nil
+		}
+		select {
+		case <-ctx.Done():
+			return d, fmt.Errorf("describe topic %s: not in the broker's metadata: %w", name, ctx.Err())
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 }

@@ -3,11 +3,14 @@ package graph_test
 import (
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/graph"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/graph/model"
 )
 
 func TestTheRatingsOfAListAreOneCallAndAProductNeverRatedIsNull(t *testing.T) {
+	defer graph.SetBatchWait(250 * time.Millisecond)() // all 20 keys arrive before the batch fires, however slow the machine
 	f := &fake{product: formula, page: page(20), ratings: map[string]*model.RatingSummary{"p0": {Average: 4.3, Count: 3000}}}
 
 	resp, _ := run(t, f, `{ products(locale: VI, first: 20) { nodes { id rating { average count } } } }`)

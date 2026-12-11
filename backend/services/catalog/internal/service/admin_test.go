@@ -313,11 +313,11 @@ func TestAdminStockWritesAreValidated(t *testing.T) {
 		t.Errorf("%d invalid writes reached the repository", spy.calls)
 	}
 	// Lines reach the repository with lower-cased ids, sorted by (SKU, lot) so concurrent receipts lock lots in one order.
-	a, b := strings.ToUpper(other), id
-	if a > b { // keep the pair out of order whichever way the random ids fall
+	a, b := other, id
+	if a > b { // compared lower-case, as the service sorts; keep the pair out of order whichever way the random ids fall
 		a, b = b, a
 	}
-	if _, err := svc.ReceiveStock(ctx, actor, id, " note ", []model.ReceiptLine{{SkuID: strings.ToUpper(b), LotCode: "B", Qty: 1}, {SkuID: a, LotCode: "A", Qty: 1}}); err != nil {
+	if _, err := svc.ReceiveStock(ctx, actor, id, " note ", []model.ReceiptLine{{SkuID: strings.ToUpper(b), LotCode: "B", Qty: 1}, {SkuID: strings.ToUpper(a), LotCode: "A", Qty: 1}}); err != nil {
 		t.Fatal(err)
 	}
 	if len(spy.receipt) != 2 || spy.receipt[0].SkuID != strings.ToLower(a) || spy.receipt[1].SkuID != strings.ToLower(b) {

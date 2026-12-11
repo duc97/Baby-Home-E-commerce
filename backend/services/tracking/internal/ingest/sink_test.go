@@ -33,7 +33,7 @@ func downSink(t *testing.T, maxBuffered int) *ingest.Sink {
 // Kafka gone: writing never blocks, and what does not fit is dropped and counted.
 func TestSinkFailsOpenWhenKafkaIsDown(t *testing.T) {
 	s := downSink(t, 10)
-	before := counter(t, "tracking_behavior_dropped_total", "buffer_full")
+	before, kafkaBefore := counter(t, "tracking_behavior_dropped_total", "buffer_full"), counter(t, "tracking_behavior_dropped_total", "kafka")
 	start := time.Now()
 	for range 1000 {
 		s.Write(event("add_to_cart"))
@@ -41,9 +41,16 @@ func TestSinkFailsOpenWhenKafkaIsDown(t *testing.T) {
 	if d := time.Since(start); d > 2*time.Second {
 		t.Fatalf("1000 writes took %v: a write waited for Kafka", d)
 	}
-	// Not exactly 990: the client frees a slot whenever a dial fails, so more get in (and fail later, as "kafka"), and on a busy machine many more. A write that waited for Kafka would take a second each, far over the bound.
-	if got := counter(t, "tracking_behavior_dropped_total", "buffer_full") - before; got < 500 {
-		t.Fatalf("dropped %d of 1000 with room for 10, want nearly all", got)
+	// Every write is answered, dropped now (buffer full) or failed after the delivery timeout (kafka): none is lost
+	// uncounted, and no late answer lands in the next test's counts (the client calls back on its own goroutine).
+	// How many are dropped at once varies: the client frees a slot whenever a dial fails, more often on a busy machine.
+	full := func() int64 { return counter(t, "tracking_behavior_dropped_total", "buffer_full") - before }
+	answered := func() int64 { return full() + counter(t, "tracking_behavior_dropped_total", "kafka") - kafkaBefore }
+	for end := time.Now().Add(10 * time.Second); answered() < 1000 && time.Now().Before(end); {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if got := answered(); got != 1000 || full() == 0 {
+		t.Fatalf("%d of 1000 writes answered, %d dropped at once with room for 10", got, full())
 	}
 }
 

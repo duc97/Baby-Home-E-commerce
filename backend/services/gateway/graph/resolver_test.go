@@ -310,6 +310,7 @@ func TestProductsPassesSortAndFiltersAndAsksForFacetsOnlyWhenSelected(t *testing
 
 // B3.3's done-when: a page of 20 with category, slugs and SKUs is 3 catalog calls, not 41.
 func TestListRowsAreBatchedIntoOneCallPerKind(t *testing.T) {
+	defer graph.SetBatchWait(250 * time.Millisecond)() // all 20 keys arrive before the batch fires, however slow the machine
 	f := &fake{product: formula, page: page(20)}
 
 	resp, _ := run(t, f, `{ products(locale: VI, first: 20) { nodes { category { name } skus { code } slugs { slug } } } }`)
