@@ -1,0 +1,68 @@
+# What a Go service Deployment and its migrate Job add to ../workload (docs/k8s-plan.html K2): the distroless user, Vault Agent,
+# ops-port probes. A service's own file only names its container `app` and gives image, env, resources and Vault files.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+components: [../workload]
+labels:
+  - pairs: {tier: app}
+    includeTemplates: true
+patches:
+  - target: {kind: Deployment|Job}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: any}
+      spec:
+        template:
+          metadata:
+            annotations:
+              vault.hashicorp.com/agent-inject: "true"
+              vault.hashicorp.com/agent-run-as-same-user: "true" # the rendered files are then owned by the app's uid
+              vault.hashicorp.com/agent-service-account-token-volume-name: vault-token
+          spec:
+            securityContext: {fsGroup: 65532}
+            volumes: # only the Vault Agent mounts it: the app has no Kubernetes token at all
+              - name: vault-token
+                projected:
+                  sources: [{serviceAccountToken: {path: token, audience: vault, expirationSeconds: 600}}]
+            containers:
+              - name: app
+                securityContext: {runAsUser: 65532, runAsGroup: 65532} # distroless nonroot; agent-run-as-same-user reads it here
+  - target: {kind: Job}
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata: {name: any}
+      spec:
+        # The pod template is immutable: the Flux Kustomization holding the Jobs needs force: true (recreate = migrate again, which is
+        # what a new image wants). No ttlSecondsAfterFinished: Flux would recreate the deleted Job and migrate again.
+        backoffLimit: 2
+        template:
+          metadata:
+            annotations:
+              vault.hashicorp.com/agent-pre-populate-only: "true" # a sidecar would keep the Job from ever completing
+              vault.hashicorp.com/extra-secret: vault-templates-migrate # only the migrator templates, at /vault/custom
+          spec:
+            restartPolicy: Never
+  - target: {kind: Deployment}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: any}
+      spec:
+        template:
+          metadata:
+            annotations:
+              vault.hashicorp.com/extra-secret: vault-templates # the service templates (infra/vault/templates), at /vault/custom
+          spec:
+            terminationGracePeriodSeconds: 40 # preStop 10s + the service's 20s SHUTDOWN_TIMEOUT (gateway 27s) + margin
+            volumes: [{name: tmp, emptyDir: {sizeLimit: 64Mi}}] # the Unleash SDK keeps its flag backup in /tmp
+            containers:
+              - name: app
+                ports:
+                  - {name: http, containerPort: 8080}
+                  - {name: ops, containerPort: 9090} # probes + log level: no Service, and the NetworkPolicies let no pod in
+                volumeMounts: [{name: tmp, mountPath: /tmp}]
+                startupProbe: {httpGet: {path: /livez, port: ops}, periodSeconds: 2, failureThreshold: 30}
+                livenessProbe: {httpGet: {path: /livez, port: ops}, periodSeconds: 10} # process only, never the DB (HEALTH-CONTRACT)
+                readinessProbe: {httpGet: {path: /readyz, port: ops}, periodSeconds: 5}

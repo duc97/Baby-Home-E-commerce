@@ -1,0 +1,5 @@
+# Read by Flux (HelmRelease cilium) and by lab.sh, which installs Cilium before Flux: Flux's own pods need a CNI first.
+kubeProxyReplacement: true
+k8sServiceHost: auto # the API endpoint from kubeadm's cluster-info: kind's control plane, or kube-vip's VIP (K3)
+encryption: {enabled: true, type: wireguard} # the LAN carries h2c, NATS and Postgres in plain text (k8s-plan §2)
+hubble: {relay: {enabled: true}}

@@ -1,0 +1,5 @@
+# Three nodes so spread, PDBs and drains behave as on the real cluster (k8s-plan K1); Cilium replaces kindnet and kube-proxy.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+networking: {disableDefaultCNI: true, kubeProxyMode: none}
+nodes: [{role: control-plane}, {role: worker}, {role: worker}]

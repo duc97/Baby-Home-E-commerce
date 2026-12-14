@@ -1,0 +1,51 @@
+# Flux entry point of the kind lab. The source is the working tree that lab.sh pushes to the local registry, so the lab runs
+# uncommitted changes; a real cluster reads git instead (clusters/prod, K4). Order: platform → kafka, data → migrations → apps.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata: {name: nhabe, namespace: flux-system}
+spec:
+  interval: 1m
+  url: oci://kind-registry:5000/nhabe-infra
+  ref: {tag: lab}
+  insecure: true # the registry container on kind's Docker network, published on 127.0.0.1 only
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: cluster, namespace: flux-system}
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: OCIRepository, name: nhabe}, path: ./infra/k8s/clusters/lab}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: platform, namespace: flux-system}
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: OCIRepository, name: nhabe}, path: ./infra/k8s/platform/lab,
+  wait: true}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: policies, namespace: flux-system}
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: OCIRepository, name: nhabe}, path: ./infra/k8s/policies,
+  dependsOn: [{name: platform}]}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: kafka, namespace: flux-system}
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: OCIRepository, name: nhabe}, path: ./infra/k8s/data/kafka-lab,
+  dependsOn: [{name: platform}], wait: true}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: data, namespace: flux-system}
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: OCIRepository, name: nhabe}, path: ./infra/k8s/data/lab,
+  dependsOn: [{name: cluster}, {name: platform}]} # no wait: cache/unleash only start once vault.sh setup ran; migrations gate
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: migrations, namespace: flux-system}
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: OCIRepository, name: nhabe}, path: ./infra/k8s/apps/lab/migrations,
+  dependsOn: [{name: data}], force: true, wait: true, retryInterval: 1m}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: apps, namespace: flux-system}
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: OCIRepository, name: nhabe}, path: ./infra/k8s/apps/lab,
+  dependsOn: [{name: migrations}, {name: kafka}], wait: true}

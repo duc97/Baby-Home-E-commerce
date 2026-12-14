@@ -1,0 +1,27 @@
+# kind on a laptop (k8s-plan K1–K2): one replica each, images loaded with `kind load docker-image nhabe/<svc>:dev`.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nhabe-lab
+resources: [../base/network, ../base/services, ../base/web] # Flux applies migrations/ first (clusters/lab)
+patches:
+  - target: {kind: HorizontalPodAutoscaler}
+    patch: '- {op: replace, path: /spec/minReplicas, value: 1}'
+configMapGenerator:
+  - name: nhabe-env
+    behavior: merge
+    literals:
+      - ENV=dev # user, notification and payment refuse other values until their real providers exist
+      - KAFKA_REPLICATION=1 # one broker on kind
+      - SITE_URL=http://localhost:8088 # `kubectl port-forward` to the edge; a passkey cannot bind to 127.0.0.1
+images:
+  - {name: nhabe/catalog, newTag: dev}
+  - {name: nhabe/user, newTag: dev}
+  - {name: nhabe/cart, newTag: dev}
+  - {name: nhabe/order, newTag: dev}
+  - {name: nhabe/payment, newTag: dev}
+  - {name: nhabe/content, newTag: dev}
+  - {name: nhabe/notification, newTag: dev}
+  - {name: nhabe/tracking, newTag: dev}
+  - {name: nhabe/gateway, newTag: dev}
+  - {name: nhabe/storefront, newTag: dev}
+  - {name: nhabe/admin, newTag: dev}

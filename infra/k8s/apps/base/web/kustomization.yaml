@@ -1,0 +1,8 @@
+# What Envoy routes to besides the gateway: the storefront, the staff app and product images.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [storefront.yaml, admin.yaml, media.yaml]
+components: [../../components/workload]
+labels:
+  - pairs: {tier: web}
+    includeTemplates: true

@@ -1,0 +1,65 @@
+# The Go services, one file each. Overlays (lab, staging, prod) set the namespace, image digests and replicas.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [catalog.yaml, user.yaml, cart.yaml, order.yaml, payment.yaml, content.yaml, notification.yaml, tracking.yaml, gateway.yaml]
+components: [../../components/go-service]
+configMapGenerator:
+  # What the services read, each under its own prefix (envFrom prefix CATALOG_ → CATALOG_NATS_URL); unused keys are ignored.
+  # Only *_URL variables that every service marks required are here: an optional one (gateway PAYMENT_URL) would switch a feature on.
+  - name: nhabe-env
+    literals:
+      - ENV=prod
+      - LOG_FORMAT=json
+      # The public origin. nhabe.example is a placeholder until the domain is chosen with Cloudflare (B9.3 PR2): change it here.
+      - SITE_URL=https://nhabe.example # storefront (canonical URLs, sitemap)
+      - WEBAUTHN_RP_ID=nhabe.example # user: staff passkeys; the admin app is /admin on the same origin
+      - WEBAUTHN_ORIGINS=https://nhabe.example
+      - TURNSTILE_HOSTNAMES=nhabe.example
+      - NATS_URL=nats://nats:4222 # not authenticated until B9
+      - CATALOG_URL=http://catalog:8080
+      - USER_URL=http://user:8080
+      - CART_URL=http://cart:8080
+      - ORDER_URL=http://order:8080
+      - CONTENT_URL=http://content:8080
+      - USER_JWKS_URL=http://user:8080/.well-known/jwks.json
+      - USER_ADMIN_JWKS_URL=http://user:8080/.well-known/admin-jwks.json
+      - UNLEASH_URL=http://unleash:4242/api
+      - KAFKA_BROKERS=nhabe-kafka-bootstrap.kafka:9092
+      - KAFKA_REPLICATION=3 # tracking creates its topics with it; the code default 1 breaks acks=all + min.insync=2 (k8s-plan K5)
+      - OTLP_ENDPOINT=http://victoriametrics.observability:8428
+      - TRACES_ENDPOINT=http://tempo.observability:4318
+secretGenerator:
+  # Not secret: the Vault Agent templates, shared with Compose, so the injector can mount them (extra-secret takes only a Secret).
+  # Each Vault role still reads only its own paths.
+  - name: vault-templates
+    options: {disableNameSuffixHash: true} # the injector annotation names it literally
+    files:
+      - ../../../../vault/templates/catalog-cache-url.ctmpl
+      - ../../../../vault/templates/catalog-database-url.ctmpl
+      - ../../../../vault/templates/catalog-service-key.ctmpl
+      - ../../../../vault/templates/catalog-trusted-callers.ctmpl
+      - ../../../../vault/templates/user-admin-jwt-keys.ctmpl
+      - ../../../../vault/templates/user-cache-url.ctmpl
+      - ../../../../vault/templates/user-database-url.ctmpl
+      - ../../../../vault/templates/user-jwt-keys.ctmpl
+      - ../../../../vault/templates/user-otp-key.ctmpl
+      - ../../../../vault/templates/user-trusted-callers.ctmpl
+      - ../../../../vault/templates/user-turnstile-secret.ctmpl
+      - ../../../../vault/templates/cart-database-url.ctmpl
+      - ../../../../vault/templates/cart-service-key.ctmpl
+      - ../../../../vault/templates/cart-trusted-callers.ctmpl
+      - ../../../../vault/templates/order-database-url.ctmpl
+      - ../../../../vault/templates/order-service-key.ctmpl
+      - ../../../../vault/templates/order-trusted-callers.ctmpl
+      - ../../../../vault/templates/payment-database-url.ctmpl
+      - ../../../../vault/templates/payment-trusted-callers.ctmpl
+      - ../../../../vault/templates/content-database-url.ctmpl
+      - ../../../../vault/templates/content-trusted-callers.ctmpl
+      - ../../../../vault/templates/notification-database-url.ctmpl
+      - ../../../../vault/templates/notification-service-key.ctmpl
+      - ../../../../vault/templates/tracking-pseudonym-key.ctmpl
+      - ../../../../vault/templates/gateway-cache-url.ctmpl
+      - ../../../../vault/templates/gateway-csrf-key.ctmpl
+      - ../../../../vault/templates/gateway-service-key.ctmpl
+      - ../../../../vault/templates/edge-secret.ctmpl
+      - ../../../../vault/templates/unleash-token.ctmpl

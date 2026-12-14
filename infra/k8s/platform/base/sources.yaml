@@ -1,0 +1,39 @@
+# Chart sources for the HelmReleases here and in data/ (nats).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata: {name: cilium}
+spec: {interval: 24h, url: https://helm.cilium.io/}
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata: {name: cnpg}
+spec: {interval: 24h, url: https://cloudnative-pg.github.io/charts}
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata: {name: strimzi}
+spec: {interval: 24h, url: https://strimzi.io/charts/}
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata: {name: hashicorp}
+spec: {interval: 24h, url: https://helm.releases.hashicorp.com}
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata: {name: kyverno}
+spec: {interval: 24h, url: https://kyverno.github.io/kyverno/}
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata: {name: nats}
+spec: {interval: 24h, url: https://nats-io.github.io/k8s/helm/charts/}
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata: {name: envoy-gateway}
+spec:
+  interval: 24h
+  url: oci://docker.io/envoyproxy/gateway-helm
+  ref: {tag: v1.10.1}
+  layerSelector: {mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip, operation: copy}

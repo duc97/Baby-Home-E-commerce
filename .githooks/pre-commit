@@ -8,3 +8,4 @@ backend/scripts/pre-commit.sh
 packages/api-client/scripts/pre-commit.sh
 apps/admin/scripts/pre-commit.sh
 infra/aws/scripts/pre-commit.sh
+git diff --cached --quiet -- infra/k8s infra/vault/templates infra/postgres/init || infra/k8s/check.sh

@@ -1,0 +1,19 @@
+# nhabe-staging (k8s-plan §1.2, K6): one replica each, capped by a quota so it never starves prod. Flux applies migrations/ first.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nhabe-staging
+resources: [../base/network, ../base/services, ../base/web, quota.yaml]
+configMapGenerator:
+  - name: nhabe-env
+    behavior: merge
+    literals:
+      - ENV=staging
+      - SITE_URL=https://staging.nhabe.example
+      - WEBAUTHN_RP_ID=staging.nhabe.example
+      - WEBAUTHN_ORIGINS=https://staging.nhabe.example
+      - TURNSTILE_HOSTNAMES=staging.nhabe.example
+patches:
+  - target: {kind: HorizontalPodAutoscaler}
+    patch: |-
+      - {op: replace, path: /spec/minReplicas, value: 1}
+      - {op: replace, path: /spec/maxReplicas, value: 1} # staging tests behaviour, not load: the quota holds one of each

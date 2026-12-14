@@ -1,0 +1,5 @@
+# Flux Kustomization `migrations` (force: true, wait: true); the one for ../ dependsOn it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nhabe-prod
+resources: [../../base/migrations]

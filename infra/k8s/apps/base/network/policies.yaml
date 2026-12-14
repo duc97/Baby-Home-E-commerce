@@ -1,0 +1,82 @@
+# The Compose networks (front, svc, data, egress_user) as policies, enforced by Cilium: everything is denied, then each path that
+# Compose allowed is opened. The data tier (Postgres, NATS, cache, Unleash) carries tier=data; the storefront never reaches it.
+# Kubelet probes come from the host, which Cilium always allows.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress: # DNS only
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}, podSelector: {matchLabels: {k8s-app: kube-dns}}}]
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+---
+# Envoy Gateway's proxies → what Envoy routes to (Compose `front`).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: from-edge}
+spec:
+  podSelector:
+    matchExpressions: [{key: app.kubernetes.io/name, operator: In, values: [storefront, admin, media, gateway, tracking]}]
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}}]
+      ports: [{port: http}, {port: staff}]
+---
+# The storefront renders by calling the gateway, and reads the edge secret from Vault.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: storefront}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: storefront}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: gateway}}}]
+      ports: [{port: 8080}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: vault}}}]
+      ports: [{port: 8200}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: gateway-from-storefront}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: gateway}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: storefront}}}]
+      ports: [{port: http}]
+---
+# The Go services and their migrate Jobs (Compose `svc` + `data`): each other's API (service tokens decide who may call what),
+# the data tier, Kafka, Vault and the telemetry endpoints. Never the ops port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: app}
+spec:
+  podSelector: {matchLabels: {tier: app}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {tier: app}}}]
+      ports: [{port: http}]
+  egress:
+    - to: [{podSelector: {matchLabels: {tier: app}}}]
+      ports: [{port: 8080}]
+    - to: [{podSelector: {matchLabels: {tier: data}}}]
+      ports: [{port: 5432}, {port: 4222}, {port: 6379}, {port: 4242}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kafka}}}]
+      ports: [{port: 9092}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: vault}}}]
+      ports: [{port: 8200}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: observability}}}]
+      ports: [{port: 8428}, {port: 4318}]
+---
+# user → Cloudflare Turnstile, by name (Compose egress_user had no allow-list). toFQDNs needs Cilium's DNS proxy to see the lookup.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: user-turnstile}
+spec:
+  endpointSelector: {matchLabels: {app.kubernetes.io/name: user}}
+  egress:
+    - toEndpoints: [{matchLabels: {k8s:io.kubernetes.pod.namespace: kube-system, k8s-app: kube-dns}}]
+      toPorts: [{ports: [{port: "53", protocol: ANY}], rules: {dns: [{matchPattern: "*"}]}}]
+    - toFQDNs: [{matchName: challenges.cloudflare.com}]
+      toPorts: [{ports: [{port: "443", protocol: TCP}]}]

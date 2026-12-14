@@ -1,0 +1,46 @@
+# Product images: nginx serving the `media` volume at /media (Envoy's /media route), storage keys products/<product id>/<file>.
+# shortcut: one replica on a node-local volume (Compose parity); move the files to object storage behind the CDN to run more.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: media}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: media}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 10Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: media, annotations: {nhabe.io/rwo-volume: "true"}} # ../../components/workload then leaves the strategy alone
+spec:
+  strategy: {type: Recreate} # the volume is ReadWriteOnce: a surge pod on another node could not mount it
+  selector: {matchLabels: {app.kubernetes.io/name: media}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: media}
+    spec:
+      serviceAccountName: media
+      terminationGracePeriodSeconds: 15
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 32Mi}}
+        - {name: media, persistentVolumeClaim: {claimName: media, readOnly: true}}
+      containers:
+        - name: app
+          image: nginxinc/nginx-unprivileged:1.29-alpine
+          securityContext: {runAsUser: 101, runAsGroup: 101}
+          ports: [{name: http, containerPort: 8080}]
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: media, mountPath: /usr/share/nginx/html/media/products, readOnly: true}
+          livenessProbe: {httpGet: {path: /, port: http}, periodSeconds: 10}
+          readinessProbe: {httpGet: {path: /, port: http}, periodSeconds: 5}
+          resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 64Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: media}
+spec:
+  selector: {app.kubernetes.io/name: media}
+  ports: [{name: http, port: 8080, targetPort: http}]

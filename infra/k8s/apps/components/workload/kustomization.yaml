@@ -1,0 +1,53 @@
+# What every Nhà Bé Deployment and Job shares (docs/k8s-plan.html K2): PSA-restricted hardening, graceful rollout, spread.
+# The image's user, ports and probes differ (Go distroless 65532, Node 1000, nginx 101): each workload states its own.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+labels:
+  - pairs: {app.kubernetes.io/part-of: nhabe}
+    includeTemplates: true # on the pods too: the spread selector and the NetworkPolicies match them
+patches:
+  - target: {kind: Deployment|Job}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: any}
+      spec:
+        template:
+          spec:
+            automountServiceAccountToken: false
+            securityContext:
+              runAsNonRoot: true
+              seccompProfile: {type: RuntimeDefault}
+            containers:
+              - name: app
+                securityContext:
+                  allowPrivilegeEscalation: false
+                  readOnlyRootFilesystem: true
+                  capabilities: {drop: [ALL]}
+  - target: {kind: Deployment, annotationSelector: "!nhabe.io/rwo-volume"} # those Recreate: a surge pod could not mount the volume
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: any}
+      spec:
+        strategy: {rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
+  - target: {kind: Deployment}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: any}
+      spec:
+        template:
+          spec:
+            topologySpreadConstraints:
+              - maxSkew: 1
+                topologyKey: kubernetes.io/hostname
+                whenUnsatisfiable: ScheduleAnyway
+                labelSelector: {matchLabels: {app.kubernetes.io/part-of: nhabe}}
+                matchLabelKeys: [app.kubernetes.io/name, pod-template-hash]
+            tolerations: # a stateless pod leaves a dead node after 30s, not the default 300s
+              - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
+              - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
+            containers:
+              - name: app
+                lifecycle: {preStop: {sleep: {seconds: 10}}} # no shell needed; lets EndpointSlices drop the pod first

@@ -1,0 +1,55 @@
+# Feature flags (B2.9). Its database and login come from CNPG (pg-app); the client token the gateway also holds and the admin
+# password come from Vault, as in Compose. The UI stays behind Tailscale/Cloudflare Access (K4): no route from the edge.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: unleash}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: unleash}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app.kubernetes.io/name: unleash}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: unleash}
+      annotations:
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: unleash
+        vault.hashicorp.com/agent-run-as-same-user: "true"
+        vault.hashicorp.com/agent-service-account-token-volume-name: vault-token
+        vault.hashicorp.com/extra-secret: vault-templates-data
+        vault.hashicorp.com/agent-inject-secret-client_token: secret/data/unleash-client
+        vault.hashicorp.com/agent-inject-template-file-client_token: /vault/custom/unleash-token.ctmpl
+        vault.hashicorp.com/agent-inject-secret-admin_password: secret/data/unleash
+        vault.hashicorp.com/agent-inject-template-file-admin_password: /vault/custom/unleash-admin-password.ctmpl
+    spec:
+      serviceAccountName: unleash
+      securityContext: {runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000} # the image's node user
+      containers:
+        - name: app
+          image: unleashorg/unleash-server:8.2.0
+          command: [sh, -c, 'INIT_CLIENT_API_TOKENS=$(cat /vault/secrets/client_token) UNLEASH_DEFAULT_ADMIN_USERNAME=admin UNLEASH_DEFAULT_ADMIN_PASSWORD=$(cat /vault/secrets/admin_password) exec node dist/server.js']
+          env:
+            - {name: DATABASE_URL, valueFrom: {secretKeyRef: {name: pg-app, key: uri}}}
+            - {name: DATABASE_SSL, value: "false"} # as every service here; Cilium WireGuard encrypts between nodes
+            - {name: SEND_TELEMETRY, value: "false"}
+            - {name: CHECK_VERSION, value: "false"}
+          ports: [{name: http, containerPort: 4242}]
+          startupProbe: {httpGet: {path: /health, port: http}, periodSeconds: 5, failureThreshold: 36} # a cold start runs migrations
+          readinessProbe: {httpGet: {path: /health, port: http}, periodSeconds: 10}
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {memory: 256Mi}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+        - name: vault-token
+          projected: {sources: [{serviceAccountToken: {path: token, audience: vault, expirationSeconds: 600}}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: unleash}
+spec:
+  selector: {app.kubernetes.io/name: unleash}
+  ports: [{name: http, port: 4242, targetPort: http}]

@@ -1,0 +1,14 @@
+# PSA for the namespaces this repo owns; the platform's own namespaces come with their HelmReleases and get labels in K4.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nhabe-lab
+  labels: {pod-security.kubernetes.io/enforce: restricted}
+  annotations: {kustomize.toolkit.fluxcd.io/prune: disabled} # deleting this line must not delete everything in it
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kafka
+  labels: {pod-security.kubernetes.io/enforce: baseline} # Strimzi's pods set no seccomp profile
+  annotations: {kustomize.toolkit.fluxcd.io/prune: disabled}

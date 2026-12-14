@@ -1,0 +1,63 @@
+# The public GraphQL API (:8080) and the staff app's API (:8082, B4.6b2). Shutdown: preStop 10s + SHUTDOWN_TIMEOUT 27s < grace 40s.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: gateway}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: gateway}
+spec:
+  selector: {matchLabels: {app.kubernetes.io/name: gateway}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: gateway}
+      annotations:
+        vault.hashicorp.com/role: gateway
+        vault.hashicorp.com/agent-inject-secret-cache_url: secret/data/gateway
+        vault.hashicorp.com/agent-inject-template-file-cache_url: /vault/custom/gateway-cache-url.ctmpl
+        vault.hashicorp.com/agent-inject-secret-service_key: secret/data/gateway
+        vault.hashicorp.com/agent-inject-template-file-service_key: /vault/custom/gateway-service-key.ctmpl
+        vault.hashicorp.com/agent-inject-secret-csrf_key: secret/data/gateway
+        vault.hashicorp.com/agent-inject-template-file-csrf_key: /vault/custom/gateway-csrf-key.ctmpl
+        vault.hashicorp.com/agent-inject-secret-edge_secret: secret/data/edge
+        vault.hashicorp.com/agent-inject-template-file-edge_secret: /vault/custom/edge-secret.ctmpl
+        vault.hashicorp.com/agent-inject-secret-unleash_token: secret/data/unleash-client
+        vault.hashicorp.com/agent-inject-template-file-unleash_token: /vault/custom/unleash-token.ctmpl
+    spec:
+      serviceAccountName: gateway
+      containers:
+        - name: app
+          image: nhabe/gateway
+          ports: [{name: staff, containerPort: 8082}]
+          env:
+            - {name: GATEWAY_CACHE_URL_FILE, value: /vault/secrets/cache_url}
+            - {name: GATEWAY_SERVICE_KEY_FILE, value: /vault/secrets/service_key}
+            - {name: GATEWAY_CSRF_KEYS_FILE, value: /vault/secrets/csrf_key}
+            - {name: GATEWAY_EDGE_SECRET_FILE, value: /vault/secrets/edge_secret}
+            - {name: GATEWAY_UNLEASH_TOKEN_FILE, value: /vault/secrets/unleash_token}
+            - {name: GOMEMLIMIT, value: 170MiB}
+          envFrom: [{prefix: GATEWAY_, configMapRef: {name: nhabe-env}}]
+          resources: {requests: {cpu: 200m, memory: 192Mi}, limits: {memory: 192Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: gateway}
+spec:
+  selector: {app.kubernetes.io/name: gateway}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+    - {name: staff, port: 8082, targetPort: staff}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: gateway}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: gateway}
+  minReplicas: 2
+  maxReplicas: 6
+  metrics: [{type: Resource, resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}}]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: gateway}
+spec: {maxUnavailable: 1, selector: {matchLabels: {app.kubernetes.io/name: gateway}}}

@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: user}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: user}
+spec:
+  selector: {matchLabels: {app.kubernetes.io/name: user}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: user}
+      annotations:
+        vault.hashicorp.com/role: user
+        vault.hashicorp.com/agent-inject-secret-database_url: database/creds/user-app
+        vault.hashicorp.com/agent-inject-template-file-database_url: /vault/custom/user-database-url.ctmpl
+        vault.hashicorp.com/agent-inject-secret-cache_url: secret/data/user
+        vault.hashicorp.com/agent-inject-template-file-cache_url: /vault/custom/user-cache-url.ctmpl
+        vault.hashicorp.com/agent-inject-secret-otp_key: secret/data/user
+        vault.hashicorp.com/agent-inject-template-file-otp_key: /vault/custom/user-otp-key.ctmpl
+        vault.hashicorp.com/agent-inject-secret-turnstile_secret: secret/data/user
+        vault.hashicorp.com/agent-inject-template-file-turnstile_secret: /vault/custom/user-turnstile-secret.ctmpl
+        vault.hashicorp.com/agent-inject-secret-jwt_keys: secret/data/user
+        vault.hashicorp.com/agent-inject-template-file-jwt_keys: /vault/custom/user-jwt-keys.ctmpl
+        vault.hashicorp.com/agent-inject-secret-admin_jwt_keys: secret/data/user
+        vault.hashicorp.com/agent-inject-template-file-admin_jwt_keys: /vault/custom/user-admin-jwt-keys.ctmpl
+        vault.hashicorp.com/agent-inject-secret-trusted_callers: secret/data/user
+        vault.hashicorp.com/agent-inject-template-file-trusted_callers: /vault/custom/user-trusted-callers.ctmpl
+    spec:
+      serviceAccountName: user
+      containers:
+        - name: app
+          image: nhabe/user
+          env:
+            - {name: USER_DATABASE_URL_FILE, value: /vault/secrets/database_url}
+            - {name: USER_CACHE_URL_FILE, value: /vault/secrets/cache_url}
+            - {name: USER_OTP_KEY_FILE, value: /vault/secrets/otp_key}
+            - {name: USER_TURNSTILE_SECRET_FILE, value: /vault/secrets/turnstile_secret}
+            - {name: USER_JWT_KEYS_FILE, value: /vault/secrets/jwt_keys}
+            - {name: USER_ADMIN_JWT_KEYS_FILE, value: /vault/secrets/admin_jwt_keys}
+            - {name: USER_TRUSTED_CALLERS_FILE, value: /vault/secrets/trusted_callers}
+            - {name: GOMEMLIMIT, value: 115MiB}
+          envFrom: [{prefix: USER_, configMapRef: {name: nhabe-env}}]
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 128Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: user}
+spec:
+  selector: {app.kubernetes.io/name: user}
+  ports: [{name: http, port: 8080, targetPort: http, appProtocol: kubernetes.io/h2c}]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: user}
+spec: {maxUnavailable: 1, selector: {matchLabels: {app.kubernetes.io/name: user}}}

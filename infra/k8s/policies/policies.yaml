@@ -1,0 +1,20 @@
+# Kyverno (k8s-plan §2): what PSA restricted does not cover. Signed images (ImageValidatingPolicy, cosign) need CI first (K0, K4).
+# Autogen (Deployment/Job/StatefulSet) rewrites object.* to the pod template, which has no namespace: hence request.namespace;
+# matchConditions and variables made it skip the controllers or pass them vacuously (Kyverno 1.20, tested with deliberately bad pods).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata: {name: nhabe-pods}
+spec:
+  validationActions: [Deny]
+  autogen: {podControllers: {controllers: [deployments, jobs, statefulsets]}}
+  matchConstraints:
+    resourceRules: [{apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods]}]
+  validations:
+    - expression: >-
+        !request.namespace.startsWith('nhabe-') || (object.spec.containers + object.spec.?initContainers.orValue([])).all(c,
+        'memory' in c.?resources.?requests.orValue({}) && 'memory' in c.?resources.?limits.orValue({}))
+      message: every container sets a memory request and limit (k8s-plan §1.1)
+    - expression: >-
+        !request.namespace.startsWith('nhabe-') || (object.spec.containers + object.spec.?initContainers.orValue([])).all(c, c.image.contains('@') ||
+        (c.image.substring(c.image.lastIndexOf('/') + 1).contains(':') && !c.image.endsWith(':latest')))
+      message: images name a digest or a tag other than latest

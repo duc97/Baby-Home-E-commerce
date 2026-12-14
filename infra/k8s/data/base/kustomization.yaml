@@ -1,0 +1,23 @@
+# Per-environment data tier (k8s-plan §1.2): Postgres (CNPG), NATS, cache, Unleash. Kafka is shared by the cluster: ../kafka.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [postgres.yaml, nats.yaml, cache.yaml, unleash.yaml, network.yaml]
+components: [../../apps/components/workload]
+labels:
+  - pairs: {tier: data}
+    includeTemplates: true
+configMapGenerator:
+  - name: pg-init
+    files:
+      - ../../../postgres/init/01-extensions.sql
+      - ../../../postgres/init/02-service-databases.sh
+      - ../../../postgres/init/03-vault-admin.sh
+      - ../../../postgres/init/04-unleash.sh
+      - ../../../postgres/init/05-limits.sh
+secretGenerator:
+  - name: vault-templates-data
+    options: {disableNameSuffixHash: true}
+    files:
+      - ../../../vault/templates/cache-conf.ctmpl
+      - ../../../vault/templates/unleash-token.ctmpl
+      - ../../../vault/templates/unleash-admin-password.ctmpl

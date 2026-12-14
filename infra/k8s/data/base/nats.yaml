@@ -1,0 +1,30 @@
+# NATS JetStream, 3 nodes (k8s-plan §2). The streams still ask for 1 replica (go-common/natsjs): raising that is K5, or losing one
+# pod loses a stream. Not authenticated until B9, like Compose; Cilium WireGuard encrypts it between nodes.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata: {name: nats}
+spec:
+  interval: 1h
+  chart:
+    spec: {chart: nats, version: 2.15.3, sourceRef: {kind: HelmRepository, name: nats, namespace: flux-system}}
+  values:
+    config:
+      cluster: {enabled: true, replicas: 3}
+      jetstream: {enabled: true, fileStore: {pvc: {size: 10Gi}}}
+    natsBox: {enabled: false}
+    podTemplate:
+      topologySpreadConstraints: {kubernetes.io/hostname: {maxSkew: 1, whenUnsatisfiable: DoNotSchedule}} # one per node
+      merge:
+        metadata: {labels: {tier: data, app.kubernetes.io/part-of: nhabe}}
+        spec:
+          automountServiceAccountToken: false
+          securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+    container:
+      env: {GOMEMLIMIT: 230MiB} # the chart's map: a merge.env list would replace its POD_NAME / SERVER_NAME
+      merge:
+        resources: {requests: {cpu: 50m, memory: 256Mi}, limits: {memory: 256Mi}}
+        securityContext: &restricted {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+    reloader:
+      merge:
+        resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 32Mi}}
+        securityContext: *restricted

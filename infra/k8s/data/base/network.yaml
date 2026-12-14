@@ -1,0 +1,30 @@
+# The data tier, under apps/base/network's default-deny: reached by the app tier, itself and Vault's database engine, on the ports
+# Compose's svc/data/vault_db networks carried. Storefront never reaches it (backend-plan.html §9.1).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: data}
+spec:
+  podSelector: {matchLabels: {tier: data}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {tier: app}}}, {podSelector: {matchLabels: {tier: data}}}]
+      ports: [{port: 5432}, {port: 4222}, {port: 6379}, {port: 4242}]
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: vault}}}]
+      ports: [{port: 5432}]
+    - from: [{podSelector: {matchLabels: {tier: data}}}]
+      ports: [{port: 6222}, {port: 8000}] # NATS routes; CNPG instance managers
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cnpg-system}}}]
+      ports: [{port: 8000}] # the CNPG operator reads each instance's status
+  egress:
+    - to: [{podSelector: {matchLabels: {tier: data}}}]
+      ports: [{port: 5432}, {port: 6222}, {port: 8000}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: vault}}}]
+      ports: [{port: 8200}] # the Vault Agent of cache and unleash
+---
+# CNPG's instance manager watches its Cluster through the API server; Cilium names it, a NetworkPolicy would need node IPs.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: pg-apiserver}
+spec:
+  endpointSelector: {matchLabels: {cnpg.io/cluster: pg}}
+  egress: [{toEntities: [kube-apiserver]}]

@@ -1,0 +1,39 @@
+# NATS → Kafka (B8.6) and POST /api/v1/events from Envoy (B8.5). Run `user -republish-consents` once before its first start.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: tracking}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: tracking}
+spec:
+  selector: {matchLabels: {app.kubernetes.io/name: tracking}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: tracking}
+      annotations:
+        vault.hashicorp.com/role: tracking
+        vault.hashicorp.com/agent-inject-secret-pseudonym_key: secret/data/tracking
+        vault.hashicorp.com/agent-inject-template-file-pseudonym_key: /vault/custom/tracking-pseudonym-key.ctmpl
+    spec:
+      serviceAccountName: tracking
+      containers:
+        - name: app
+          image: nhabe/tracking
+          env:
+            - {name: TRACKING_PSEUDONYM_KEY_FILE, value: /vault/secrets/pseudonym_key}
+            - {name: GOMEMLIMIT, value: 175MiB} # the 50000-record event buffer lives in it
+          envFrom: [{prefix: TRACKING_, configMapRef: {name: nhabe-env}}]
+          resources: {requests: {cpu: 100m, memory: 192Mi}, limits: {memory: 192Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: tracking}
+spec:
+  selector: {app.kubernetes.io/name: tracking}
+  ports: [{name: http, port: 8080, targetPort: http}]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: tracking}
+spec: {maxUnavailable: 1, selector: {matchLabels: {app.kubernetes.io/name: tracking}}}

@@ -1,0 +1,32 @@
+# One Kafka for the cluster (k8s-plan §1.2, §2): KRaft, 3 nodes each broker + controller (combined on purpose with 3 machines),
+# pod 1 GiB, heap 512 MB, RF 3 / min ISR 2. The services create their topics (go-common/kafka EnsureTopics). The external TLS +
+# SCRAM listener for the AI side (B8.9) is K5.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata: {name: dual, labels: {strimzi.io/cluster: nhabe}}
+spec:
+  replicas: 3
+  roles: [controller, broker]
+  storage: {type: persistent-claim, size: 20Gi, deleteClaim: false}
+  resources:
+    requests: {cpu: 200m, memory: 1Gi}
+    limits: {memory: 1Gi}
+  jvmOptions: {-Xms: 512m, -Xmx: 512m}
+  template:
+    pod: # one per node, or RF 3 / min ISR 2 protects nothing
+      topologySpreadConstraints:
+        - {maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: DoNotSchedule, labelSelector: {matchLabels: {strimzi.io/pool-name: dual}}}
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata: {name: nhabe}
+spec:
+  kafka:
+    listeners: [{name: plain, port: 9092, type: internal, tls: false}] # Cilium WireGuard encrypts between nodes, as for NATS
+    config:
+      auto.create.topics.enable: false
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2

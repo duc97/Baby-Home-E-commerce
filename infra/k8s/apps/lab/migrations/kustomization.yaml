@@ -1,0 +1,13 @@
+# Flux Kustomization `migrations` (force: true, wait: true); the one for ../ dependsOn it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nhabe-lab
+resources: [../../base/migrations]
+images:
+  - {name: nhabe/catalog, newTag: dev}
+  - {name: nhabe/user, newTag: dev}
+  - {name: nhabe/cart, newTag: dev}
+  - {name: nhabe/order, newTag: dev}
+  - {name: nhabe/payment, newTag: dev}
+  - {name: nhabe/content, newTag: dev}
+  - {name: nhabe/notification, newTag: dev}

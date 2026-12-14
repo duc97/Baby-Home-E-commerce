@@ -1,0 +1,18 @@
+# The <svc>-migrate Jobs, apart from the services so Flux can run them first: Kustomization `migrations` (force: true, wait: true)
+# → `apps` dependsOn it (k8s-plan K6), the Compose service_completed_successfully. Each Job has its own Vault role: the migrator
+# credential (DDL rights) never reaches a service pod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [jobs.yaml]
+components: [../../components/go-service]
+secretGenerator:
+  - name: vault-templates-migrate # not secret, see ../services
+    options: {disableNameSuffixHash: true}
+    files:
+      - ../../../../vault/templates/catalog-migrate-url.ctmpl
+      - ../../../../vault/templates/user-migrate-url.ctmpl
+      - ../../../../vault/templates/cart-migrate-url.ctmpl
+      - ../../../../vault/templates/order-migrate-url.ctmpl
+      - ../../../../vault/templates/payment-migrate-url.ctmpl
+      - ../../../../vault/templates/content-migrate-url.ctmpl
+      - ../../../../vault/templates/notification-migrate-url.ctmpl

@@ -1,0 +1,182 @@
+# <SVC>_ENV only gates `migrate down` (dev only); the Jobs run `up`, so prod is right in every overlay.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: catalog-migrate}
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: catalog-migrate}
+spec:
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: catalog-migrate}
+      annotations:
+        vault.hashicorp.com/role: catalog-migrate
+        vault.hashicorp.com/agent-inject-secret-database_url: database/creds/catalog-migrator
+        vault.hashicorp.com/agent-inject-template-file-database_url: /vault/custom/catalog-migrate-url.ctmpl
+    spec:
+      serviceAccountName: catalog-migrate
+      containers:
+        - name: app
+          image: nhabe/catalog
+          command: [/app/migrate]
+          env:
+            - {name: CATALOG_ENV, value: prod}
+            - {name: CATALOG_MIGRATE_DATABASE_URL_FILE, value: /vault/secrets/database_url}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 64Mi}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: user-migrate}
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: user-migrate}
+spec:
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: user-migrate}
+      annotations:
+        vault.hashicorp.com/role: user-migrate
+        vault.hashicorp.com/agent-inject-secret-database_url: database/creds/user-migrator
+        vault.hashicorp.com/agent-inject-template-file-database_url: /vault/custom/user-migrate-url.ctmpl
+    spec:
+      serviceAccountName: user-migrate
+      containers:
+        - name: app
+          image: nhabe/user
+          command: [/app/migrate]
+          env:
+            - {name: USER_ENV, value: prod}
+            - {name: USER_MIGRATE_DATABASE_URL_FILE, value: /vault/secrets/database_url}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 64Mi}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: cart-migrate}
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: cart-migrate}
+spec:
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: cart-migrate}
+      annotations:
+        vault.hashicorp.com/role: cart-migrate
+        vault.hashicorp.com/agent-inject-secret-database_url: database/creds/cart-migrator
+        vault.hashicorp.com/agent-inject-template-file-database_url: /vault/custom/cart-migrate-url.ctmpl
+    spec:
+      serviceAccountName: cart-migrate
+      containers:
+        - name: app
+          image: nhabe/cart
+          command: [/app/migrate]
+          env:
+            - {name: CART_ENV, value: prod}
+            - {name: CART_MIGRATE_DATABASE_URL_FILE, value: /vault/secrets/database_url}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 64Mi}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: order-migrate}
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: order-migrate}
+spec:
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: order-migrate}
+      annotations:
+        vault.hashicorp.com/role: order-migrate
+        vault.hashicorp.com/agent-inject-secret-database_url: database/creds/order-migrator
+        vault.hashicorp.com/agent-inject-template-file-database_url: /vault/custom/order-migrate-url.ctmpl
+    spec:
+      serviceAccountName: order-migrate
+      containers:
+        - name: app
+          image: nhabe/order
+          command: [/app/migrate]
+          env:
+            - {name: ORDER_ENV, value: prod}
+            - {name: ORDER_MIGRATE_DATABASE_URL_FILE, value: /vault/secrets/database_url}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 64Mi}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: payment-migrate}
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: payment-migrate}
+spec:
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: payment-migrate}
+      annotations:
+        vault.hashicorp.com/role: payment-migrate
+        vault.hashicorp.com/agent-inject-secret-database_url: database/creds/payment-migrator
+        vault.hashicorp.com/agent-inject-template-file-database_url: /vault/custom/payment-migrate-url.ctmpl
+    spec:
+      serviceAccountName: payment-migrate
+      containers:
+        - name: app
+          image: nhabe/payment
+          command: [/app/migrate]
+          env:
+            - {name: PAYMENT_ENV, value: prod}
+            - {name: PAYMENT_MIGRATE_DATABASE_URL_FILE, value: /vault/secrets/database_url}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 64Mi}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: content-migrate}
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: content-migrate}
+spec:
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: content-migrate}
+      annotations:
+        vault.hashicorp.com/role: content-migrate
+        vault.hashicorp.com/agent-inject-secret-database_url: database/creds/content-migrator
+        vault.hashicorp.com/agent-inject-template-file-database_url: /vault/custom/content-migrate-url.ctmpl
+    spec:
+      serviceAccountName: content-migrate
+      containers:
+        - name: app
+          image: nhabe/content
+          command: [/app/migrate]
+          env:
+            - {name: CONTENT_ENV, value: prod}
+            - {name: CONTENT_MIGRATE_DATABASE_URL_FILE, value: /vault/secrets/database_url}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 64Mi}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: notification-migrate}
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: notification-migrate}
+spec:
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: notification-migrate}
+      annotations:
+        vault.hashicorp.com/role: notification-migrate
+        vault.hashicorp.com/agent-inject-secret-database_url: database/creds/notification-migrator
+        vault.hashicorp.com/agent-inject-template-file-database_url: /vault/custom/notification-migrate-url.ctmpl
+    spec:
+      serviceAccountName: notification-migrate
+      containers:
+        - name: app
+          image: nhabe/notification
+          command: [/app/migrate]
+          env:
+            - {name: NOTIFICATION_ENV, value: prod}
+            - {name: NOTIFICATION_MIGRATE_DATABASE_URL_FILE, value: /vault/secrets/database_url}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 64Mi}}

@@ -15,6 +15,17 @@ VAULT_IMAGE="hashicorp/vault:2.1.1"
 # Run from infra/ (no -f) so COMPOSE_FILE in infra/.env can add docker-compose.zfs.yml.
 compose() { (cd "$INFRA" && docker compose "$@"); }
 v() { compose exec -T -e VAULT_TOKEN vault vault "$@"; }
+# Superuser psql, SQL on stdin.
+psql_super() { compose exec -T --user postgres postgres sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d postgres'; }
+PG_HOST=postgres
+# Kubernetes (infra/k8s/lab.sh): VAULT_K8S_NS names the app namespace; Vault is reached on 127.0.0.1:8200 (a port-forward) and the
+# services log in with Kubernetes auth instead of AppRole. The token goes to the container by name, never on a command line.
+k8s() { [[ -n "${VAULT_K8S_NS:-}" ]]; }
+if k8s; then
+  v() { docker run --rm -i --network host -e VAULT_ADDR=http://127.0.0.1:8200 -e VAULT_TOKEN "$VAULT_IMAGE" vault "$@"; }
+  psql_super() { kubectl exec -i -n "$VAULT_K8S_NS" "$(kubectl get pod -n "$VAULT_K8S_NS" -o name -l cnpg.io/cluster=pg,cnpg.io/instanceRole=primary)" -c postgres -- psql -v ON_ERROR_STOP=1 -q -d postgres; }
+  PG_HOST="postgres.$VAULT_K8S_NS.svc"
+fi
 
 write_agent_auth() { # <service> <file name> — value on stdin, never on the command line
   # The image runs as `vault` by default; the fresh volume is root-owned, so write as root.
@@ -22,7 +33,19 @@ write_agent_auth() { # <service> <file name> — value on stdin, never on the co
     "cat > /auth/$2 && chown 100:1000 /auth/$2 && chmod 0400 /auth/$2"
 }
 
+k8s_role() { # <role = service account> <policies>: what the injector's agent in that pod logs in as (projected token, audience vault)
+  v write "auth/kubernetes/role/$1" bound_service_account_names="$1" bound_service_account_namespaces="$VAULT_K8S_NS" audience=vault \
+    token_policies="$2" token_ttl=1h token_max_ttl=24h >/dev/null
+}
+
 approle() { # <service> <policy>: the AppRole the service's Vault Agent logs in with
+  if k8s; then # on Kubernetes the migrate Job has its own account (infra/k8s/apps/base/migrations)
+    [[ $1 != envoy && $1 != postgres ]] || return 0 # no such pods there yet (edge K4, backups K5)
+    local app="${2//,$1-migrator/}"
+    k8s_role "$1" "$app"
+    [[ "$app" == "$2" ]] || k8s_role "$1-migrate" "$1-migrator"
+    return
+  fi
   # Dev: secret_id never expires. Production: short secret_id_ttl + response wrapping.
   v write "auth/approle/role/$1" token_policies="$2" token_ttl=1h token_max_ttl=24h secret_id_ttl=0
   v read -field=role_id "auth/approle/role/$1/role-id" | write_agent_auth "$1" role_id
@@ -54,7 +77,7 @@ setup() {
     export VAULT_TOKEN
   fi
 
-  v audit list 2>/dev/null | grep -q '^file/' || v audit enable file file_path=/vault/logs/audit.log
+  k8s || v audit list 2>/dev/null | grep -q '^file/' || v audit enable file file_path=/vault/logs/audit.log # k8s: K4
 
   v secrets list | grep -q '^database/' || v secrets enable database
   allowed=""
@@ -64,11 +87,11 @@ setup() {
     # and rotate it at once, so that nothing but Vault ever knows it.
     pw=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
     printf "SET pg_stat_statements.track_utility = off; SET log_min_error_statement = panic;\nALTER ROLE vault_admin LOGIN PASSWORD '%s';\n" "$pw" |
-      compose exec -T --user postgres postgres sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d postgres'
+      psql_super
     printf %s "$pw" | v write database/config/postgres \
       plugin_name=postgresql-database-plugin \
       allowed_roles="${allowed%,}" \
-      connection_url='postgresql://{{username}}:{{password}}@postgres:5432/postgres?sslmode=disable' \
+      connection_url="postgresql://{{username}}:{{password}}@$PG_HOST:5432/postgres?sslmode=disable" \
       username=vault_admin password=- \
       password_authentication=scram-sha-256
     v write -f database/rotate-root/postgres
@@ -174,7 +197,7 @@ setup() {
   # tracking (B8.6): the HMAC key behind every user code in Kafka, generated once and printed nowhere. Never regenerate it while the
   # AI side holds data (a new key gives every person a new code); the gateway's analyticsId (B8.4) reads the same value.
   kv_has secret/tracking pseudonym_key || hex | v kv put secret/tracking pseudonym_key=- >/dev/null
-  unleash_setup
+  k8s || unleash_setup # k8s: CNPG makes Unleash's database login, pg-init runs 04-unleash.sh, its agent renders the rest
   printf 'path "secret/data/%s" {\n  capabilities = ["read"]\n}\n' gateway edge unleash-client | v policy write gateway-app -
   printf 'path "secret/data/edge" {\n  capabilities = ["read"]\n}\n' | v policy write edge-kv -
   printf 'path "secret/data/cache" {\n  capabilities = ["read"]\n}\n' | v policy write cache-kv -
@@ -188,7 +211,15 @@ setup() {
   printf 'path "secret/data/notification" {\n  capabilities = ["read"]\n}\n' | v policy write notification-kv -
   printf 'path "secret/data/tracking" {\n  capabilities = ["read"]\n}\n' | v policy write tracking-kv -
 
-  v auth list | grep -q '^approle/' || v auth enable approle
+  if k8s; then # Vault checks the projected tokens with its own account (the chart's auth-delegator binding)
+    v auth list | grep -q '^kubernetes/' || v auth enable kubernetes
+    v write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc >/dev/null
+    printf 'path "secret/data/%s" {\n  capabilities = ["read"]\n}\n' unleash unleash-client | v policy write unleash-kv -
+    k8s_role storefront edge-kv # Compose hands the storefront the edge secret through Envoy's agent
+    k8s_role unleash unleash-kv
+  else
+    v auth list | grep -q '^approle/' || v auth enable approle
+  fi
   approle catalog catalog-app,catalog-kv,catalog-migrator
   approle gateway gateway-app
   approle envoy edge-kv
@@ -202,7 +233,7 @@ setup() {
   approle notification notification-app,notification-kv,notification-migrator
   approle tracking tracking-kv
 
-  compose up -d unleash # starts it (first time) with the files above; an existing one keeps running
+  k8s || compose up -d unleash # starts it (first time) with the files above; an existing one keeps running
   echo "setup done. Production practice: revoke the root token now (vault token revoke -self)"
   echo "and regenerate one from the unseal keys only when needed (vault operator generate-root)."
 }

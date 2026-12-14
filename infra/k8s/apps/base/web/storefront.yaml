@@ -1,0 +1,72 @@
+# Next.js standalone behind Envoy's `/` route. It calls the gateway with Envoy's CF-Connecting-IP and the X-Edge-Secret (k8s-plan K4
+# decides whether that header survives inside the cluster). /healthz never calls the gateway: an outage must not restart it.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: storefront}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: storefront}
+spec: # no replicas: the HPA owns them
+  selector: {matchLabels: {app.kubernetes.io/name: storefront}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: storefront}
+      annotations:
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: storefront
+        vault.hashicorp.com/agent-run-as-same-user: "true"
+        vault.hashicorp.com/agent-service-account-token-volume-name: vault-token
+        vault.hashicorp.com/extra-secret: vault-templates
+        vault.hashicorp.com/agent-inject-secret-edge_secret: secret/data/edge
+        vault.hashicorp.com/agent-inject-template-file-edge_secret: /vault/custom/edge-secret.ctmpl
+    spec:
+      serviceAccountName: storefront
+      terminationGracePeriodSeconds: 25 # preStop 10s + Next's own drain
+      securityContext: {fsGroup: 1000}
+      volumes:
+        - name: vault-token
+          projected:
+            sources: [{serviceAccountToken: {path: token, audience: vault, expirationSeconds: 600}}]
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+        - {name: next-cache, emptyDir: {sizeLimit: 256Mi}} # Next's own render/image cache
+      containers:
+        - name: app
+          image: nhabe/storefront
+          securityContext: {runAsUser: 1000, runAsGroup: 1000} # the image's `node` user
+          ports: [{name: http, containerPort: 3000}]
+          env:
+            - {name: GATEWAY_URL, value: http://gateway:8080/api/graphql}
+            - {name: SITE_URL, valueFrom: {configMapKeyRef: {name: nhabe-env, key: SITE_URL}}} # the public origin
+            - {name: STOREFRONT_EDGE_SECRET_FILE, value: /vault/secrets/edge_secret}
+            - {name: NODE_OPTIONS, value: --max-old-space-size=320} # below the limit, so V8 collects before the kernel kills
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: next-cache, mountPath: /app/apps/storefront/.next/cache}
+          startupProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 2, failureThreshold: 30}
+          livenessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 10}
+          readinessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 5}
+          resources: {requests: {cpu: 200m, memory: 448Mi}, limits: {memory: 448Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: storefront}
+spec:
+  selector: {app.kubernetes.io/name: storefront}
+  ports: [{name: http, port: 3000, targetPort: http}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: storefront}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: storefront}
+  minReplicas: 2
+  maxReplicas: 6
+  metrics: [{type: Resource, resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}}]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: storefront}
+spec:
+  maxUnavailable: 1 # keeps one of two up during a drain, and never blocks a drain of a one-replica lab
+  selector: {matchLabels: {app.kubernetes.io/name: storefront}}
