@@ -5,7 +5,7 @@ package events.payment.v1;
 import "google/protobuf/timestamp.proto";
 
 // The payment events (outbox event types "payment.succeeded", "payment.failed", "payment.refunded";
-// aggregate "payment"; docs/database-design.md §8). Ids and amounts only. event_id is the UUIDv7 of
+// aggregate "payment"; docs/database-design.html §8). Ids and amounts only. event_id is the UUIDv7 of
 // the outbox row and the Nats-Msg-Id: a consumer drops a repeat by it.
 
 // PaymentSucceeded: the money of an order arrived.

@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package events.config.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ConfigChanged is published (outbox event type "config.changed", aggregate "config_scope", aggregate id the UUIDv5 of the
+// scope id) when a new version of a scope's configuration is written. It carries the VERSION ONLY, never the payload:
+// a device always fetches the payload from the API, so boot, event, reconcile and reconnect are one path. Delivery is
+// at-least-once and may repeat or arrive out of order: a device applies an event only when version is above the one it
+// runs, and its periodic reconcile (head != current) is what makes the result correct.
+message ConfigChanged {
+  // UUIDv7, the id of the outbox row and the Nats-Msg-Id: a consumer drops a repeat by it.
+  string event_id = 1;
+  // When the change committed.
+  google.protobuf.Timestamp occurred_at = 2;
+  string scope_id = 3;
+  int64 version = 4;
+  int32 schema_version = 5;
+}

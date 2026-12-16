@@ -247,7 +247,9 @@ func deadlockWait(t *testing.T, e *env) {
 	}
 	in := request(newKey(), 1)
 	in.Lines[0].ExpectedPrice = 700
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		for range 200 { // Place is waiting for the flash row: only then ask for what it holds
 			if e.count(`SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`) > 0 {
 				break
@@ -257,6 +259,7 @@ func deadlockWait(t *testing.T, e *env) {
 		_, _ = tx.Exec(ctx, `SELECT 1 FROM idempotency_keys WHERE user_id = $1 AND key = $2 FOR UPDATE`, e.user, in.Key)
 		_ = tx.Rollback(ctx) // it gets the key row once Place is the victim; holding it would block the key's cleanup
 	}()
+	defer func() { <-done }() // runs before the Rollback above: the goroutine uses tx and e.pool, which must outlive it
 	start := time.Now()
 	_, err = e.svc.Create(ctx, e.user, "token", in)
 	if !errors.Is(err, model.ErrBusy) || time.Since(start) > 10*time.Second {

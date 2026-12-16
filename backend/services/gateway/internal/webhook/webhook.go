@@ -1,4 +1,4 @@
-// Package webhook serves the payment gateways' callbacks. They are REST, in the gateway's own format (backend-plan.md §3.1);
+// Package webhook serves the payment gateways' callbacks. They are REST, in the gateway's own format (backend-plan.html §3.1);
 // the gateway only carries them to payment, which holds the secret and decides. The route is outside the rate limiter: a
 // gateway sends many callbacks from a few addresses, and a refused one is a payment nobody hears of.
 package webhook

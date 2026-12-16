@@ -19,7 +19,7 @@ type Config struct {
 	OTLPEndpoint   string     `env:"OTLP_ENDPOINT"`   // where metrics are pushed (VictoriaMetrics, e.g. http://victoriametrics:8428); empty = none
 	TracesEndpoint string     `env:"TRACES_ENDPOINT"` // where spans are pushed (Tempo, e.g. http://tempo:4318); empty = none
 
-	// Over these a voucher change waits for a second ADMIN (docs/admin-security-plan.md §5, P3b): a fixed discount in VND per use, a percent times 100,
+	// Over these a voucher change waits for a second ADMIN (docs/admin-security-plan.html §5, P3b): a fixed discount in VND per use, a percent times 100,
 	// a usage limit (a voucher without a limit always waits).
 	ApprovalFixedVND  int64 `env:"APPROVAL_FIXED_VND" envDefault:"500000"`
 	ApprovalPercentBP int64 `env:"APPROVAL_PERCENT_BP" envDefault:"5000"`
@@ -51,6 +51,11 @@ type Config struct {
 	UserTimeout    time.Duration `env:"USER_TIMEOUT" envDefault:"3s"`
 	PaymentURL     string        `env:"PAYMENT_URL,required"`
 	PaymentTimeout time.Duration `env:"PAYMENT_TIMEOUT" envDefault:"3s"`
+
+	// The config service's device listener and this service's device token (scope svc-order); both empty = runtime tunables off.
+	ConfigDeviceURL string            `env:"CONFIG_DEVICE_URL"`
+	ConfigToken     config.SecretFile `env:"CONFIG_TOKEN_FILE"`
+	ConfigDeviceID  string            `env:"CONFIG_DEVICE_ID"` // optional: a rotated token belongs to a new device id (infra/README.md)
 
 	// NATS JetStream (B6): the outbox relay and the consumers of user.deleted and the payment events. Down, the service still serves and the events wait.
 	NATSURL string `env:"NATS_URL,required"`

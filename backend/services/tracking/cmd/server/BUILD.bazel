@@ -13,6 +13,7 @@ go_library(
     deps = [
         "//backend/libs/go-common/admin",
         "//backend/libs/go-common/config",
+        "//backend/libs/go-common/dynconfig",
         "//backend/libs/go-common/health",
         "//backend/libs/go-common/kafka",
         "//backend/libs/go-common/logging",
@@ -64,7 +65,15 @@ oci_load(
 
 go_test(
     name = "server_test",
-    srcs = ["main_test.go"],
+    srcs = [
+        "main_test.go",
+        "tunables_test.go",
+    ],
     embed = [":server_lib"],
-    deps = ["//backend/libs/go-common/config"],
+    deps = [
+        "//backend/libs/go-common/config",
+        "//backend/libs/go-common/dynconfig",
+        "//backend/libs/go-common/dynconfig/dynconfigtest",
+        "//backend/services/tracking/internal/ingest",
+    ],
 )

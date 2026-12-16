@@ -26,7 +26,7 @@ export const metadata: Metadata = {
  * favicons can *only* be resolved from the true top-level `app/` segment.
  */
 export default async function RootLayout({ children, params }: LayoutProps<"/[locale]">) {
-  await connection(); // rendered per request, so the CSP nonce reaches the scripts (docs/admin-security-plan.md P1)
+  await connection(); // rendered per request, so the CSP nonce reaches the scripts (docs/admin-security-plan.html P1)
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) {
     notFound();

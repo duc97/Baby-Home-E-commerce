@@ -251,7 +251,7 @@ WHERE bc.bundle_sku_id = sqlc.arg(bundle_sku_id) AND NOT (c.is_active AND p.stat
 -- name: CountSchedulesAtOrAbove :one
 SELECT count(*)::int FROM sku_price_schedules WHERE sku_id = sqlc.arg(sku_id) AND ends_at > sqlc.arg(at) AND price >= sqlc.arg(price);
 
--- Stock writes from the admin (B4.7c): a goods receipt and a count follow the order of database-design.md §2.4 — the
+-- Stock writes from the admin (B4.7c): a goods receipt and a count follow the order of database-design.html §2.4 — the
 -- inventory rows are locked first (LockInventory), then the lots.
 
 -- name: SkuKinds :many

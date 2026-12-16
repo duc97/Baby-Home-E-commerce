@@ -449,7 +449,7 @@ func TestGetCategoriesFiltersByID(t *testing.T) {
 	}
 }
 
-// --- GetPrices: the one place a charged price is computed (backend-plan.md §5.5)
+// --- GetPrices: the one place a charged price is computed (backend-plan.html §5.5)
 
 func TestGetPricesAppliesTheRuleAtTheCurrentInstant(t *testing.T) {
 	scheduleEnd := now.Add(6 * time.Hour)
@@ -481,7 +481,7 @@ func TestGetPricesAppliesTheRuleAtTheCurrentInstant(t *testing.T) {
 }
 
 // A SKU is only buyable while its product is ACTIVE: a draft or archived product's SKU keeps
-// is_active = true in skus, but must not be sold (backend-plan.md §5.5).
+// is_active = true in skus, but must not be sold (backend-plan.html §5.5).
 func TestSkuOfAnInactiveProductIsNotBuyable(t *testing.T) {
 	prices := &fakePrices{pricing: []model.SkuPricing{
 		{SkuID: id(1), ProductID: id(11), RegularPrice: 90000, Active: true, ProductActive: false},
@@ -497,7 +497,7 @@ func TestSkuOfAnInactiveProductIsNotBuyable(t *testing.T) {
 	}
 }
 
-// Formula for under-24-months may not be discounted (backend-plan.md §13): even if a schedule
+// Formula for under-24-months may not be discounted (backend-plan.html §13): even if a schedule
 // slipped in, the regular price is charged and nothing is announced as "valid until".
 func TestPromotionRestrictedProductsIgnoreSchedules(t *testing.T) {
 	nextStart := now.Add(48 * time.Hour)
@@ -640,5 +640,35 @@ func TestSearchProductsFailsFastWhenTooManySearchesRun(t *testing.T) {
 	}
 	if _, err := c.SearchProducts(context.Background(), model.LocaleVI, "sua"); err != nil {
 		t.Errorf("after the slots free up: %v", err) // the slot is released
+	}
+}
+
+// A changed config takes effect on the next search, with no restart: a shorter list, and a lower ceiling on concurrent searches.
+func TestSearchLimitsFollowTheTunables(t *testing.T) {
+	var many []model.Product
+	for i := 1; i <= 30; i++ {
+		many = append(many, product(i, model.ProductActive))
+	}
+	cur := model.DefaultTunables()
+	p := &fakeProducts{listed: many}
+	c := newCatalog(p, nil, nil).WithTunables(func() model.Tunables { return cur })
+	cur.SearchLimit = 5
+	if got, err := c.SearchProducts(context.Background(), model.LocaleVI, "sua"); err != nil || len(got) != 5 {
+		t.Fatalf("got %d, %v; want the new limit of 5", len(got), err)
+	}
+
+	cur = model.DefaultTunables()
+	cur.SearchMaxConcurrent = 1
+	p = &fakeProducts{entered: make(chan struct{}, 1), hold: make(chan struct{})}
+	c = newCatalog(p, nil, nil).WithTunables(func() model.Tunables { return cur })
+	done := make(chan error)
+	go func() { _, err := c.SearchProducts(context.Background(), model.LocaleVI, "sua"); done <- err }()
+	<-p.entered
+	if _, err := c.SearchProducts(context.Background(), model.LocaleVI, "sua"); !errors.Is(err, model.ErrBusy) {
+		t.Errorf("2nd search with a ceiling of 1: err = %v, want ErrBusy", err)
+	}
+	close(p.hold)
+	if err := <-done; err != nil {
+		t.Errorf("running search: %v", err)
 	}
 }

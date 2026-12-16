@@ -79,7 +79,7 @@ func setPrice(ctx context.Context, tx pgx.Tx, q *sqlcdb.Queries, actor uuid.UUID
 		if p.Price*2 < max(old.Price, high) && !p.Approved { // more than half below the week's high needs a second ADMIN
 			return errNeedsApproval
 		}
-		if !p.Confirm && p.Price*2 > old.Price*3 { // more than half up: probably a typo
+		if !p.Confirm && p.Price*100 > old.Price*(100+p.MaxRisePct) { // a big rise: probably a typo
 			return model.ErrLargePriceChange
 		}
 		if err := q.InsertPriceHistory(ctx, sqlcdb.InsertPriceHistoryParams{ID: newID(), SkuID: skuID, OldPrice: old.Price, NewPrice: p.Price, ChangedBy: actor.String()}); err != nil {

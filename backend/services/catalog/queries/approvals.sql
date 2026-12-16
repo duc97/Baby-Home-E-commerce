@@ -1,4 +1,4 @@
--- Two-person approval of a big price drop (docs/admin-security-plan.md P3b).
+-- Two-person approval of a big price drop (docs/admin-security-plan.html P3b).
 
 -- name: InsertPendingPrice :exec
 INSERT INTO pending_price_changes (id, product_id, sku_id, version, price, compare_at, requested_by)

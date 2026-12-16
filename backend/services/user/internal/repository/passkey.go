@@ -18,7 +18,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/repository/sqlcdb"
 )
 
-// Passkeys keeps staff passkeys (database-design.md §3). Every answer for an account that is not
+// Passkeys keeps staff passkeys (database-design.html §3). Every answer for an account that is not
 // ACTIVE or holds no role is model.ErrNotFound: that is what makes a revoked role stop a sign-in.
 type Passkeys struct {
 	pool *pgxpool.Pool

@@ -1,4 +1,4 @@
--- Flash sale (docs/database-design.md §5.3): order owns the terms and the quota; catalog only shows the price.
+-- Flash sale (docs/database-design.html §5.3): order owns the terms and the quota; catalog only shows the price.
 
 CREATE TABLE flash_sales (
   id        uuid PRIMARY KEY,
@@ -24,7 +24,7 @@ CREATE TABLE flash_sale_items (
   CONSTRAINT flash_sale_items_sold_within_quota_check CHECK (sold <= quota)
 );
 
--- Giới hạn mua mỗi người (backend-plan.md §5.2)
+-- Giới hạn mua mỗi người (backend-plan.html §5.2)
 CREATE TABLE flash_sale_purchases (
   flash_sale_id uuid NOT NULL,
   sku_id        uuid NOT NULL,

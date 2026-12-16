@@ -1,11 +1,11 @@
-# Runs Dragonfly instead of Redis as the cache (docs/backend-plan.md §4.4). Enabled via
+# Runs Dragonfly instead of Redis as the cache (docs/backend-plan.html §4.4). Enabled via
 # COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml:docker-compose.dragonfly.yml (last: its `ports: !reset []` must win) (see infra/README.md).
 services:
   cache:
     image: docker.dragonflydb.io/dragonflydb/dragonfly:v1.40.0 # keep in step with backend/libs/go-common/cache/cachetest/cachetest.go
     # --proactor_threads: Dragonfly needs 256 MiB of --maxmemory per thread.
     # --cache_mode: evict when full (default is to refuse writes). Not LRU, and eviction can lag a write burst.
-    # --dbfilename= : empty means no snapshot on shutdown or reload on start (database-design.md §7.1).
+    # --dbfilename= : empty means no snapshot on shutdown or reload on start (database-design.html §7.1).
     # --version_check=false: no daily phone-home.
     # --primary_port_http_enabled=false: no HTTP console on 6379.
     # The password is the one in redis.conf (see the cache in docker-compose.yml): Dragonfly takes it as a flag, so the entrypoint reads it.

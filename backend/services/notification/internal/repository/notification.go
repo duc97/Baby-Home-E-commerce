@@ -16,7 +16,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/notification/internal/repository/sqlcdb"
 )
 
-// Notifications is the queue of messages (docs/database-design.md §6.3).
+// Notifications is the queue of messages (docs/database-design.html §6.3).
 type Notifications struct {
 	pool *pgxpool.Pool
 	q    *sqlcdb.Queries

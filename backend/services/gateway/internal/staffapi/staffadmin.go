@@ -1,4 +1,4 @@
-// Package staffapi serves the staff app's REST API on the staff-api listener (/admin/api/v1/..., backend-plan.md §3.1):
+// Package staffapi serves the staff app's REST API on the staff-api listener (/admin/api/v1/..., backend-plan.html §3.1):
 // staff management and step-up, and the admin routes of catalog, promotions, content and orders. Every route sits behind
 // RequireStaff; sign-in itself (passkey ceremonies, the admin cookies) is internal/auth.
 package staffapi
@@ -134,6 +134,7 @@ type StaffAdminHandler struct {
 	customers CustomerResolver // with it
 	orders    StaffOrders      // set by WithOrders
 	content   StaffContent     // set by WithContent
+	config    StaffConfig      // set by WithConfig
 }
 
 // NewStaffAdmin returns the handler.
@@ -200,6 +201,9 @@ func (h *StaffAdminHandler) Register(mux *http.ServeMux, require func(http.Handl
 	}
 	if h.content != nil {
 		h.registerContent(mux, require)
+	}
+	if h.config != nil {
+		h.registerConfig(mux, require)
 	}
 }
 

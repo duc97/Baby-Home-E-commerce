@@ -1,6 +1,6 @@
 // Package session tells who is calling the gateway's /api/graphql: it reads the shopper's access
 // token, has go-common/authn check it, and puts the answer in the request context for the
-// resolvers (docs/backend-steps.md B4.2).
+// resolvers (docs/backend-steps.html B4.2).
 //
 // The token comes from the Authorization header (mobile apps) or the __Host-access cookie (web).
 // When both are present the header wins, and the request then counts as not cookie-authenticated:

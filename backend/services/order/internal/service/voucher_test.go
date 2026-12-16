@@ -338,7 +338,9 @@ func endedWhileWaiting(t *testing.T, e *env) {
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM vouchers WHERE code = $1 FOR UPDATE`, code); err != nil {
 		t.Fatal(err)
 	}
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		for range 200 { // the checkout is waiting for the row: only then end the voucher
 			if e.count(`SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`) > 0 {
 				break
@@ -348,6 +350,7 @@ func endedWhileWaiting(t *testing.T, e *env) {
 		_, _ = tx.Exec(ctx, `UPDATE vouchers SET ends_at = clock_timestamp() WHERE code = $1`, code) // not now(): that is before the checkout began
 		_ = tx.Commit(ctx)
 	}()
+	defer func() { <-done }() // runs before the Rollback above: the goroutine uses tx and e.pool, which must outlive it
 	res := e.withVoucher(e.user, code, "COD")
 	if res.Order != nil || e.orders() != 0 || e.count(`SELECT used_count FROM vouchers WHERE code = $1`, code) != 0 {
 		t.Errorf("an ended voucher was used: %+v, %d orders", res, e.orders())

@@ -4,7 +4,7 @@ INSERT INTO reviews (id, product_id, user_id, order_id, display_name, rating, bo
 VALUES (sqlc.arg(id), sqlc.arg(product_id), sqlc.arg(user_id)::uuid, sqlc.arg(order_id), sqlc.arg(display_name), sqlc.arg(rating)::smallint, sqlc.arg(body))
 ON CONFLICT (order_id, product_id) DO NOTHING;
 
--- A deleted account's reviews stay (database-design.md §10) without the person.
+-- A deleted account's reviews stay (database-design.html §10) without the person.
 -- name: ForgetReviewer :exec
 UPDATE reviews SET user_id = NULL, display_name = 'Khách hàng' WHERE user_id = sqlc.arg(user_id)::uuid;
 

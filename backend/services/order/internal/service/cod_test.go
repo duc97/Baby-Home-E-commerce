@@ -149,7 +149,7 @@ func TestTheCODJobNamesTheOrdersDeliveredAWeekAgoWhoseCashWasNotCollected(t *tes
 	delete(e.pay.ids, unasked.ID)
 
 	logs := &lockedBuffer{}
-	svc := service.New(repository.NewOrder(e.pool), e.cat, addressFake{}, e.pay, slog.New(slog.NewTextHandler(logs, nil)))
+	svc := service.New(repository.NewOrder(e.pool), e.cat, addressFake{}, e.pay, slog.New(slog.NewTextHandler(logs, nil)), model.DefaultTunables)
 	runCtx, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() { svc.RunCODAging(runCtx); close(done) }()

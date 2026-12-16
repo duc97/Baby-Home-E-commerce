@@ -65,7 +65,7 @@ func TestValidateRejects(t *testing.T) {
 	}
 }
 
-// en is required, vi optional (docs/database-design.md §2.3): entries without vi are valid,
+// en is required, vi optional (docs/database-design.html §2.3): entries without vi are valid,
 // and two of them do not collide on an empty vi slug.
 func TestValidateAcceptsMissingVI(t *testing.T) {
 	s := sources{

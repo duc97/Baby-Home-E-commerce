@@ -1,4 +1,4 @@
--- Atomic inventory (B2.7, database-design.md §2.4). Every write op starts with ONE statement
+-- Atomic inventory (B2.7, database-design.html §2.4). Every write op starts with ONE statement
 -- locking its inventory rows ORDER BY sku_id (LockInventory / LockOrderInventory /
 -- LockAllocatedInventory) and only then touches reservations or lots: the ordering is what
 -- keeps two ops sharing SKUs from deadlocking. "Today" is the Vietnam date everywhere: the

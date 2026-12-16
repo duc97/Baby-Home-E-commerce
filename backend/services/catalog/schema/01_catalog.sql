@@ -1,11 +1,11 @@
--- catalog schema — verbatim from docs/database-design.md §2.2, the source of truth: change
+-- catalog schema — verbatim from docs/database-design.html §2.2, the source of truth: change
 -- both in the same PR. `reviews` is left out until B7.5.
 
 CREATE EXTENSION IF NOT EXISTS unaccent;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE EXTENSION IF NOT EXISTS btree_gist;   -- cho EXCLUDE ở sku_price_schedules
 
--- unaccent() là STABLE nên không dùng được trong index/generated column (backend-plan.md §4.5)
+-- unaccent() là STABLE nên không dùng được trong index/generated column (backend-plan.html §4.5)
 -- → bọc lại, khai báo IMMUTABLE, chỉ định rõ từ điển để kết quả không phụ thuộc search_path
 CREATE FUNCTION f_unaccent(text) RETURNS text
   LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
@@ -57,7 +57,7 @@ CREATE TABLE products (
   is_vietnamese        boolean NOT NULL DEFAULT false,
   is_organic           boolean NOT NULL DEFAULT false,
   is_bpa_free          boolean NOT NULL DEFAULT false,
-  -- Sữa công thức cho trẻ dưới 24 tháng: cấm voucher/điểm/flash sale/quà tặng (backend-plan.md §13)
+  -- Sữa công thức cho trẻ dưới 24 tháng: cấm voucher/điểm/flash sale/quà tặng (backend-plan.html §13)
   promotion_restricted boolean NOT NULL DEFAULT false,
   attributes           jsonb   NOT NULL DEFAULT '{}',  -- thuộc tính khác nhau theo danh mục
   -- Giá thấp nhất trong các SKU đang bán (tính cả lịch giá đang hiệu lực) — để sắp xếp/lọc theo giá bằng index.
@@ -99,7 +99,7 @@ CREATE TABLE product_translations (
   name        text NOT NULL CHECK (length(name) <= 200),
   slug        text NOT NULL,
   description text NOT NULL DEFAULT '' CHECK (length(description) <= 20000),
-  -- "sua cong thuc" phải khớp "Sữa công thức" (backend-plan.md §4.5); đã kiểm: "Đặc Biệt" → "dac biet"
+  -- "sua cong thuc" phải khớp "Sữa công thức" (backend-plan.html §4.5); đã kiểm: "Đặc Biệt" → "dac biet"
   search_name text GENERATED ALWAYS AS (lower(f_unaccent(name))) STORED,
   PRIMARY KEY (product_id, locale),
   UNIQUE (locale, slug)
@@ -107,7 +107,7 @@ CREATE TABLE product_translations (
 CREATE INDEX product_translations_search_trgm_idx
   ON product_translations USING gin (search_name gin_trgm_ops);
 
--- Đổi tên → slug đổi → link cũ 301 về slug mới (backend-plan.md §4.2)
+-- Đổi tên → slug đổi → link cũ 301 về slug mới (backend-plan.html §4.2)
 CREATE TABLE product_slug_history (
   locale     text NOT NULL,
   old_slug   text NOT NULL,
@@ -223,7 +223,7 @@ CREATE TABLE sku_price_history (
 );
 CREATE INDEX sku_price_history_sku_idx ON sku_price_history (sku_id, changed_at DESC);
 
--- Hai người duyệt (admin-security-plan.md P3b): giảm giá thường hơn 50% là một YÊU CẦU, chỉ chạy khi ADMIN khác duyệt. `version` là phiên bản
+-- Hai người duyệt (admin-security-plan.html P3b): giảm giá thường hơn 50% là một YÊU CẦU, chỉ chạy khi ADMIN khác duyệt. `version` là phiên bản
 -- sản phẩm lúc yêu cầu: sản phẩm đã đổi từ đó thì lần duyệt bị từ chối. Chạy trong cùng transaction với lần duyệt.
 CREATE TABLE pending_price_changes (
   id             uuid PRIMARY KEY,
@@ -254,7 +254,7 @@ CREATE TABLE warehouses (
 );
 CREATE UNIQUE INDEX warehouses_one_default_key ON warehouses (is_default) WHERE is_default;
 
--- Tồn kho (backend-plan.md §5.2): 1 dòng mỗi (kho, SKU) — dòng nóng nhất hệ thống lúc flash sale.
+-- Tồn kho (backend-plan.html §5.2): 1 dòng mỗi (kho, SKU) — dòng nóng nhất hệ thống lúc flash sale.
 -- Không có dòng cho SKU combo.
 CREATE TABLE inventory (
   warehouse_id uuid NOT NULL REFERENCES warehouses(id),
@@ -290,7 +290,7 @@ CREATE TABLE stock_reservations (
   warehouse_id uuid NOT NULL,
   qty          int  NOT NULL CHECK (qty > 0),
   status       text NOT NULL CHECK (status IN ('HELD','COMMITTED','RELEASED')),
-  expires_at   timestamptz NOT NULL,               -- 20 phút (backend-plan.md §5.1); sweeper nhả ở expires_at + 40 phút
+  expires_at   timestamptz NOT NULL,               -- 20 phút (backend-plan.html §5.1); sweeper nhả ở expires_at + 40 phút
   created_at   timestamptz NOT NULL DEFAULT now(),
   updated_at   timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (order_id, sku_id),

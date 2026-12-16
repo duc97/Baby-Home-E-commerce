@@ -20,6 +20,7 @@ images:
   - {name: nhabe/order, newTag: dev}
   - {name: nhabe/payment, newTag: dev}
   - {name: nhabe/content, newTag: dev}
+  - {name: nhabe/config, newTag: dev}
   - {name: nhabe/notification, newTag: dev}
   - {name: nhabe/tracking, newTag: dev}
   - {name: nhabe/gateway, newTag: dev}

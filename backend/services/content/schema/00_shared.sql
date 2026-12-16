@@ -1,4 +1,4 @@
--- The shared infrastructure table content needs (docs/database-design.md §1.1, the source of truth: change both in the same PR).
+-- The shared infrastructure table content needs (docs/database-design.html §1.1, the source of truth: change both in the same PR).
 -- No outbox or consumers here: content neither publishes nor listens to events.
 
 -- Nhật ký thao tác quản trị: ai đổi gì, lúc nào, trước/sau ra sao — chỉ ghi thêm (§1 Quyền)
@@ -10,7 +10,7 @@ CREATE TABLE admin_audit_log (
   entity_id     text        NOT NULL,
   before        jsonb,
   after         jsonb,
-  request_id    text,                            -- nối sang log/trace (backend-plan.md §8.1)
+  request_id    text,                            -- nối sang log/trace (backend-plan.html §8.1)
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX admin_audit_log_entity_idx ON admin_audit_log (entity_type, entity_id, created_at DESC);

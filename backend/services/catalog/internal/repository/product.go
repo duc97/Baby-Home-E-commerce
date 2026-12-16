@@ -30,7 +30,7 @@ func NewProducts(db sqlcdb.DBTX) *Products {
 // productRow is the column set every product query shares (their row types are identical).
 type productRow = sqlcdb.GetProductRow
 
-// unboundedAge is what products.age_max_months holds for "no upper limit" (database-design.md §2.3).
+// unboundedAge is what products.age_max_months holds for "no upper limit" (database-design.html §2.3).
 const unboundedAge = 32767
 
 func toProduct(r productRow) model.Product {

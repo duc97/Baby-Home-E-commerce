@@ -1,4 +1,4 @@
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "model",
@@ -9,7 +9,14 @@ go_library(
         "price.go",
         "product.go",
         "review.go",
+        "tunables.go",
     ],
     importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/model",
     visibility = ["//backend/services/catalog:__subpackages__"],
+)
+
+go_test(
+    name = "model_test",
+    srcs = ["tunables_test.go"],
+    embed = [":model"],
 )

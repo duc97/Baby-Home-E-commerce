@@ -42,6 +42,11 @@ type Config struct {
 	BehaviorBuffer int `env:"BEHAVIOR_BUFFER" envDefault:"50000"`
 	// BehaviorRate is how many events one anonymous_id may send in 10 seconds (a page of 24 products shows 24 impressions).
 	BehaviorRate int `env:"BEHAVIOR_RATE" envDefault:"500"`
+	// This service's runtime tunables, read from config's device listener (http://config:8081) with its device token;
+	// empty URL: off, BEHAVIOR_RATE and the compiled defaults apply.
+	ConfigDeviceURL string            `env:"CONFIG_DEVICE_URL"`
+	ConfigToken     config.SecretFile `env:"CONFIG_TOKEN_FILE"`
+	ConfigDeviceID  string            `env:"CONFIG_DEVICE_ID"` // optional: a rotated token belongs to a new device id (infra/README.md)
 
 	ReadyTimeout    time.Duration `env:"READY_TIMEOUT" envDefault:"2s"`
 	ShutdownTimeout time.Duration `env:"SHUTDOWN_TIMEOUT" envDefault:"20s"`

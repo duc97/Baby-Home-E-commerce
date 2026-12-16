@@ -13,6 +13,7 @@ import (
 	eventsv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/catalog/v1"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/model"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/repository"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/service"
 )
 
 // live is a product without axes (one SKU, "F" at 100000) that is on sale.
@@ -554,5 +555,24 @@ func TestAdminBundleStaysConsistentWithItsComponents(t *testing.T) {
 	f.exec(`UPDATE skus SET is_active = true WHERE id = $1`, skuB)
 	if err := set(holder.ID, combo, true); err != nil {
 		t.Errorf("a combo whose components are all on sale: %v", err)
+	}
+}
+
+// A stricter rise guard (20%) from the tunables refuses a +30% change without a confirmation and leaves nothing behind.
+func TestAdminPriceRiseGuardCanBeStricter(t *testing.T) {
+	f := newAdmFx(t)
+	ctx := context.Background()
+	p := f.live()
+	sku := f.skuByCode(p, "F") // 100000
+	tun := model.DefaultTunables()
+	tun.MaxPriceRisePct = 20
+	svc := service.NewAdmin(repository.NewAdmin(f.appPool(""), f.rec), func() model.Tunables { return tun })
+	_, err := svc.SetSkuPrice(ctx, f.actor, p.ID, sku.ID, p.Version, model.PriceChange{Price: 130000})
+	is(t, "+30%", err, model.ErrLargePriceChange)
+	if f.count(`SELECT count(*) FROM sku_price_history`) != 0 || f.listing(p.ID) != 100000 {
+		t.Error("a refused change left a trace")
+	}
+	if got, err := svc.SetSkuPrice(ctx, f.actor, p.ID, sku.ID, p.Version, model.PriceChange{Price: 120000}); err != nil || got.ListingPrice != 120000 { // exactly +20% passes
+		t.Errorf("+20%%: %v", err)
 	}
 }

@@ -60,7 +60,7 @@ has() { r=$(q "$1" "select to_regclass('$2') is not null") || exit 1; [ "$r" = t
 for db in catalog user cart order payment notification; do
   if has "$db" failed_events; then echo "failed $db $(q "$db" "select count(*) from failed_events where resolved_at is null")" || exit 1; fi
 done
-for db in catalog user order payment; do
+for db in catalog user order payment config; do
   if has "$db" outbox; then echo "outbox $db $(q "$db" "select count(*), coalesce(extract(epoch from now() - min(created_at)), 0)::bigint from outbox where sent_at is null")" || exit 1; fi
 done
 if has notification notifications; then echo "dead notification $(q notification "select count(*) from notifications where status = 'DEAD'")" || exit 1; fi

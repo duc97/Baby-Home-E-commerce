@@ -10,4 +10,5 @@ images:
   - {name: nhabe/order, newTag: dev}
   - {name: nhabe/payment, newTag: dev}
   - {name: nhabe/content, newTag: dev}
+  - {name: nhabe/config, newTag: dev}
   - {name: nhabe/notification, newTag: dev}

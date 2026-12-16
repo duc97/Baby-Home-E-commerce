@@ -287,7 +287,7 @@ func addresses(r *rand.Rand, userID, key, name, phone string, provinces []divisi
 }
 
 // consents records what each user agreed to at sign-up, plus a later withdrawal for some:
-// the current state is the newest row per purpose (database-design.md §3).
+// the current state is the newest row per purpose (database-design.html §3).
 func consents(r *rand.Rand, userID, key string, created time.Time, hasChildren bool) []consent {
 	source := pick(r, []string{"WEB", "IOS", "ANDROID"})
 	var out []consent

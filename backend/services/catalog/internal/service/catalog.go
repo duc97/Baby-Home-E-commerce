@@ -1,6 +1,6 @@
 // Package service is catalog's business logic. It knows nothing about HTTP, gRPC, SQL or
 // Postgres: it declares the repository interfaces it needs and calls through them
-// (Dependency Inversion, docs/backend-plan.md §10.1). depguard fails the build if this
+// (Dependency Inversion, docs/backend-plan.html §10.1). depguard fails the build if this
 // package imports net/http, connect, pgx, or catalog's repository/handler packages.
 package service
 
@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -23,13 +24,6 @@ const (
 	maxSlugLen      = 200 // bytes; names are capped at 200 characters
 	minQueryLen     = 1   // search query, in Unicode characters
 	maxQueryLen     = 100
-	searchLimit     = 24
-	// A generic query can still take 200-400ms on 50k products when the planner seq-scans (B2.5; 17-173ms
-	// with random_page_cost=1.1), so search gets its own short deadline rather than the caller's.
-	searchTimeout = 300 * time.Millisecond
-	// Searches in flight at once. Slow ones must not take the whole DB pool (DB_MAX_CONNS=8) from
-	// product pages; the rest fail at once with ErrBusy.
-	maxSearches = 3
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -73,9 +67,10 @@ type Repositories struct {
 
 // Catalog implements catalog's use cases.
 type Catalog struct {
-	repos    Repositories
-	now      func() time.Time
-	searches chan struct{} // a slot per search in flight
+	repos     Repositories
+	now       func() time.Time
+	searching atomic.Int32          // searches in flight; one more than the limit fails at once with ErrBusy
+	tun       func() model.Tunables // the config service's, or the defaults
 }
 
 // NewCatalog returns the use cases. now is the clock prices are computed against
@@ -84,7 +79,13 @@ func NewCatalog(repos Repositories, now func() time.Time) *Catalog {
 	if now == nil {
 		now = time.Now
 	}
-	return &Catalog{repos: repos, now: now, searches: make(chan struct{}, maxSearches)}
+	return &Catalog{repos: repos, now: now, tun: model.DefaultTunables}
+}
+
+// WithTunables makes the search limits (and nothing else) come from get at every call, instead of the defaults.
+func (c *Catalog) WithTunables(get func() model.Tunables) *Catalog {
+	c.tun = get
+	return c
 }
 
 // GetProduct returns a product shoppers may see: draft and archived products do not exist
@@ -266,15 +267,14 @@ func (c *Catalog) SearchProducts(ctx context.Context, locale model.Locale, query
 	if n := utf8.RuneCountInString(query); n < minQueryLen || n > maxQueryLen || strings.ContainsRune(query, 0) {
 		return nil, fmt.Errorf("%w: search query must be %d–%d characters without NUL", model.ErrInvalidArgument, minQueryLen, maxQueryLen)
 	}
-	select {
-	case c.searches <- struct{}{}:
-		defer func() { <-c.searches }()
-	default:
-		return nil, fmt.Errorf("%w: %d searches already running", model.ErrBusy, maxSearches)
+	t := c.tun()
+	defer c.searching.Add(-1)
+	if int(c.searching.Add(1)) > t.SearchMaxConcurrent {
+		return nil, fmt.Errorf("%w: %d searches already running", model.ErrBusy, t.SearchMaxConcurrent)
 	}
-	ctx, cancel := context.WithTimeout(ctx, searchTimeout)
+	ctx, cancel := context.WithTimeout(ctx, t.SearchTimeout())
 	defer cancel()
-	ps, err := c.repos.Products.SearchActiveProducts(ctx, query, locale, searchLimit)
+	ps, err := c.repos.Products.SearchActiveProducts(ctx, query, locale, t.SearchLimit)
 	if err != nil {
 		return nil, fmt.Errorf("search products: %w", err)
 	}

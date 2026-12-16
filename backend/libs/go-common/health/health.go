@@ -1,4 +1,4 @@
-// Package health serves the liveness and readiness probes (docs/backend-steps.md B1.4).
+// Package health serves the liveness and readiness probes (docs/backend-steps.html B1.4).
 //
 // Livez answers "is the process alive?" and never looks at dependencies: if it did, a slow
 // database would make an orchestrator restart every instance at once and turn a small

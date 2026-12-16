@@ -40,7 +40,7 @@ FROM user_roles r JOIN users u ON u.id = r.user_id ORDER BY u.id, r.role;
 -- name: AnyActiveAdmin :one
 SELECT EXISTS (SELECT 1 FROM user_roles r JOIN users u ON u.id = r.user_id WHERE r.role = 'ADMIN' AND u.status = 'ACTIVE');
 
--- Two-person approval (admin-security-plan.md P3a).
+-- Two-person approval (admin-security-plan.html P3a).
 -- name: InsertPending :exec
 INSERT INTO pending_admin_actions (id, action, target_user, role, requested_by)
 VALUES (sqlc.arg(id), sqlc.arg(action), sqlc.arg(target_user), sqlc.narg(role), sqlc.arg(requested_by));

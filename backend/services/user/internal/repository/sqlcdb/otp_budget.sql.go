@@ -22,7 +22,7 @@ type ConsumeOtpBudgetParams struct {
 	MaxCount   int32
 }
 
-// The hourly OTP send budget, database-design.md §3.2: an upsert, because a new hour has no row
+// The hourly OTP send budget, database-design.html §3.2: an upsert, because a new hour has no row
 // yet (a plain UPDATE reported "exhausted" every hour). No row returned = budget spent.
 func (q *Queries) ConsumeOtpBudget(ctx context.Context, arg ConsumeOtpBudgetParams) (int32, error) {
 	row := q.db.QueryRow(ctx, consumeOtpBudget, arg.HourBucket, arg.MaxCount)

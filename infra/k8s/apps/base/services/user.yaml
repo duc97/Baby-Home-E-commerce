@@ -26,6 +26,8 @@ spec:
         vault.hashicorp.com/agent-inject-template-file-admin_jwt_keys: /vault/custom/user-admin-jwt-keys.ctmpl
         vault.hashicorp.com/agent-inject-secret-trusted_callers: secret/data/user
         vault.hashicorp.com/agent-inject-template-file-trusted_callers: /vault/custom/user-trusted-callers.ctmpl
+        vault.hashicorp.com/agent-inject-secret-config_token: secret/data/user
+        vault.hashicorp.com/agent-inject-template-file-config_token: /vault/custom/user-config-token.ctmpl
     spec:
       serviceAccountName: user
       containers:
@@ -39,6 +41,7 @@ spec:
             - {name: USER_JWT_KEYS_FILE, value: /vault/secrets/jwt_keys}
             - {name: USER_ADMIN_JWT_KEYS_FILE, value: /vault/secrets/admin_jwt_keys}
             - {name: USER_TRUSTED_CALLERS_FILE, value: /vault/secrets/trusted_callers}
+            - {name: USER_CONFIG_TOKEN_FILE, value: /vault/secrets/config_token} # empty until the operator stores config_token in Vault
             - {name: GOMEMLIMIT, value: 115MiB}
           envFrom: [{prefix: USER_, configMapRef: {name: nhabe-env}}]
           resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 128Mi}}

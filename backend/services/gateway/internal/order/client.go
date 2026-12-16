@@ -23,6 +23,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/order/v1/orderv1connect"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/graph/model"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/ratelimit"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/resilience"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/session"
 )
 
@@ -31,7 +32,7 @@ type Client struct {
 	rpc     orderv1connect.OrderServiceClient
 	promo   orderv1connect.PromotionAdminServiceClient // the staff API (promotion.go); give it a Client of its own
 	orders  orderv1connect.OrderAdminServiceClient     // with it
-	timeout time.Duration
+	live    *resilience.Live                           // the call timeout and the breaker's trip rule, read live
 	slots   *semaphore.Weighted
 	breaker *gobreaker.CircuitBreaker[struct{}]
 }
@@ -53,19 +54,17 @@ func New(httpClient *http.Client, baseURL string, timeout time.Duration, r Resil
 	if r.OpenFor == 0 {
 		r.OpenFor = 5 * time.Second
 	}
+	live := resilience.NewLive(timeout)
 	return &Client{
-		rpc:     orderv1connect.NewOrderServiceClient(httpClient, baseURL, append([]connect.ClientOption{connect.WithGRPC(), connect.WithInterceptors(forwardToken())}, opts...)...),
-		promo:   orderv1connect.NewPromotionAdminServiceClient(httpClient, baseURL, append([]connect.ClientOption{connect.WithGRPC()}, opts...)...),
-		orders:  orderv1connect.NewOrderAdminServiceClient(httpClient, baseURL, append([]connect.ClientOption{connect.WithGRPC()}, opts...)...),
-		timeout: timeout,
-		slots:   semaphore.NewWeighted(int64(r.MaxInFlight)),
+		rpc:    orderv1connect.NewOrderServiceClient(httpClient, baseURL, append([]connect.ClientOption{connect.WithGRPC(), connect.WithInterceptors(forwardToken())}, opts...)...),
+		promo:  orderv1connect.NewPromotionAdminServiceClient(httpClient, baseURL, append([]connect.ClientOption{connect.WithGRPC()}, opts...)...),
+		orders: orderv1connect.NewOrderAdminServiceClient(httpClient, baseURL, append([]connect.ClientOption{connect.WithGRPC()}, opts...)...),
+		live:   live,
+		slots:  semaphore.NewWeighted(int64(r.MaxInFlight)),
 		breaker: gobreaker.NewCircuitBreaker[struct{}](gobreaker.Settings{
 			Name: "order", MaxRequests: 3, Interval: 10 * time.Second, BucketPeriod: time.Second, Timeout: r.OpenFor,
-			ReadyToTrip: func(c gobreaker.Counts) bool {
-				judged := c.TotalSuccesses + c.TotalFailures
-				return judged >= 10 && c.TotalFailures*2 >= judged
-			},
-			IsExcluded: func(err error) bool { return errors.Is(err, errIgnored) },
+			ReadyToTrip: live.Trip,
+			IsExcluded:  func(err error) bool { return errors.Is(err, errIgnored) },
 			OnStateChange: func(name string, from, to gobreaker.State) {
 				r.Logger.Warn("circuit breaker changed state", "breaker", name, "from", from.String(), "to", to.String())
 			},
@@ -106,7 +105,7 @@ func callAs[Req, Resp any](ctx context.Context, c *Client,
 	var resp *connect.Response[Resp]
 	var rpcErr error
 	_, err := c.breaker.Execute(func() (struct{}, error) {
-		callCtx, cancel := context.WithTimeout(ctx, c.timeout)
+		callCtx, cancel := context.WithTimeout(ctx, c.live.Timeout())
 		defer cancel()
 		resp, rpcErr = rpc(callCtx, connect.NewRequest(req))
 		return struct{}{}, verdict(ctx, rpcErr)
@@ -317,4 +316,11 @@ func payload(m *orderv1.CreateOrderResponse) (*model.CreateOrderPayload, error) 
 	}
 	out.UserErrors = append(out.UserErrors, e)
 	return out, nil
+}
+
+// WithTunables makes the client read its call timeout and breaker trip rule from get at every call (the config service's),
+// instead of the fixed ones. Call it before the client serves.
+func (c *Client) WithTunables(get func() resilience.Upstream) *Client {
+	c.live.Follow(get)
+	return c
 }

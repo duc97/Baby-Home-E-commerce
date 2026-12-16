@@ -294,3 +294,20 @@ func TestInvalidateIgnoresTheSkipWindow(t *testing.T) {
 		t.Errorf("after Invalidate in the skip window: present = %v, %v", ok, err)
 	}
 }
+
+// The TTL is read at every cache write: a config that shortens it is obeyed by the next read, with no restart.
+func TestCachedProductsTTLFollowsTheTunables(t *testing.T) {
+	cachetest.Run(t, func(t *testing.T, url config.SecretFile) {
+		repo := &countingRepo{product: cachedProduct}
+		tun := model.DefaultTunables()
+		tun.ProductTTLSeconds = 1
+		r, ctx := newCached(t, url, repo).WithTunables(func() model.Tunables { return tun }), context.Background()
+		if _, err := r.GetProduct(ctx, formulaID, model.LocaleVI); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(1200 * time.Millisecond)
+		if _, err := r.GetProduct(ctx, formulaID, model.LocaleVI); err != nil || repo.reads.Load() != 2 {
+			t.Errorf("after the one-second TTL: reads = %d, %v; want 2", repo.reads.Load(), err)
+		}
+	})
+}

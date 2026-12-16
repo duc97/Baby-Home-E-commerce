@@ -6,7 +6,7 @@ import "google/protobuf/timestamp.proto";
 
 // CatalogService is catalog's internal API, served with connect-go (gRPC, gRPC-Web and the
 // Connect protocol on one port). Frontends never call it: the gateway's GraphQL does
-// (docs/backend-plan.md §3.1). Only ACTIVE products and active categories are visible.
+// (docs/backend-plan.html §3.1). Only ACTIVE products and active categories are visible.
 service CatalogService {
   // GetProduct returns one product with its SKUs and every locale's slug, or NOT_FOUND.
   rpc GetProduct(GetProductRequest) returns (GetProductResponse);
@@ -38,7 +38,7 @@ service CatalogService {
   // product with no image is left out. The key is not a URL: the caller joins it to where the files are served.
   rpc GetProductImages(GetProductImagesRequest) returns (GetProductImagesResponse);
   // GetPrices returns the price to charge now — the one place prices are computed: the
-  // price schedule in effect if any, else the SKU's regular price (docs/backend-plan.md
+  // price schedule in effect if any, else the SKU's regular price (docs/backend-plan.html
   // §5.5). cart calls it at add-to-cart, order at checkout. At most 100 SKU ids; unknown
   // ones are left out.
   rpc GetPrices(GetPricesRequest) returns (GetPricesResponse);
@@ -173,7 +173,7 @@ message SkuPrice {
   // returned so carts can explain why.
   bool is_active = 7;
   string product_id = 8;
-  // Formula for children under 24 months (backend-plan.md §13): never discounted — schedules
+  // Formula for children under 24 months (backend-plan.html §13): never discounted — schedules
   // are ignored — and no voucher, points or gift may apply. order snapshots it on order_items.
   bool promotion_restricted = 9;
   // The flash sale / campaign id when source is FLASH_SALE or CAMPAIGN, else empty. A

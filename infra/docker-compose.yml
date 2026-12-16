@@ -50,6 +50,14 @@ x-job: &job
 # the services then start with credentials that have expired, crash-loop (ContainerRestarting pages) and recover by themselves once
 # Vault is unsealed and the agent has rendered again. The agent does not delete its files at start to prevent that: the services read
 # database_url again on every new connection, so a deleted file would cut off a service that is running.
+# The shared agent test plus the config token file: -e, since that file is empty until the operator stores a token (catalog, user, order).
+x-agent-token-health: &agent-token-health
+  test: ["CMD-SHELL", "test -s /vault/file/database_url -a -s /vault/logs/database_url -a -e /vault/file/config_token"]
+  interval: 10s
+  timeout: 3s
+  retries: 6
+  start_period: 20s
+
 x-agent: &agent
   image: hashicorp/vault:2.1.1
   restart: unless-stopped
@@ -74,6 +82,9 @@ networks:
   front:
     name: nhabe-front
     internal: true # Envoy and the gateway (the storefront later); the dev override adds dev for the loopback ports
+  devices:
+    name: nhabe-devices
+    internal: true # Envoy and config alone: the devices' API, so no other front container gets a path to config's admin listener
   edge:
     name: nhabe-edge # Envoy and cloudflared (B9.3 PR2): the only way in from the Internet
   svc:
@@ -153,6 +164,10 @@ volumes:
   notification_secrets:
   vault_agent_notification_auth:
     name: nhabe-vault-agent-notification-auth # vault.sh setup writes here by name
+  config_migrate_secrets:
+  config_secrets:
+  vault_agent_config_auth:
+    name: nhabe-vault-agent-config-auth # vault.sh setup writes here by name
   tracking_secrets: # the key behind tracking's user codes, written by vault-agent-tracking
   vault_agent_tracking_auth:
     name: nhabe-vault-agent-tracking-auth # vault.sh setup writes here by name
@@ -362,6 +377,7 @@ services:
       - envoy_secrets:/run/secrets/envoy:ro
     networks:
       - front # VictoriaMetrics scrapes :9902 over it (internal); no monitoring container may share edge's trust in CF-Connecting-IP
+      - devices
       - edge
     depends_on:
       vault-agent-envoy:
@@ -468,6 +484,7 @@ services:
 
   vault-agent-catalog:
     <<: *agent
+    healthcheck: *agent-token-health
     volumes:
       - ./vault/agent-catalog.hcl:/vault/config/agent.hcl:ro
       - ./vault/templates:/vault/templates:ro
@@ -505,6 +522,8 @@ services:
       CATALOG_DATABASE_URL_FILE: /run/secrets/catalog/database_url
       CATALOG_CACHE_URL_FILE: /run/secrets/catalog/cache_url
       CATALOG_NATS_URL: nats://nats:4222 # B6: the outbox relay; not authenticated until B9
+      CATALOG_CONFIG_DEVICE_URL: http://config:8081 # its own tunables (scope svc-catalog); on only once the token file below holds a token (infra/README.md, "Service tunables")
+      CATALOG_CONFIG_TOKEN_FILE: /run/secrets/catalog/config_token # empty until the operator stores config_token in Vault
       CATALOG_TRUSTED_CALLERS_FILE: /run/secrets/catalog/trusted_callers # public keys of the services that may call it (B4.2)
       CATALOG_USER_ADMIN_JWKS_URL: http://user:8080/.well-known/admin-jwks.json # the keys that verify staff access tokens (B4.7a)
       CATALOG_SERVICE_KEY_FILE: /run/secrets/catalog/service_key # signs catalog's call to order (reviews, B7.5): 0440, group 1000
@@ -535,6 +554,7 @@ services:
 
   vault-agent-user:
     <<: *agent
+    healthcheck: *agent-token-health
     volumes:
       - ./vault/agent-user.hcl:/vault/config/agent.hcl:ro
       - ./vault/templates:/vault/templates:ro
@@ -572,6 +592,8 @@ services:
       USER_DATABASE_URL_FILE: /run/secrets/user/database_url
       USER_CACHE_URL_FILE: /run/secrets/user/cache_url
       USER_NATS_URL: nats://nats:4222 # B6: the outbox relay; not authenticated until B9
+      USER_CONFIG_DEVICE_URL: http://config:8081 # its own tunables (scope svc-user, stricter-only); on only once the token file below holds a token
+      USER_CONFIG_TOKEN_FILE: /run/secrets/user/config_token # empty until the operator stores config_token in Vault
       USER_OTP_KEY_FILE: /run/secrets/user/otp_key
       USER_TURNSTILE_SECRET_FILE: /run/secrets/user/turnstile_secret
       USER_OTP_BUDGET_PER_HOUR: ${USER_OTP_BUDGET_PER_HOUR:-500} # the code's default; the load tests raise it (infra/README.md "Load tests")
@@ -666,6 +688,7 @@ services:
 
   vault-agent-order:
     <<: *agent
+    healthcheck: *agent-token-health
     volumes:
       - ./vault/agent-order.hcl:/vault/config/agent.hcl:ro
       - ./vault/templates:/vault/templates:ro
@@ -698,6 +721,8 @@ services:
     image: nhabe/order:${NHABE_TAG:-dev}
     environment:
       ORDER_ENV: ${NHABE_ENV:-prod} # the dev override sets dev; user, notification and payment refuse to start outside dev until B7.2/B8.2 providers exist
+      ORDER_CONFIG_DEVICE_URL: http://config:8081 # its own tunables (scope svc-order, shorter-expiry only); on only once the token file below holds a token
+      ORDER_CONFIG_TOKEN_FILE: /run/secrets/order/config_token # empty until the operator stores config_token in Vault
       ORDER_LOG_FORMAT: json
       ORDER_DATABASE_URL_FILE: /run/secrets/order/database_url
       ORDER_NATS_URL: nats://nats:4222 # the outbox relay and the user.deleted consumer; not authenticated until B9
@@ -839,6 +864,63 @@ services:
       content-migrate:
         condition: service_completed_successfully
 
+  vault-agent-config:
+    <<: *agent
+    volumes:
+      - ./vault/agent-config.hcl:/vault/config/agent.hcl:ro
+      - ./vault/templates:/vault/templates:ro
+      - vault_agent_config_auth:/vault/auth:ro # AppRole role_id/secret_id, written by vault.sh setup
+      - config_secrets:/vault/file # rendered output; the entrypoint chowns /vault/file to the vault user
+      - config_migrate_secrets:/vault/logs # the migrator credential, for the config-migrate job only (not the service)
+  config-migrate:
+    <<: *job
+    image: nhabe/config:${NHABE_TAG:-dev}
+    entrypoint: ["/app/migrate"]
+    environment:
+      CONFIG_ENV: ${NHABE_ENV:-prod}
+      CONFIG_MIGRATE_DATABASE_URL_FILE: /run/secrets/migrate/database_url
+    volumes:
+      - config_migrate_secrets:/run/secrets/migrate:ro
+    networks:
+      - data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      vault-agent-config:
+        condition: service_healthy
+
+  config:
+    <<: *go
+    image: nhabe/config:${NHABE_TAG:-dev}
+    environment:
+      CONFIG_ENV: ${NHABE_ENV:-prod} # the dev override sets dev
+      CONFIG_DATABASE_URL_FILE: /run/secrets/config/database_url
+      CONFIG_TRUSTED_CALLERS_FILE: /run/secrets/config/trusted_callers # the gateway's public key
+      CONFIG_USER_ADMIN_JWKS_URL: http://user:8080/.well-known/admin-jwks.json # the keys that verify staff access tokens (B13.1)
+      CONFIG_NATS_URL: nats://nats:4222 # the outbox relay (config.changed); not authenticated until B9
+      CONFIG_DB_MAX_CONNS: "3" # the database allows 6 (05-limits.sh): pool 3 + the relay + the migrate job
+      CONFIG_DEVICE_ADDR: :8081 # the devices' API, from Envoy: the only listener it routes to (the admin service stays on :8080)
+      CONFIG_OTLP_ENDPOINT: http://victoriametrics:8428
+      CONFIG_TRACES_ENDPOINT: http://tempo:4318
+      GOMEMLIMIT: 115MiB # about 90% of mem_limit
+    mem_limit: 128m
+    cpus: 1
+    volumes:
+      - config_secrets:/run/secrets/config:ro
+    networks:
+      - svc
+      - data
+      - devices # Envoy sends /config.v1.ConfigDeviceService/* to :8081 here
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      vault-agent-config:
+        condition: service_healthy
+      config-migrate:
+        condition: service_completed_successfully
+
   vault-agent-notification:
     <<: *agent
     volumes:
@@ -902,7 +984,7 @@ services:
       - vault_agent_tracking_auth:/vault/auth:ro # AppRole role_id/secret_id, written by vault.sh setup
       - tracking_secrets:/vault/file # rendered output; the entrypoint chowns /vault/file to the vault user
     healthcheck:
-      test: ["CMD-SHELL", "test -s /vault/file/pseudonym_key"] # no database credential: the key is its only file
+      test: ["CMD-SHELL", "test -s /vault/file/pseudonym_key -a -e /vault/file/config_token"] # no database credential: the key is its only file (config_token is empty until stored, hence -e)
       interval: 10s
       timeout: 3s
       retries: 6
@@ -924,6 +1006,8 @@ services:
       TRACKING_OTLP_ENDPOINT: http://victoriametrics:8428
       TRACKING_TRACES_ENDPOINT: http://tempo:4318
       TRACKING_API_ADDR: :8080 # POST /api/v1/events, from Envoy
+      TRACKING_CONFIG_DEVICE_URL: http://config:8081 # its own tunables (scope svc-tracking); on only once the token file below holds a token
+      TRACKING_CONFIG_TOKEN_FILE: /run/secrets/tracking/config_token # empty until the operator stores config_token in Vault
       GOMEMLIMIT: 175MiB # about 90% of mem_limit: the event buffer (50000 records) and the rate-limit table are in it
     mem_limit: 192m
     cpus: 1
@@ -942,7 +1026,7 @@ services:
   vault-agent-gateway:
     <<: *agent
     healthcheck:
-      test: ["CMD-SHELL", "test -s /vault/file/cache_url -a -s /vault/file/service_key"]
+      test: ["CMD-SHELL", "test -s /vault/file/cache_url -a -s /vault/file/service_key -a -e /vault/file/config_token"]
       interval: 10s
       timeout: 3s
       retries: 6
@@ -981,6 +1065,9 @@ services:
       GATEWAY_TRACES_ENDPOINT: http://tempo:4318
       GATEWAY_DRAIN_DELAY: 6s # /readyz fails this long before the listeners close: with two gateways Envoy's health check (2 s x 2) takes this one out first; with one, a restart is seconds of 503 either way
       GATEWAY_CONTENT_URL: http://content:8080 # the articles (B8.1)
+      GATEWAY_CONFIG_URL: http://config:8080 # the operators' config on the staff-api (B13.1); empty = those routes off
+      GATEWAY_CONFIG_DEVICE_URL: http://config:8081 # its own tunables (scope svc-gateway); on only once the token file below holds a token
+      GATEWAY_CONFIG_TOKEN_FILE: /run/secrets/gateway/config_token # empty until the operator stores config_token in Vault
       GOMEMLIMIT: 170MiB # about 90% of mem_limit
     mem_limit: 192m
     cpus: 2

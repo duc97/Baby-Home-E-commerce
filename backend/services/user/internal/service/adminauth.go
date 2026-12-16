@@ -34,7 +34,7 @@ type PasskeyStore interface {
 	StepUp(ctx context.Context, userID string, p model.Passkey) error
 }
 
-// KV is the cache calls staff sign-in makes (*cache.Client). Its keys are database-design.md §7.2's
+// KV is the cache calls staff sign-in makes (*cache.Client). Its keys are database-design.html §7.2's
 // admin:* ones; losing any of them only ends a ceremony, a code or a session (fail closed).
 type KV interface {
 	Get(ctx context.Context, key string) ([]byte, bool, error)
@@ -49,10 +49,11 @@ type StaffTokens interface {
 	IssueRoles(userID, sid string, roles []string) (token string, expires time.Time, err error)
 }
 
-// AdminConfig is the relying party: the RP ID and the origins the admin app is served from.
+// AdminConfig is the relying party (the RP ID and the origins the admin app is served from) and the abuse limits, which are required.
 type AdminConfig struct {
-	RPID    string
-	Origins []string
+	RPID     string
+	Origins  []string
+	Tunables func() model.Tunables
 }
 
 // AdminAuth signs staff in with a passkey (B4.6b). A passkey with user verification is two factors
@@ -66,10 +67,14 @@ type AdminAuth struct {
 	wa     *webauthn.WebAuthn
 	clock  func() time.Time
 	log    *slog.Logger
+	tun    func() model.Tunables
 }
 
 // NewAdminAuth checks the relying party configuration.
 func NewAdminAuth(store PasskeyStore, kv KV, codes Codes, tokens StaffTokens, cfg AdminConfig, clock func() time.Time, log *slog.Logger) (*AdminAuth, error) {
+	if cfg.Tunables == nil {
+		return nil, errors.New("admin tunables are required")
+	}
 	wa, err := webauthn.New(&webauthn.Config{
 		RPID: cfg.RPID, RPDisplayName: "Nhà Bé admin", RPOrigins: cfg.Origins,
 		AttestationPreference: protocol.PreferNoAttestation,
@@ -80,7 +85,7 @@ func NewAdminAuth(store PasskeyStore, kv KV, codes Codes, tokens StaffTokens, cf
 	if err != nil {
 		return nil, fmt.Errorf("webauthn: %w", err)
 	}
-	return &AdminAuth{store: store, kv: kv, codes: codes, tokens: tokens, wa: wa, clock: clock, log: log}, nil
+	return &AdminAuth{store: store, kv: kv, codes: codes, tokens: tokens, wa: wa, clock: clock, log: log, tun: cfg.Tunables}, nil
 }
 
 var enrollCodePattern = regexp.MustCompile(`^[A-Z2-7]{26}$`)

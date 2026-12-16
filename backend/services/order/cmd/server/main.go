@@ -1,5 +1,5 @@
 // Command server is the order service: orders, checkout and the Idempotency-Key. main only wires
-// go-common's pieces together; it holds no business logic (docs/backend-plan.md §10.1).
+// go-common's pieces together; it holds no business logic (docs/backend-plan.html §10.1).
 //
 //	server                     run
 //	server -print-env-example  print every ORDER_* variable (write it to .env.example)
@@ -24,6 +24,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/authn"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/config"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/consume"
+	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/dynconfig"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/health"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/natsjs"
@@ -34,6 +35,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/order/v1/orderv1connect"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/catalog"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/handler"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/model"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/payment"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/repository"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/service"
@@ -109,6 +111,19 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		return err
 	}
 	probes := health.New(logger, cfg.ReadyTimeout, postgres.Check(pool))
+	tun, err := dynconfig.New(dynconfig.Options[model.Tunables]{
+		Service: serviceName, URL: cfg.ConfigDeviceURL, TokenFile: cfg.ConfigToken, DeviceID: cfg.ConfigDeviceID, Defaults: model.DefaultTunables(),
+		Validate: model.Tunables.Validate, Logger: logger,
+	})
+	if err == nil {
+		err = tun.Start(ctx)
+	}
+	if err != nil {
+		pool.Close()
+		_ = apiLn.Close()
+		_ = adminLn.Close()
+		return err
+	}
 	api := http.NewServeMux()
 	keysCtx, stopKeys := context.WithCancel(ctx)
 	shoppers := authn.NewVerifier(keysCtx, authn.VerifierConfig{URL: cfg.UserJWKSURL, Logger: logging.Component(logger, "jwks")})
@@ -119,7 +134,7 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		catalogClient,
 		user.New(h2c, cfg.UserURL, cfg.UserTimeout, connect.WithInterceptors(signer.To("user"))),
 		payment.New(h2c, cfg.PaymentURL, cfg.PaymentTimeout, connect.WithInterceptors(signer.To("payment"))),
-		logging.Component(logger, "service"))
+		logging.Component(logger, "service"), tun.Get)
 	// The service token first (who may call), then the shopper's forwarded token (for whom).
 	srv := handler.NewServer(orders, logger)
 	rpcPath, rpcHandler := orderv1connect.NewOrderServiceHandler(srv,

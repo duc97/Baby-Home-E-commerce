@@ -23,6 +23,17 @@ spec:
     - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}}]
       ports: [{port: http}, {port: staff}]
 ---
+# The CV devices reach config through Envoy: its device port only, never the admin service on http.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: from-edge-devices}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: config}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}}]
+      ports: [{port: device}]
+---
 # The storefront renders by calling the gateway, and reads the edge secret from Vault.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -56,10 +67,10 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from: [{podSelector: {matchLabels: {tier: app}}}]
-      ports: [{port: http}]
+      ports: [{port: http}, {port: device}] # device: only config has it, its devices' API (the services read their own tunables there)
   egress:
     - to: [{podSelector: {matchLabels: {tier: app}}}]
-      ports: [{port: 8080}]
+      ports: [{port: 8080}, {port: 8081}]
     - to: [{podSelector: {matchLabels: {tier: data}}}]
       ports: [{port: 5432}, {port: 4222}, {port: 6379}, {port: 4242}]
     - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kafka}}}]

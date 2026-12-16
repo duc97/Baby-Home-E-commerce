@@ -24,6 +24,7 @@ type spyAdmin struct {
 	sku                     *model.NewSku
 	receipt                 []model.ReceiptLine
 	calls                   int
+	price                   model.PriceChange
 }
 
 func (s *spyAdmin) CreateProduct(_ context.Context, _ uuid.UUID, p model.NewProduct) (model.AdminProduct, error) {
@@ -74,7 +75,7 @@ func labels(en string) map[model.Locale]string { return map[model.Locale]string{
 func TestAdminCreateIsValidatedAndDefaulted(t *testing.T) {
 	ctx, actor := context.Background(), uuid.New()
 	spy := &spyAdmin{}
-	svc := service.NewAdmin(spy)
+	svc := service.NewAdmin(spy, model.DefaultTunables)
 	if _, err := svc.CreateProduct(ctx, actor, validProduct()); err != nil {
 		t.Fatal(err)
 	}
@@ -148,8 +149,9 @@ func TestAdminCreateIsValidatedAndDefaulted(t *testing.T) {
 	}
 }
 
-func (s *spyAdmin) SetSkuPrice(context.Context, uuid.UUID, string, string, int32, model.PriceChange) (model.AdminProduct, error) {
+func (s *spyAdmin) SetSkuPrice(_ context.Context, _ uuid.UUID, _, _ string, _ int32, p model.PriceChange) (model.AdminProduct, error) {
 	s.calls++
+	s.price = p
 	return model.AdminProduct{}, nil
 }
 
@@ -181,7 +183,7 @@ func TestAdminPriceScheduleAndBundleWritesAreValidated(t *testing.T) {
 	ctx, actor, id := context.Background(), uuid.New(), uuid.NewString()
 	other := uuid.NewString()
 	spy := &spyAdmin{}
-	svc := service.NewAdmin(spy)
+	svc := service.NewAdmin(spy, model.DefaultTunables)
 	soon, day := time.Now().Add(time.Hour), 24*time.Hour
 	camp := model.Campaign{Price: 50, Start: soon, End: soon.Add(day)}
 	for name, p := range map[string]model.PriceChange{
@@ -264,7 +266,7 @@ func (s *spyAdmin) AdjustStock(context.Context, uuid.UUID, string, string, []mod
 func TestAdminStockWritesAreValidated(t *testing.T) {
 	ctx, actor, id, other := context.Background(), uuid.New(), uuid.NewString(), uuid.NewString()
 	spy := &spyAdmin{}
-	svc := service.NewAdmin(spy)
+	svc := service.NewAdmin(spy, model.DefaultTunables)
 	day := func(n int) string {
 		return time.Now().In(time.FixedZone("ICT", 7*3600)).AddDate(0, 0, n).Format("2006-01-02")
 	}
@@ -331,7 +333,7 @@ func TestAdminStockWritesAreValidated(t *testing.T) {
 func TestAdminWritesAreValidated(t *testing.T) {
 	ctx, actor, id := context.Background(), uuid.New(), uuid.NewString()
 	spy := &spyAdmin{}
-	svc := service.NewAdmin(spy)
+	svc := service.NewAdmin(spy, model.DefaultTunables)
 	sku := model.NewSku{Code: "A-1", Price: 100, WeightGrams: 10}
 	fail := map[string]error{}
 	rec := func(name string, err error) { fail[name] = err }
@@ -388,5 +390,19 @@ func TestAdminWritesAreValidated(t *testing.T) {
 	}
 	if _, err := svc.AddSku(ctx, actor, id, 0, model.NewSku{ValueIDs: []string{strings.ToUpper(id)}, Code: "A", Barcode: "12345678", Price: 5, CompareAt: 6, WeightGrams: 1}); err != nil || spy.sku.ValueIDs[0] != id {
 		t.Errorf("add sku: %v %+v", err, spy.sku)
+	}
+}
+
+// The rise guard is the tunable's at every call, the default (50) without one, and a caller cannot set it.
+func TestAdminPriceRiseGuardFollowsTheTunables(t *testing.T) {
+	ctx, actor, id, sku := context.Background(), uuid.New(), uuid.NewString(), uuid.NewString()
+	spy, tun := &spyAdmin{}, model.DefaultTunables()
+	svc := service.NewAdmin(spy, func() model.Tunables { return tun })
+	if _, err := svc.SetSkuPrice(ctx, actor, id, sku, 0, model.PriceChange{Price: 100, MaxRisePct: 900}); err != nil || spy.price.MaxRisePct != 50 {
+		t.Fatalf("default: %v, %d", err, spy.price.MaxRisePct)
+	}
+	tun.MaxPriceRisePct = 20
+	if _, err := svc.SetSkuPrice(ctx, actor, id, sku, 0, model.PriceChange{Price: 100}); err != nil || spy.price.MaxRisePct != 20 {
+		t.Fatalf("tuned: %v, %d", err, spy.price.MaxRisePct)
 	}
 }

@@ -173,6 +173,31 @@ static_resources:
                                 - entries: [{key: masked_remote_address}]
                                   token_bucket: {max_tokens: 1000, tokens_per_fill: 500, fill_interval: 1s}
                               max_dynamic_descriptors: 100000
+                        # The CV edge devices' config API (B13.1): the Connect protocol over POST, only the device service and only to config's
+                        # device listener (:8081), so no admin procedure is reachable from here. The device's own Authorization and X-Device-Id
+                        # go through; a client's X-Edge-Secret does not. One bucket per address (a site's devices share its NAT: 50/s, burst 300 assumes a few dozen devices polling about once a minute, so size it again with the real fleet): the per-device
+                        # limit needs a global rate-limit service, which does not exist. No retry: a device retries on its own schedule.
+                        - match:
+                            prefix: /config.v1.ConfigDeviceService/
+                            headers: [{name: ":method", string_match: {exact: POST}}]
+                          route:
+                            cluster: config
+                            timeout: 10s
+                            idle_timeout: 10s
+                            rate_limits:
+                              - actions: [{masked_remote_address: {v6_prefix_mask_len: 64}}]
+                          request_headers_to_remove: [x-edge-secret, x-staff-token, x-user-token, x-service-token, traceparent, tracestate]
+                          typed_per_filter_config:
+                            envoy.filters.http.local_ratelimit:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.local_ratelimit.v3.LocalRateLimit
+                              stat_prefix: edge_rl
+                              token_bucket: {max_tokens: 100000, tokens_per_fill: 100000, fill_interval: 1s}
+                              filter_enabled: {default_value: {numerator: 100, denominator: HUNDRED}}
+                              filter_enforced: {default_value: {numerator: 100, denominator: HUNDRED}}
+                              descriptors:
+                                - entries: [{key: masked_remote_address}]
+                                  token_bucket: {max_tokens: 300, tokens_per_fill: 50, fill_interval: 1s}
+                              max_dynamic_descriptors: 100000
                         - match: {path_separated_prefix: /api}
                           route:
                             cluster: gateway
@@ -307,6 +332,27 @@ static_resources:
           - lb_endpoints:
               - endpoint:
                   address: {socket_address: {address: tracking, port_value: 8080}}
+                  health_check_config: {port_value: 9090} # the ops port, where /readyz is
+    - name: config
+      type: STRICT_DNS
+      dns_refresh_rate: 2s
+      connect_timeout: 2s
+      circuit_breakers:
+        thresholds: [{max_connections: 256, max_pending_requests: 128, max_requests: 512}]
+      health_checks:
+        - timeout: 1s
+          interval: 2s
+          no_traffic_interval: 2s
+          unhealthy_interval: 2s
+          unhealthy_threshold: 2
+          healthy_threshold: 1
+          http_health_check: {path: /readyz}
+      load_assignment:
+        cluster_name: config
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address: {socket_address: {address: config, port_value: 8081}}
                   health_check_config: {port_value: 9090} # the ops port, where /readyz is
     - name: storefront
       type: STRICT_DNS

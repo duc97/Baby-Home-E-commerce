@@ -1,6 +1,6 @@
 // Package authn is every JWT in the system: the access tokens `user` signs for shoppers and the
 // gateway verifies (EdDSA, published as a JWKS), and the short service tokens one service sends
-// another (docs/backend-plan.md §6.1). It is the only package that imports golang-jwt (depguard),
+// another (docs/backend-plan.html §6.1). It is the only package that imports golang-jwt (depguard),
 // so the algorithm pinning and the claim checks live in one place.
 //
 // The two kinds never validate as each other: they have different issuers and audiences, and

@@ -1204,7 +1204,7 @@ ALTER TABLE "public"."sku_price_schedules" VALIDATE CONSTRAINT "sku_price_schedu
 
 /*
 Hand-added: pg-schema-diff silently ignores EXCLUDE constraints (neither generated nor
-diffed). Two schedules of one SKU must not overlap in time (database-design.md §2.2).
+diffed). Two schedules of one SKU must not overlap in time (database-design.html §2.2).
 Unnamed on purpose, as in the schema file, so Postgres gives it the same name both ways.
 */
 SET SESSION statement_timeout = 3000;

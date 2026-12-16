@@ -6,7 +6,7 @@ set -euo pipefail
 # A login only where DEV_DB_PASSWORD is set (the dev override sets it; production leaves it empty). Otherwise these roles are groups: the
 # only logins are Vault's `v-...` users, members of <svc>_app and <svc>_migrator.
 login="NOLOGIN"; [ -z "${DEV_DB_PASSWORD:-}" ] || login="LOGIN PASSWORD '${DEV_DB_PASSWORD}'"
-services=(catalog user cart order payment content notification)
+services=(catalog user cart order payment content notification config)
 
 # Idempotent: the Kubernetes pg-init Job (infra/k8s) runs every script here again on each change.
 for svc in "${services[@]}"; do

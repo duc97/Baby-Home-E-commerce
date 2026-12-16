@@ -68,7 +68,7 @@ message Voucher {
   bool is_public = 12;
   int32 assigned_count = 13;
   // Only in the answer to CreateVoucher and SetVoucherUsageLimit, when the change is over the approval thresholds: nothing changed, the
-  // request waits for another ADMIN (docs/admin-security-plan.md P3b). Only this field is set then.
+  // request waits for another ADMIN (docs/admin-security-plan.html P3b). Only this field is set then.
   string pending_id = 14;
 }
 
@@ -310,7 +310,7 @@ service OrderAdminService {
   // One order with what packing and support need: lines, recipient name, status history, the live shipment. The phone
   // and the address come masked (phone: first 4 and last 3 characters; address: the last part only).
   rpc GetOrder(GetOrderRequest) returns (GetOrderResponse);
-  // The recipient's name, phone and address in full, as a pii.reveal audit row (docs/admin-security-plan.md P2b).
+  // The recipient's name, phone and address in full, as a pii.reveal audit row (docs/admin-security-plan.html P2b).
   rpc GetOrderContact(GetOrderContactRequest) returns (GetOrderContactResponse);
   // Records a carrier's statement of the COD cash it collected (the staff typed it in from the carrier's file): each
   // line is a waybill and the cash collected for it. A line that is not a delivered COD order's live waybill rejects the

@@ -1,5 +1,5 @@
 // Package cachetest starts throwaway cache servers for tests: every test of code that runs on
-// the cache runs once per server, so "Redis or Dragonfly" stays true (docs/backend-plan.md §4.4).
+// the cache runs once per server, so "Redis or Dragonfly" stays true (docs/backend-plan.html §4.4).
 package cachetest
 
 import (

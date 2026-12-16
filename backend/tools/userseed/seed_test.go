@@ -79,7 +79,7 @@ func TestSeedFillsTheSchemaAndIsIdempotent(t *testing.T) {
 			t.Errorf("%s: %d, want %d", what, got, tc.want)
 		}
 	}
-	// "latest row per purpose wins" is how consent is read (database-design.md §3)
+	// "latest row per purpose wins" is how consent is read (database-design.html §3)
 	if n := count(t, conn, `SELECT count(*) FROM (SELECT DISTINCT ON (user_id, purpose) user_id FROM user_consents ORDER BY user_id, purpose, created_at DESC) x`); n == 0 {
 		t.Error("no consent can be read back")
 	}

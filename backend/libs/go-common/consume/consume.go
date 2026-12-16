@@ -1,5 +1,5 @@
 // Package consume runs a durable JetStream consumer whose effect happens at most once per event
-// (docs/backend-plan.md §5.3-5.4): the event id goes into processed_events in the same transaction
+// (docs/backend-plan.html §5.3-5.4): the event id goes into processed_events in the same transaction
 // as the handler's writes, so a redelivery finds it and only acknowledges. Events are processed one
 // at a time and a handler must not rely on their order: when the state is not ready for an event
 // it returns RetryAfter and the event comes back later.

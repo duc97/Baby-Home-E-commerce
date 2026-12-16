@@ -1,5 +1,5 @@
 // Command server is the catalog service. main only wires go-common's pieces together;
-// it holds no business logic (docs/backend-plan.md §10.1).
+// it holds no business logic (docs/backend-plan.html §10.1).
 //
 //	server                     run
 //	server -print-env-example  print every CATALOG_* variable (write it to .env.example)
@@ -25,6 +25,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/cache"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/config"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/consume"
+	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/dynconfig"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/health"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/natsjs"
@@ -34,6 +35,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/telemetry"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/catalog/v1/catalogv1connect"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/handler"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/model"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/order"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/repository"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/service"
@@ -123,10 +125,24 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		return err
 	}
 
-	// Not the cache: catalog stays ready without it (docs/database-design.md §7.1).
+	// Not the cache: catalog stays ready without it (docs/database-design.html §7.1).
 	probes := health.New(logger, cfg.ReadyTimeout, postgres.Check(pool))
 	// The only place that knows all three layers: repository → service → handler.
-	products := repository.NewCachedProducts(repository.NewProducts(pool), productCache, logging.Component(logger, "cache"))
+	tun, err := dynconfig.New(dynconfig.Options[model.Tunables]{
+		Service: serviceName, URL: cfg.ConfigDeviceURL, TokenFile: cfg.ConfigToken, DeviceID: cfg.ConfigDeviceID, Defaults: model.DefaultTunables(), Logger: logger,
+		Validate: func(t model.Tunables) error { return t.Validate(int(cfg.DBMaxConns)) },
+	})
+	if err == nil {
+		err = tun.Start(ctx)
+	}
+	if err != nil {
+		pool.Close()
+		_ = productCache.Close()
+		_ = apiLn.Close()
+		_ = adminLn.Close()
+		return err
+	}
+	products := repository.NewCachedProducts(repository.NewProducts(pool), productCache, logging.Component(logger, "cache")).WithTunables(tun.Get)
 	catalog := service.NewCatalog(service.Repositories{
 		Products:   products,
 		Categories: repository.NewCategories(pool),
@@ -134,7 +150,7 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		Inventory:  repository.NewInventory(pool),
 		Listing:    repository.NewListing(pool, products.Invalidate),
 		Flash:      repository.NewFlash(pool, products),
-	}, time.Now)
+	}, time.Now).WithTunables(tun.Get)
 	api := http.NewServeMux()
 	api.HandleFunc("GET /v1/ping", handler.Ping)
 	// gRPC, gRPC-Web and the Connect protocol, all on the API port.
@@ -204,7 +220,7 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		}, logging.Component(logger, "events"))
 	})
 	adminPath, adminHandler := catalogv1connect.NewCatalogAdminServiceHandler(
-		handler.NewAdminServer(service.NewAdmin(adminRepo), logger), connect.WithInterceptors(serviceAuth, authn.RequireRole(adminVerifier, "ADMIN")))
+		handler.NewAdminServer(service.NewAdmin(adminRepo, tun.Get), logger), connect.WithInterceptors(serviceAuth, authn.RequireRole(adminVerifier, "ADMIN")))
 	api.Handle(adminPath, adminHandler)
 	moderationPath, moderationHandler := catalogv1connect.NewReviewAdminServiceHandler(reviewServer, connect.WithInterceptors(serviceAuth, authn.RequireRole(adminVerifier, "ADMIN")))
 	api.Handle(moderationPath, moderationHandler)

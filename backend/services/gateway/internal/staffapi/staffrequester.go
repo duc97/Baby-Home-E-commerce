@@ -9,7 +9,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/user"
 )
 
-// requesterHoldsAdmin refuses to approve a request whose requester has lost ADMIN since filing it (docs/admin-security-plan.md
+// requesterHoldsAdmin refuses to approve a request whose requester has lost ADMIN since filing it (docs/admin-security-plan.html
 // P3b): catalog and order cannot see roles, and the user.role_revoked event voids such a request only a minute later. requester
 // returns who filed request id ("" when there is no such request: the approval itself then answers NOT_FOUND). A LOCKED
 // account still lists its roles, so that case is not covered here.

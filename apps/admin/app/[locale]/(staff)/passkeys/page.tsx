@@ -13,7 +13,7 @@ type Passkey = {
   backupState: boolean;
 };
 
-// The signed-in account's own passkeys (docs/admin-security-plan.md P4). The server refuses to revoke the last one.
+// The signed-in account's own passkeys (docs/admin-security-plan.html P4). The server refuses to revoke the last one.
 export default function PasskeysPage() {
   const t = useTranslations("passkeys");
   const locale = useLocale();

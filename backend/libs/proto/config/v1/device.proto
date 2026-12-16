@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package config.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ConfigDeviceService is the edge device's side of config (the config cache library of a CV process): which version is
+// current, the payload of a version, and what the device has applied. The device calls it directly (not through the
+// gateway) with its own credential from ConfigAdminService.RegisterDevice: `X-Device-Id: <device id>` and
+// `Authorization: Bearer <token>`. The credential is bound to ONE scope: scope_id in a request may be left empty, and any
+// other scope is NOT_FOUND (it never says whether that scope exists). ReportApplied is recorded under the authenticated
+// device id and scope; device_id and scope_id in its message are ignored.
+//
+// Errors (connect codes): UNAUTHENTICATED a missing, malformed, unknown or revoked credential (one answer for all);
+// INVALID_ARGUMENT a version below 0, an unknown status, or (ReportApplied) a version the scope never had; NOT_FOUND the
+// scope has no config yet, that version does not exist, or the request names another scope.
+service ConfigDeviceService {
+  // GetHead is the cheap poll: the current version and its schema version, no payload. The device compares the version
+  // with the one it runs; any difference means fetch (a database restore can make the head LOWER than the device's).
+  rpc GetHead(GetHeadRequest) returns (GetHeadResponse);
+  // GetConfig returns the payload of one version of a scope; version 0 is the current one.
+  rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
+  // ReportApplied records what the device runs: its latest state per (device, scope), overwritten by each report.
+  rpc ReportApplied(ReportAppliedRequest) returns (ReportAppliedResponse);
+}
+
+// Config is one version of the configuration of a scope.
+message Config {
+  string scope_id = 1;
+  int64 version = 2;
+  // The shape of the payload; a device that does not understand it must keep its old config and report REJECTED.
+  int32 schema_version = 3;
+  // The configuration: a JSON object, at most 256 KiB. Credentials are never in it (a secretRef names them).
+  bytes payload = 4;
+  string comment = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+enum AppliedStatus {
+  APPLIED_STATUS_UNSPECIFIED = 0;
+  // The device runs this version.
+  APPLIED_STATUS_APPLIED = 1;
+  // The device kept its old config: the payload did not validate on the device, or its schema is newer than the device's.
+  APPLIED_STATUS_REJECTED = 2;
+  // A key that needs a restart changed: nothing was swapped, the new version waits for the next controlled restart.
+  APPLIED_STATUS_PENDING_RESTART = 3;
+}
+
+message GetHeadRequest {
+  string scope_id = 1;
+}
+
+message GetHeadResponse {
+  int64 version = 1;
+  int32 schema_version = 2;
+}
+
+message GetConfigRequest {
+  string scope_id = 1;
+  // 0 is the current version.
+  int64 version = 2;
+}
+
+message GetConfigResponse {
+  Config config = 1;
+}
+
+message ReportAppliedRequest {
+  // A report is the credential's own: the device id is never taken from the message.
+  reserved 1;
+  reserved "device_id";
+  // Optional: the credential's scope is used; naming another one is refused (NOT_FOUND).
+  string scope_id = 2;
+  // The version the status is about; it must exist.
+  int64 version = 3;
+  // The highest schema_version this device build understands: a write above the lowest one of a scope is refused.
+  int32 schema_max = 4;
+  AppliedStatus status = 5;
+  // Why, for REJECTED; at most 500 characters (longer is cut). Never a credential or a camera address.
+  string error = 6;
+}
+
+message ReportAppliedResponse {}

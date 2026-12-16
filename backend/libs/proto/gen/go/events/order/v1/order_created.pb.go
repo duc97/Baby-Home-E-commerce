@@ -23,7 +23,7 @@ const (
 )
 
 // OrderCreated is published (outbox event type "order.created", aggregate "order") when an order is
-// placed, in the transaction that writes it (docs/database-design.md §8). It holds ids and amounts
+// placed, in the transaction that writes it (docs/database-design.html §8). It holds ids and amounts
 // only, never the shopper's name, phone or address, and not even their id: a consumer asks `order`.
 type OrderCreated struct {
 	state protoimpl.MessageState `protogen:"open.v1"`

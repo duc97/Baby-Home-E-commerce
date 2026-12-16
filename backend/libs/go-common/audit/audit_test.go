@@ -13,7 +13,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging"
 )
 
-// The table as docs/database-design.md §1.1 has it.
+// The table as docs/database-design.html §1.1 has it.
 const ddl = `CREATE TABLE admin_audit_log (
   id uuid PRIMARY KEY, actor_user_id uuid NOT NULL, action text NOT NULL, entity_type text NOT NULL, entity_id text NOT NULL,
   before jsonb, after jsonb, request_id text, created_at timestamptz NOT NULL DEFAULT now())`

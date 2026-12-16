@@ -2,7 +2,7 @@ package model
 
 import "errors"
 
-// Inventory errors (docs/database-design.md §2.4). The callers' reactions are in backend-plan.md §5.1.
+// Inventory errors (docs/database-design.html §2.4). The callers' reactions are in backend-plan.html §5.1.
 var (
 	ErrOutOfStock         = errors.New("out of stock")        // not enough unreserved (Reserve) or unexpired (Commit) stock; nothing changed
 	ErrReservationExpired = errors.New("reservation expired") // Commit on an order whose reservation was released; Reserve again

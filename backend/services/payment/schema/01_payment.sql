@@ -1,4 +1,4 @@
--- Desired schema of `payment`, B6.5: payments and refunds, verbatim from §6.1 of docs/database-design.md (the
+-- Desired schema of `payment`, B6.5: payments and refunds, verbatim from §6.1 of docs/database-design.html (the
 -- source of truth; change both in the same PR). COD settlement and reconciliation arrive with B7.3+.
 
 CREATE TABLE payments (
@@ -15,7 +15,7 @@ CREATE TABLE payments (
   provider_txn_ref        text,                    -- mã mình gửi cổng (vnp_TxnRef) — cổng trả lại trong IPN
   provider_transaction_no text,                    -- mã giao dịch phía cổng
   provider_transaction_date timestamptz,           -- ngày giao dịch phía cổng: querydr và hoàn tiền của VNPay cần cả hai
-  expires_at              timestamptz,             -- hạn thanh toán ở cổng: 10 phút (backend-plan.md §5.1)
+  expires_at              timestamptz,             -- hạn thanh toán ở cổng: 10 phút (backend-plan.html §5.1)
   succeeded_at            timestamptz,
   version                 int NOT NULL DEFAULT 0,
   created_at              timestamptz NOT NULL DEFAULT now(),
@@ -46,7 +46,7 @@ CREATE TABLE provider_callbacks (
   payment_id      uuid REFERENCES payments(id),    -- NULL nếu không khớp giao dịch nào
   payload         jsonb NOT NULL,
   signature_valid boolean NOT NULL,
-  amount_matches  boolean,                         -- vnp_Amount = amount × 100 (backend-plan.md §5.6)
+  amount_matches  boolean,                         -- vnp_Amount = amount × 100 (backend-plan.html §5.6)
   received_at     timestamptz NOT NULL DEFAULT now(),
   processed_at    timestamptz
 );
@@ -71,7 +71,7 @@ CREATE INDEX refunds_payment_idx ON refunds (payment_id);
 --   UPDATE payments SET refunded_total = refunded_total + $amount WHERE id = $p   (CHECK chặn vượt amount)
 -- Refund FAILED → trả lại refunded_total. Trạng thái hoàn tiền nằm ở bảng refunds, không lặp lại trong payments.status.
 
--- Đối soát tiền thu hộ COD với nhà vận chuyển (backend-plan.md §5.9). Cộng dồn theo đơn: một đơn có thể nằm trong nhiều
+-- Đối soát tiền thu hộ COD với nhà vận chuyển (backend-plan.html §5.9). Cộng dồn theo đơn: một đơn có thể nằm trong nhiều
 -- bảng kê (hãng trả thiếu rồi bù), đủ tiền thì COD_COLLECTED, thừa hoặc trùng thì báo OVERPAID.
 CREATE TABLE cod_settlements (
   id            uuid PRIMARY KEY,

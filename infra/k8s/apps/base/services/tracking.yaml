@@ -15,6 +15,8 @@ spec:
         vault.hashicorp.com/role: tracking
         vault.hashicorp.com/agent-inject-secret-pseudonym_key: secret/data/tracking
         vault.hashicorp.com/agent-inject-template-file-pseudonym_key: /vault/custom/tracking-pseudonym-key.ctmpl
+        vault.hashicorp.com/agent-inject-secret-config_token: secret/data/tracking
+        vault.hashicorp.com/agent-inject-template-file-config_token: /vault/custom/tracking-config-token.ctmpl
     spec:
       serviceAccountName: tracking
       containers:
@@ -22,6 +24,7 @@ spec:
           image: nhabe/tracking
           env:
             - {name: TRACKING_PSEUDONYM_KEY_FILE, value: /vault/secrets/pseudonym_key}
+            - {name: TRACKING_CONFIG_TOKEN_FILE, value: /vault/secrets/config_token} # empty until the operator stores config_token in Vault
             - {name: GOMEMLIMIT, value: 175MiB} # the 50000-record event buffer lives in it
           envFrom: [{prefix: TRACKING_, configMapRef: {name: nhabe-env}}]
           resources: {requests: {cpu: 100m, memory: 192Mi}, limits: {memory: 192Mi}}

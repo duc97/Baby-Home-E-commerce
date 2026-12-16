@@ -13,7 +13,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/rest"
 )
 
-// FrozenFlag is the Unleash flag that pauses every staff write (docs/admin-security-plan.md P6): on when an admin account
+// FrozenFlag is the Unleash flag that pauses every staff write (docs/admin-security-plan.html P6): on when an admin account
 // is suspected taken over. Off or absent is normal operation; reads and sign-in/out keep working for the investigation.
 const FrozenFlag = "admin_writes_frozen"
 
@@ -22,7 +22,7 @@ type Flags interface {
 	Enabled(ctx context.Context, name string, def bool) bool
 }
 
-// StaffWrites wraps the staff-api mux: while the freeze flag is on a POST or PATCH is 503 ADMIN_FROZEN, and every write is
+// StaffWrites wraps the staff-api mux: while the freeze flag is on a POST, PUT or PATCH is 503 ADMIN_FROZEN, and every write is
 // counted in staff_write_total{route,status} (the route pattern, never the path). The calls in exemptFromFreeze are not writes here. It also reports the flag as the gauge admin_writes_frozen, for the alert.
 func StaffWrites(f Flags, next http.Handler) http.Handler {
 	_, _ = otel.Meter("gateway").Int64ObservableGauge("admin_writes_frozen", metric.WithInt64Callback(func(ctx context.Context, o metric.Int64Observer) error {
@@ -34,7 +34,7 @@ func StaffWrites(f Flags, next http.Handler) http.Handler {
 		return nil
 	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if (r.Method != http.MethodPost && r.Method != http.MethodPatch) || exemptFromFreeze(r.URL.Path) {
+		if (r.Method != http.MethodPost && r.Method != http.MethodPut && r.Method != http.MethodPatch) || exemptFromFreeze(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}

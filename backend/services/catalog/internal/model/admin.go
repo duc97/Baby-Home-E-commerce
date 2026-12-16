@@ -99,11 +99,12 @@ type SkuPatch struct {
 	SortOrder     *int32
 }
 
-// PriceChange is a SKU's new regular price; CompareAt 0 clears it. Confirm lets a change of more than half through.
+// PriceChange is a SKU's new regular price; CompareAt 0 clears it. Confirm lets a rise of more than MaxRisePct percent through.
 type PriceChange struct {
 	Price, CompareAt int64
 	Confirm          bool
-	Approved         bool // set by the approval of a drop of more than half, never from a request
+	MaxRisePct       int64 // set by the service from its tunables, never from a request
+	Approved         bool  // set by the approval of a drop of more than half, never from a request
 }
 
 // PendingPrice is a drop of more than half that waits for a second ADMIN (P3b).

@@ -5,7 +5,7 @@
 # rotates it: only Vault knows it then. Idempotent: also applied by hand to clusters created before this file.
 set -euo pipefail
 
-services=(catalog user cart order payment content notification)
+services=(catalog user cart order payment content notification config)
 
 grants=""
 for svc in "${services[@]}"; do

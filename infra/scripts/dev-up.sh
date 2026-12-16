@@ -14,7 +14,7 @@ set -euo pipefail
 
 INFRA="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ROOT="$(dirname "$INFRA")"
-SERVICES=(catalog gateway user cart order payment content notification)
+SERVICES=(catalog gateway user cart order payment content notification config)
 DB_PASSWORD="${DEV_DB_PASSWORD:-dev_only}"
 BAZELISK="$(command -v bazelisk || echo "$HOME/go/bin/bazelisk")"
 build=1 seed=1

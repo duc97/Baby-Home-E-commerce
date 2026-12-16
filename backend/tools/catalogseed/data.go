@@ -253,7 +253,7 @@ func (p product) validate(brands, cats map[string]bool) error {
 	return errors.Join(errs...)
 }
 
-// checkNames enforces the translation rule (docs/database-design.md §2.3): the en name is
+// checkNames enforces the translation rule (docs/database-design.html §2.3): the en name is
 // required, the vi one optional; a name that is given must fit the schema (≤ 200, the
 // products limit — categories allow 120, which no seed name comes near) and slugify.
 func checkNames(en, vi string) error {

@@ -21,7 +21,7 @@ const (
 	batch     = 100
 )
 
-// Relay publishes the unsent outbox rows to JetStream (docs/backend-plan.md §5.4). Only one relay
+// Relay publishes the unsent outbox rows to JetStream (docs/backend-plan.html §5.4). Only one relay
 // per database publishes: the one holding an advisory lock on a connection of its own, out of the
 // pool. It sends rows one at a time, in id order (not commit order: a row that commits late goes out late), and marks a row only after JetStream acknowledged
 // it, so a failure leaves that row and everything after it for the next try, in order. Delivery is

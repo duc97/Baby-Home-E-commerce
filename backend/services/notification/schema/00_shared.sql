@@ -1,7 +1,7 @@
--- The shared infrastructure tables notification needs (docs/database-design.md §1.1, the source of truth: change both in the same PR).
+-- The shared infrastructure tables notification needs (docs/database-design.html §1.1, the source of truth: change both in the same PR).
 -- No outbox: notification publishes no events; no admin_audit_log: it has no staff API.
 
--- Chống xử lý trùng phía consumer (backend-plan.md §5.3)
+-- Chống xử lý trùng phía consumer (backend-plan.html §5.3)
 CREATE TABLE processed_events (
   consumer     text        NOT NULL,             -- 'cart.order-confirmed'
   event_id     uuid        NOT NULL,

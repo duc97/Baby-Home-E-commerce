@@ -1,5 +1,5 @@
 // Package csrf signs and checks the CSRF token of a cookie-authenticated browser session
-// (docs/backend-steps.md B4.4).
+// (docs/backend-steps.html B4.4).
 //
 // The token is nonce + "." + HMAC(key, "csrf\x00" + sid + "\x00" + nonce), where sid is the
 // session id in the HttpOnly access token. The __Host-csrf cookie only delivers the token to page

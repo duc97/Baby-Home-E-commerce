@@ -1,4 +1,4 @@
-// Package telemetry pushes RED metrics and sampled traces (docs/backend-plan.md §8) over OTLP.
+// Package telemetry pushes RED metrics and sampled traces (docs/backend-plan.html §8) over OTLP.
 package telemetry
 
 import (

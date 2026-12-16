@@ -1,4 +1,4 @@
--- docs/database-design.md §6.2 is the source of truth: change both in the same PR.
+-- docs/database-design.html §6.2 is the source of truth: change both in the same PR.
 
 CREATE TABLE authors (
   id   uuid PRIMARY KEY,

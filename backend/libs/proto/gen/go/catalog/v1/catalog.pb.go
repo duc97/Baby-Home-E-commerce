@@ -711,7 +711,7 @@ type SkuPrice struct {
 	// returned so carts can explain why.
 	IsActive  bool   `protobuf:"varint,7,opt,name=is_active,json=isActive,proto3" json:"is_active,omitempty"`
 	ProductId string `protobuf:"bytes,8,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
-	// Formula for children under 24 months (backend-plan.md §13): never discounted — schedules
+	// Formula for children under 24 months (backend-plan.html §13): never discounted — schedules
 	// are ignored — and no voucher, points or gift may apply. order snapshots it on order_items.
 	PromotionRestricted bool `protobuf:"varint,9,opt,name=promotion_restricted,json=promotionRestricted,proto3" json:"promotion_restricted,omitempty"`
 	// The flash sale / campaign id when source is FLASH_SALE or CAMPAIGN, else empty. A

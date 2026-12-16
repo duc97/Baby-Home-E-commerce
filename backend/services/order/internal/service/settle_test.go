@@ -2,6 +2,8 @@ package service_test
 
 import (
 	"errors"
+	"io"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -9,6 +11,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/model"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/repository"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/order/internal/service"
 )
 
 // createWith places an order by method under key and returns what the shopper is told.
@@ -86,6 +90,7 @@ func TestSettlingAnOrder(t *testing.T) {
 		"an online order waits, and its payment confirms it once":                           onlineSucceeds,
 		"a failed payment cancels the order and releases the stock":                         paymentFails,
 		"the expiry job cancels what is unpaid, settles what is paid, leaves what is young": expiry,
+		"a shorter expiry cancels the unpaid sooner and never what is paid":                 shorterExpiry,
 		"money that arrives after the cancel is refunded, the order stays":                  lateMoney,
 		"a hold that ran out is taken again before the stock is sold":                       holdExpired,
 		"stock that is gone cancels the order and refunds the payment":                      noStock,
@@ -167,6 +172,27 @@ func expiry(t *testing.T, e *env) {
 		t.Errorf("paid order: %v, %d commits", err, e.cat.commits[paid.ID])
 	}
 	e.sold()
+}
+
+// A tunable expiry (13 minutes, its floor) is read at every pass: a payment that succeeded is settled whatever the age.
+func shorterExpiry(t *testing.T, e *env) {
+	tun := model.DefaultTunables()
+	e.svc = service.New(repository.NewOrder(e.pool), e.cat, addressFake{}, e.pay, slog.New(slog.NewTextHandler(io.Discard, nil)), func() model.Tunables { return tun })
+	unpaid, young, paid := e.place("VNPAY"), e.place("VNPAY"), e.place("VNPAY")
+	e.age(unpaid.ID, 14*time.Minute)
+	e.age(young.ID, 12*time.Minute)
+	e.age(paid.ID, 14*time.Minute)
+	e.pay.status[paid.ID] = "SUCCEEDED"
+	if err := e.svc.Expire(ctx); err != nil || e.status(unpaid.ID) != "PENDING_PAYMENT" { // still the default 15
+		t.Fatalf("%v %s", err, e.status(unpaid.ID))
+	}
+	tun.ExpireAfterMinutes = 13
+	if err := e.svc.Expire(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.status(unpaid.ID) != "CANCELLED" || e.status(young.ID) != "PENDING_PAYMENT" || e.status(paid.ID) != "CONFIRMED" || e.cat.releases[paid.ID] != 0 || len(e.pay.refunds) != 0 {
+		t.Errorf("unpaid %s, young %s, paid %s, refunds %v", e.status(unpaid.ID), e.status(young.ID), e.status(paid.ID), e.pay.refunds)
+	}
 }
 
 func lateMoney(t *testing.T, e *env) {

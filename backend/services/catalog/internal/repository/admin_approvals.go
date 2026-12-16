@@ -46,7 +46,9 @@ func (r *Admin) ApprovePrice(ctx context.Context, actor uuid.UUID, id string) (m
 	}
 	return r.write(ctx, actor, pid, false, false, func(tx pgx.Tx, q *sqlcdb.Queries) error {
 		return decide(ctx, tx, q, actor, id, "EXECUTED", func(pc sqlcdb.LockPendingPriceRow) error {
-			return setPrice(ctx, tx, q, actor, pc.ProductID, pc.SkuID, pc.Version, model.PriceChange{Price: pc.Price, CompareAt: pc.CompareAt, Approved: true})
+			// The default guard on purpose, not the tunable: a request is filed for a drop of more than half under the week's high, so
+			// it can sit above today's price (old 40, high 100, request 45) and a stricter rise guard would block a decision two ADMINs made.
+			return setPrice(ctx, tx, q, actor, pc.ProductID, pc.SkuID, pc.Version, model.PriceChange{Price: pc.Price, CompareAt: pc.CompareAt, Approved: true, MaxRisePct: int64(model.DefaultTunables().MaxPriceRisePct)})
 		})
 	})
 }

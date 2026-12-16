@@ -52,7 +52,7 @@ type PromotionAdmin struct {
 	limits ApprovalLimits
 }
 
-// ApprovalLimits are the thresholds from which a voucher change is only filed for a second ADMIN (docs/admin-security-plan.md §5, P3b):
+// ApprovalLimits are the thresholds from which a voucher change is only filed for a second ADMIN (docs/admin-security-plan.html §5, P3b):
 // a fixed discount of FixedVND or more per use, a percent of PercentBP (the percent times 100) or more, a limit of Uses or more, no limit,
 // or a worst case (discount per use, the percent's cap, times the uses) of BudgetVND or more: many small vouchers cannot add up unseen.
 type ApprovalLimits struct {

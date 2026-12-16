@@ -1,4 +1,4 @@
-// Package audit writes admin_audit_log rows (docs/database-design.md §1.1): who changed what, with
+// Package audit writes admin_audit_log rows (docs/database-design.html §1.1): who changed what, with
 // the row before and after. Append runs in the caller's transaction, so the change and its record
 // commit or roll back together. The runtime role cannot UPDATE or DELETE the table.
 package audit

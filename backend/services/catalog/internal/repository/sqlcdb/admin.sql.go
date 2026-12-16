@@ -1682,7 +1682,7 @@ type SkuKindsRow struct {
 	IsBundle bool
 }
 
-// Stock writes from the admin (B4.7c): a goods receipt and a count follow the order of database-design.md §2.4 — the
+// Stock writes from the admin (B4.7c): a goods receipt and a count follow the order of database-design.html §2.4 — the
 // inventory rows are locked first (LockInventory), then the lots.
 func (q *Queries) SkuKinds(ctx context.Context, skuIds []string) ([]SkuKindsRow, error) {
 	rows, err := q.db.Query(ctx, skuKinds, skuIds)

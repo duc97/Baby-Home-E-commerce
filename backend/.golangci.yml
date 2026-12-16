@@ -26,7 +26,7 @@ linters:
         linters: [depguard]
 
   settings:
-    # Clean Architecture, enforced (docs/backend-plan.md §10.1, backend-steps.md B1.6):
+    # Clean Architecture, enforced (docs/backend-plan.html §10.1, backend-steps.html B1.6):
     # dependencies point inward — handler → service → repository-interface ← repository;
     # model depends on nothing. depguard matches packages by prefix only (no wildcards),
     # so the "own repository/handler" rules are per service.
@@ -75,6 +75,18 @@ linters:
           deny:
             - pkg: github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/handler
               desc: the dependency must point inward
+        config-service:
+          files: ["**/services/config/internal/service/**", "!$test"]
+          deny:
+            - pkg: github.com/duc97/Baby-Home-E-commerce/backend/services/config/internal/repository
+              desc: service depends on the interface it declares, never on the repository (or the sqlc code under it)
+            - pkg: github.com/duc97/Baby-Home-E-commerce/backend/services/config/internal/handler
+              desc: the dependency must point inward
+        config-repository:
+          files: ["**/services/config/internal/repository/**", "!$test"]
+          deny:
+            - pkg: github.com/duc97/Baby-Home-E-commerce/backend/services/config/internal/handler
+              desc: the dependency must point inward
         # gateway's resolvers are transport-agnostic like a service: they call catalog through an
         # interface they declare, implemented in internal/catalog (B3.2).
         gateway-graph:
@@ -84,19 +96,19 @@ linters:
               desc: resolvers depend on an interface they declare — gRPC belongs in internal/catalog
             - pkg: github.com/duc97/Baby-Home-E-commerce/backend/libs/proto
               desc: the GraphQL types are the public contract, not the internal proto types — map in internal/catalog
-        # backend-plan.md §4.4 rule 1: one package knows the cache server, so switching Redis <-> Dragonfly stays a config change.
+        # backend-plan.html §4.4 rule 1: one package knows the cache server, so switching Redis <-> Dragonfly stays a config change.
         redis:
           files: ["$all", "!$test"]
           deny:
             - pkg: github.com/redis/go-redis
               desc: use go-common/cache — it is the only place that knows the cache server (§4.4 rule 1)
-        # backend-plan.md §9.6: one package knows the flag server, so the SDK (or Unleash itself) can change in one place.
+        # backend-plan.html §9.6: one package knows the flag server, so the SDK (or Unleash itself) can change in one place.
         unleash:
           files: ["$all", "!$test"]
           deny:
             - pkg: github.com/Unleash
               desc: use go-common/flags — it is the only place that knows the flag server (§9.6)
-        # backend-plan.md §6.1: one package signs and verifies tokens, so the algorithm pin and the claim checks cannot be skipped by a second, hand-rolled verifier.
+        # backend-plan.html §6.1: one package signs and verifies tokens, so the algorithm pin and the claim checks cannot be skipped by a second, hand-rolled verifier.
         jwt:
           files: ["$all", "!$test"]
           deny:

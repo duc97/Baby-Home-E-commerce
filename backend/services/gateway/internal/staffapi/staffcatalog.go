@@ -68,6 +68,8 @@ var catalogReasons = map[string]struct {
 	"BARCODE_TAKEN":           {http.StatusConflict, "Another SKU has this barcode."},
 	"DUPLICATE_COMBINATION":   {http.StatusConflict, "A SKU with these values exists."},
 	"VERSION_CONFLICT":        {http.StatusConflict, "It was changed by someone else. Reload it."},
+	"DEVICE_EXISTS":           {http.StatusConflict, "That device id is taken: a lost token needs a new device id."},
+	"SCHEMA_TOO_NEW":          {http.StatusConflict, "A device of this scope does not understand that schema version yet."},
 	"LAST_ACTIVE_SKU":         {http.StatusConflict, "An active product keeps at least one active SKU."},
 	"ACTIVATION_REQUIREMENTS": {http.StatusConflict, "A product needs an English translation and an active SKU to go live."},
 	"SCHEDULE_OVERLAP":        {http.StatusConflict, "Another price schedule of this SKU overlaps that period."},

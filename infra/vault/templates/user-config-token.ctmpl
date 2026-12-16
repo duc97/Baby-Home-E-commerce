@@ -1,0 +1,4 @@
+{{- /* user's device token for its own tunables (scope svc-user, infra/README.md "Service tunables"). The operator stores the field after registering the device; absent, this renders an empty file and the tunables stay off. */ -}}
+{{- with secret "secret/data/user" -}}
+{{- with .Data.data.config_token }}{{ . }}{{ end -}}
+{{- end -}}

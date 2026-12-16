@@ -130,7 +130,7 @@ func (i *Issuer) VerifyStaff(raw string) (Claims, Result) {
 
 // JWKSHandler serves the public keys. Five minutes of caching bounds how long a key that was
 // just published stays unseen by a cache in between; the gateway's own refresh is slower (see
-// the rotation procedure in docs/backend-steps.md B4.2).
+// the rotation procedure in docs/backend-steps.html B4.2).
 func (i *Issuer) JWKSHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

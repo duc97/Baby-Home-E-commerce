@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// The dangerous writes (docs/admin-security-plan.md P2) are those mounted with step; every other write is not.
+// The dangerous writes (docs/admin-security-plan.html P2) are those mounted with step; every other write is not.
 var stepRoutes = []struct{ method, route, body string }{
 	{"POST", staffRoute + "/roles/grant", `{"phone":"` + staffPhone + `","role":"SUPPORT"}`},
 	{"POST", staffRoute + "/roles/revoke", `{"userId":"` + adminUserID + `","role":"SUPPORT"}`},

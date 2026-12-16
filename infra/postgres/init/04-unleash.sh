@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Database + role for Unleash (docs/backend-steps.md B2.9). Unleash is infrastructure, not a
+# Database + role for Unleash (docs/backend-steps.html B2.9). Unleash is infrastructure, not a
 # domain service: it runs its own migrations, so it gets ONE role that owns its database, not
 # the <svc>_migrator/<svc>_app pair. The role has no password here: vault.sh setup sets it
 # from Vault. Idempotent: also run by hand on clusters created before this file

@@ -1,0 +1,4 @@
+{{- /* order's device token for its own tunables (scope svc-order, infra/README.md "Service tunables"). The operator stores the field after registering the device; absent, this renders an empty file and the tunables stay off. */ -}}
+{{- with secret "secret/data/order" -}}
+{{- with .Data.data.config_token }}{{ . }}{{ end -}}
+{{- end -}}

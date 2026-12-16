@@ -1,5 +1,5 @@
 // Package migrations embeds the payment service's goose migrations, so cmd/migrate carries them
-// inside its binary (docs/backend-plan.md §4.3: run once before each deploy, never at startup).
+// inside its binary (docs/backend-plan.html §4.3: run once before each deploy, never at startup).
 package migrations
 
 import "embed"

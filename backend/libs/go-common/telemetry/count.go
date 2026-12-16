@@ -25,3 +25,16 @@ func Count(ctx context.Context, name string, labels ...string) {
 	}
 	c.(metric.Int64Counter).Add(ctx, 1, metric.WithAttributes(attrs...))
 }
+
+// Gauge reports get() as the gauge name at every collection, with string labels as in Count. Register it once per series, at
+// startup; before Start it goes nowhere.
+func Gauge(name string, get func() int64, labels ...string) {
+	attrs := make([]attribute.KeyValue, 0, len(labels)/2)
+	for i := 0; i+1 < len(labels); i += 2 {
+		attrs = append(attrs, attribute.String(labels[i], labels[i+1]))
+	}
+	_, _ = otel.Meter("nhabe").Int64ObservableGauge(name, metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+		o.Observe(get(), metric.WithAttributes(attrs...))
+		return nil
+	}))
+}

@@ -231,7 +231,7 @@ var (
 	notABottle = regexp.MustCompile(`\b(nuoc rua|dung dich|co rua|ve sinh|may|hop|tui|gia|ke|khan|bo ve sinh|tiet trung|ham sua)\b`)
 )
 
-// promotionRestricted marks what backend-plan.md §13 bars from promotions: infant formula and
+// promotionRestricted marks what backend-plan.html §13 bars from promotions: infant formula and
 // feeding bottles and teats for children under 24 months. A product is covered when any child
 // under 24 months may use it: its minimum age is below 24, or unknown.
 func promotionRestricted(cat, name string, age []int) bool {

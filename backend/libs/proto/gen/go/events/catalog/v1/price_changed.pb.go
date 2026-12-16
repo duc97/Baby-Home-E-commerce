@@ -23,7 +23,7 @@ const (
 )
 
 // PriceChanged is published (outbox event type "catalog.price_changed", aggregate "sku") when a SKU's
-// regular price changes (docs/database-design.md §2.3). Scheduled prices do not emit it: readers ask
+// regular price changes (docs/database-design.html §2.3). Scheduled prices do not emit it: readers ask
 // GetPrices. It carries ids and prices only, never the staff account that made the change.
 type PriceChanged struct {
 	state protoimpl.MessageState `protogen:"open.v1"`

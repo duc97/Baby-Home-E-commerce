@@ -12,7 +12,7 @@ const nextConfig: NextConfig = {
   // turbopack.root), so the server lands at .next/standalone/apps/storefront/server.js.
   output: "standalone",
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
-  // Shared HTML caching at the CDN (docs/frontend-plan.md §2): public pages for 60 s, served stale
+  // Shared HTML caching at the CDN (docs/frontend-plan.html §2): public pages for 60 s, served stale
   // up to 10 min while one request refreshes them. The shopper's own pages are never stored. The
   // later rule wins for the same header, so the private one comes last.
   async headers() {

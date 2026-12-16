@@ -1,6 +1,6 @@
 # apps/admin
 
-The staff admin app ("Phase L" of `docs/frontend-remaining-plan.md`): Next.js 16.3.5 (App Router) + TypeScript + `next-intl` (vi/en, locale-prefixed routes like the storefront) + Tailwind v4 with the storefront's design tokens (copied into `app/globals.css`, keep them in step by hand). Standalone: its own `package.json` and `pnpm-lock.yaml`, no workspace, no shared package. It consumes the platform only through the gateway's `staff-api` listener, never an individual backend service.
+The staff admin app ("Phase L" of `docs/frontend-remaining-plan.html`): Next.js 16.3.5 (App Router) + TypeScript + `next-intl` (vi/en, locale-prefixed routes like the storefront) + Tailwind v4 with the storefront's design tokens (copied into `app/globals.css`, keep them in step by hand). Standalone: its own `package.json` and `pnpm-lock.yaml`, no workspace, no shared package. It consumes the platform only through the gateway's `staff-api` listener, never an individual backend service.
 
 ## Run
 

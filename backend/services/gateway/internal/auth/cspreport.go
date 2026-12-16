@@ -18,7 +18,7 @@ type CSPReportLimiter interface {
 }
 
 // CSPReport serves POST /api/v1/csp-report, where browsers send Content-Security-Policy violation reports
-// (docs/admin-security-plan.md P1). The decoder shared by the API only takes application/json; reports come as
+// (docs/admin-security-plan.html P1). The decoder shared by the API only takes application/json; reports come as
 // application/csp-report or application/reports+json. The body is untrusted and never logged: it only moves
 // csp_violation_total{directive}, whose directive is cut down to a known name so a script cannot mint label values.
 type CSPReport struct{ limit CSPReportLimiter }

@@ -1,5 +1,5 @@
 // Package promotion decides what a voucher and the gift rules do to a cart: pure, no I/O, so the checkout and
-// its tests agree (docs/database-design.md §5.1, §5.3). Only lines that are not promotion_restricted, gifts or flash-sale lines take a discount.
+// its tests agree (docs/database-design.html §5.1, §5.3). Only lines that are not promotion_restricted, gifts or flash-sale lines take a discount.
 package promotion
 
 import (

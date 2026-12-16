@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the images docker-compose.yml runs (nhabe/<name>:${NHABE_TAG}): the nine Go services through Bazel
+# Builds the images docker-compose.yml runs (nhabe/<name>:${NHABE_TAG}): the ten Go services through Bazel
 # (rules_oci, distroless, no Dockerfile) and storefront/admin through their Dockerfiles (BuildKit caches).
 #   scripts/build-images.sh                    # every image
 #   scripts/build-images.sh catalog storefront # some
@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 BAZEL="${BAZEL:-$(command -v bazelisk || echo "$HOME/go/bin/bazelisk")}"
-GO_IMAGES="cart catalog content gateway notification order payment tracking user"
+GO_IMAGES="cart catalog config content gateway notification order payment tracking user"
 WEB_IMAGES="storefront admin"
 TAG="${NHABE_TAG:-$(tools/bazel/workspace_status.sh | awk '{print $2}')}"
 REGISTRY="${REGISTRY:-}"
@@ -27,7 +27,7 @@ LOGS="$(mktemp -d)"
 trap 'rm -rf "$LOGS"' EXIT
 declare -A pid
 for n in "${web[@]}"; do
-  docker build -f "apps/$n/Dockerfile" -t "nhabe/$n:$TAG" . >"$LOGS/$n" 2>&1 & pid[$n]=$!
+  docker build -f "apps/$n/Dockerfile" -t "nhabe/$n:$TAG" -t "nhabe/$n:dev" . >"$LOGS/$n" 2>&1 & pid[$n]=$!
 done
 
 if ((${#go[@]})); then

@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// The OTP limits (docs/backend-steps.md B4.1). Estimates until real traffic is measured.
+// The OTP limits (docs/backend-steps.html B4.1). Estimates until real traffic is measured.
 const (
 	RequestIDLen    = 32 // hex characters: 128 bits
 	OTPTTL          = 5 * time.Minute
@@ -17,6 +17,7 @@ const (
 	// NonSignInSendsPerHr: a person deletes an account once; 2 leaves room for a lost message and no more for an attacker with a stolen session.
 	NonSignInSendsPerHr = 2
 	IPRequestsPerHr     = 10
+	PasswordTriesPerHr  = 10   // password checks on one phone
 	CaptchaTokenMax     = 2048 // Cloudflare's documented limit
 	PurposeSignIn       = "SIGN_IN"
 	// PurposeResetPassword binds a code to setting a new password, like PurposeDeleteAccount to a deletion.

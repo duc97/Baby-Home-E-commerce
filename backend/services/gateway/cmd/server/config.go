@@ -63,6 +63,15 @@ type Config struct {
 	// The editors' writes (B8.1 PR2): a transaction of a few statements, hence longer than a read.
 	ContentAdminTimeout time.Duration `env:"CONTENT_ADMIN_TIMEOUT" envDefault:"5s"`
 
+	// The config service (operators' writes on the staff-api); empty: those routes are not served.
+	ConfigURL          string        `env:"CONFIG_URL"`
+	ConfigAdminTimeout time.Duration `env:"CONFIG_ADMIN_TIMEOUT" envDefault:"5s"`
+	// The gateway's own runtime tunables, read from config's device listener (http://config:8081) with the service's device
+	// token; empty URL: off, the compiled defaults apply.
+	ConfigDeviceURL string            `env:"CONFIG_DEVICE_URL"`
+	ConfigToken     config.SecretFile `env:"CONFIG_TOKEN_FILE"`
+	ConfigDeviceID  string            `env:"CONFIG_DEVICE_ID"` // optional: a rotated token belongs to a new device id (infra/README.md)
+
 	// payment, for the payment gateways' callbacks (/api/v1/webhooks/*); empty: those routes are not served.
 	PaymentURL     string        `env:"PAYMENT_URL"`
 	PaymentTimeout time.Duration `env:"PAYMENT_TIMEOUT" envDefault:"5s"`

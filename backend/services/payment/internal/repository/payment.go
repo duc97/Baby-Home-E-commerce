@@ -18,7 +18,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/payment/internal/repository/sqlcdb"
 )
 
-// Payment keeps payments and refunds (docs/database-design.md §6.1).
+// Payment keeps payments and refunds (docs/database-design.html §6.1).
 type Payment struct {
 	pool *pgxpool.Pool // not a DBTX: transactions are begun here
 	q    *sqlcdb.Queries

@@ -1,6 +1,6 @@
--- user schema — verbatim from docs/database-design.md §3, §3.1 and §3.2, the source of truth:
+-- user schema — verbatim from docs/database-design.html §3, §3.1 and §3.2, the source of truth:
 -- change both in the same PR. The tables hold the most personal data in the system (§10).
--- admin_divisions is loaded from the official catalog in production (backend-plan.md §13); dev
+-- admin_divisions is loaded from the official catalog in production (backend-plan.html §13); dev
 -- data is synthetic (backend/tools/userseed).
 
 CREATE EXTENSION IF NOT EXISTS citext;
@@ -36,7 +36,7 @@ CREATE TABLE user_roles (
 );
 -- Cấp/thu hồi quyền ghi vào admin_audit_log (§1.1) — xoá dòng ở đây không làm mất lịch sử
 
--- Hai người duyệt (admin-security-plan.md P3a): cấp/thu hồi ADMIN và mã đăng ký passkey là một YÊU CẦU của ADMIN A, chỉ chạy khi ADMIN B
+-- Hai người duyệt (admin-security-plan.html P3a): cấp/thu hồi ADMIN và mã đăng ký passkey là một YÊU CẦU của ADMIN A, chỉ chạy khi ADMIN B
 -- khác duyệt (cả hai đều ký passkey). Chạy trong cùng transaction với lần duyệt; người duyệt luôn khác người yêu cầu (CHECK).
 CREATE TABLE pending_admin_actions (
   id           uuid PRIMARY KEY,
@@ -54,7 +54,7 @@ CREATE TABLE pending_admin_actions (
 );
 CREATE INDEX pending_admin_actions_pending_idx ON pending_admin_actions (requested_at) WHERE status = 'PENDING';
 
--- Passkey/WebAuthn — cách DUY NHẤT để tài khoản quản trị đăng nhập (backend-plan.md §2, B4.6b). Thu hồi vai trò CUỐI CÙNG của một người xoá hết passkey
+-- Passkey/WebAuthn — cách DUY NHẤT để tài khoản quản trị đăng nhập (backend-plan.html §2, B4.6b). Thu hồi vai trò CUỐI CÙNG của một người xoá hết passkey
 -- của họ trong cùng transaction (audit passkey.revoke_all): cấp lại vai trò thì phải đăng ký passkey mới
 CREATE TABLE webauthn_credentials (
   id            uuid PRIMARY KEY,
@@ -70,7 +70,7 @@ CREATE TABLE webauthn_credentials (
 );
 CREATE INDEX webauthn_credentials_user_idx ON webauthn_credentials (user_id);
 
--- Refresh token xoay vòng theo "họ" (backend-plan.md §6.1): dùng lại token cũ → thu hồi cả family.
+-- Refresh token xoay vòng theo "họ" (backend-plan.html §6.1): dùng lại token cũ → thu hồi cả family.
 -- Có thể là bảng lớn nhất hệ thống (§11). parent_id KHÔNG có khoá ngoại: khoá ngoại tự tham chiếu làm job dọn
 -- token hết hạn lỗi (token cha hết hạn trong khi token con còn sống — trường hợp bình thường). Đã tái hiện.
 CREATE TABLE refresh_tokens (
@@ -94,7 +94,7 @@ CREATE INDEX refresh_tokens_expires_idx ON refresh_tokens (expires_at);
 -- Không dọn theo họ: token cha hết hạn mà token con còn sống thì chỉ cha bị xoá; họ chết hẳn khi token cuối hết hạn
 -- (tối đa 7 ngày sau lần đăng nhập). Dùng index refresh_tokens_expires_idx.
 
--- Hồ sơ bé: dữ liệu về trẻ em — tối thiểu hoá (backend-plan.md §6.3)
+-- Hồ sơ bé: dữ liệu về trẻ em — tối thiểu hoá (backend-plan.html §6.3)
 CREATE TABLE children (
   id          uuid PRIMARY KEY,
   user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -148,7 +148,7 @@ CREATE TABLE notification_preferences (
   PRIMARY KEY (user_id, topic)
 );
 
--- Nạp từ danh mục chính thức (backend-plan.md §13), không nhập tay
+-- Nạp từ danh mục chính thức (backend-plan.html §13), không nhập tay
 CREATE TABLE admin_divisions (
   code           text PRIMARY KEY,                 -- mã chính thức
   name           text NOT NULL,
@@ -177,5 +177,5 @@ CREATE TABLE otp_send_budget (
 --   INSERT INTO otp_send_budget (hour_bucket, sent_count) VALUES ($1, 1)
 --   ON CONFLICT (hour_bucket) DO UPDATE SET sent_count = otp_send_budget.sent_count + 1
 --   WHERE otp_send_budget.sent_count < $limit;
--- 0 dòng = hết ngân sách → từ chối (fail-closed, backend-plan.md §6.2).
+-- 0 dòng = hết ngân sách → từ chối (fail-closed, backend-plan.html §6.2).
 -- (Bản đầu dùng UPDATE thuần → mỗi giờ mới đều báo "hết ngân sách" vì chưa có dòng. Đã tái hiện.)

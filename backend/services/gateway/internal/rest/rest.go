@@ -1,4 +1,4 @@
-// Package rest is the project's REST envelope {success, data, error, meta} (docs/backend-plan.md §3.1) and the request
+// Package rest is the project's REST envelope {success, data, error, meta} (docs/backend-plan.html §3.1) and the request
 // checks every REST handler of the gateway shares: a JSON body of bounded size and the browser's Sec-Fetch-Site.
 package rest
 

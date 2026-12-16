@@ -23,6 +23,7 @@ import (
 
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/admin"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/config"
+	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/dynconfig"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/health"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/kafka"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging"
@@ -168,8 +169,21 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		_ = adminLn.Close()
 		return err
 	}
+	tun, err := dynconfig.New(dynconfig.Options[ingest.Tunables]{
+		Service: serviceName, URL: cfg.ConfigDeviceURL, TokenFile: cfg.ConfigToken, DeviceID: cfg.ConfigDeviceID, Defaults: ingest.DefaultTunables(cfg.BehaviorRate),
+		Validate: ingest.Tunables.Validate, Logger: logger,
+	})
+	if err == nil {
+		err = tun.Start(ctx)
+	}
+	if err != nil {
+		side.close()
+		closeNATS()
+		_ = adminLn.Close()
+		return err
+	}
 	mux := http.NewServeMux()
-	mux.Handle("POST /api/v1/events", ingest.New(ingest.NewSink(behavior, cfg.BehaviorBuffer).Write, cfg.BehaviorRate))
+	mux.Handle("POST /api/v1/events", ingest.New(ingest.NewSink(behavior, cfg.BehaviorBuffer).WithTunables(tun.Get).Write, cfg.BehaviorRate).WithTunables(tun.Get))
 	api := server.NewHTTPServer(mux, logger)
 	api.ReadTimeout = 10 * time.Second // a client trickling its body holds a connection: the batch is 64 KB at most
 	probes := health.New(logger, cfg.ReadyTimeout, health.Check{Name: "consent-table", Fn: func(context.Context) error {

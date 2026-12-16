@@ -23,6 +23,8 @@ spec:
         vault.hashicorp.com/agent-inject-template-file-edge_secret: /vault/custom/edge-secret.ctmpl
         vault.hashicorp.com/agent-inject-secret-unleash_token: secret/data/unleash-client
         vault.hashicorp.com/agent-inject-template-file-unleash_token: /vault/custom/unleash-token.ctmpl
+        vault.hashicorp.com/agent-inject-secret-config_token: secret/data/gateway
+        vault.hashicorp.com/agent-inject-template-file-config_token: /vault/custom/gateway-config-token.ctmpl
     spec:
       serviceAccountName: gateway
       containers:
@@ -35,6 +37,7 @@ spec:
             - {name: GATEWAY_CSRF_KEYS_FILE, value: /vault/secrets/csrf_key}
             - {name: GATEWAY_EDGE_SECRET_FILE, value: /vault/secrets/edge_secret}
             - {name: GATEWAY_UNLEASH_TOKEN_FILE, value: /vault/secrets/unleash_token}
+            - {name: GATEWAY_CONFIG_TOKEN_FILE, value: /vault/secrets/config_token} # empty until the operator stores config_token in Vault
             - {name: GOMEMLIMIT, value: 170MiB}
           envFrom: [{prefix: GATEWAY_, configMapRef: {name: nhabe-env}}]
           resources: {requests: {cpu: 200m, memory: 192Mi}, limits: {memory: 192Mi}}

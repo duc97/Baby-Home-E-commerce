@@ -77,7 +77,7 @@ export function goToSignIn() {
 }
 
 /**
- * One passkey signature for one dangerous write (docs/admin-security-plan.md P2), bound to the method, the path and the
+ * One passkey signature for one dangerous write (docs/admin-security-plan.html P2), bound to the method, the path and the
  * hash of the body bytes; the id goes back in X-Step-Up on that very request.
  */
 async function stepUp(method: Method, path: string, text: string): Promise<string> {

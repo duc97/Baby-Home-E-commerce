@@ -1,0 +1,32 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "configsvc",
+    srcs = ["client.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/configsvc",
+    visibility = ["//backend/services/gateway:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/authn",
+        "//backend/libs/proto/gen/go/config/v1:config",
+        "//backend/libs/proto/gen/go/config/v1/configv1connect",
+        "//backend/services/gateway/graph/model",
+        "//backend/services/gateway/internal/user",
+        "@com_connectrpc_connect//:connect",
+        "@org_golang_x_sync//semaphore",
+    ],
+)
+
+go_test(
+    name = "configsvc_test",
+    srcs = ["client_test.go"],
+    deps = [
+        ":configsvc",
+        "//backend/libs/go-common/authn",
+        "//backend/libs/proto/gen/go/config/v1:config",
+        "//backend/libs/proto/gen/go/config/v1/configv1connect",
+        "//backend/services/gateway/graph/model",
+        "//backend/services/gateway/internal/catalog",
+        "//backend/services/gateway/internal/user",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

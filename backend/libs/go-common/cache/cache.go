@@ -1,5 +1,5 @@
 // Package cache is the only code that talks to the Redis-protocol cache (Redis or Dragonfly,
-// docs/backend-plan.md §4.4): services never import a Redis client, so switching servers is
+// docs/backend-plan.html §4.4): services never import a Redis client, so switching servers is
 // a change of image and URL, checked by running this package's tests against both.
 //
 // It holds only what a caller needs so far: Lua scripts (the gateway's rate limit, B3.6) and
@@ -73,7 +73,7 @@ func (c *Client) GetDel(ctx context.Context, key string) (val []byte, ok bool, e
 	return val, err == nil, err
 }
 
-// Set stores val at key for ttl. Every key expires (docs/database-design.md §7.1): a key
+// Set stores val at key for ttl. Every key expires (docs/database-design.html §7.1): a key
 // without a TTL is a slow memory leak nobody sees.
 func (c *Client) Set(ctx context.Context, key string, val []byte, ttl time.Duration) error {
 	if ttl <= 0 {

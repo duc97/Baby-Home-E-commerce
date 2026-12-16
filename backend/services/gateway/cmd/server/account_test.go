@@ -237,7 +237,7 @@ func TestAccountDeletionMutationsEndToEnd(t *testing.T) {
 		}
 		return e
 	}
-	// What the shopper can act on is a user error (backend-plan.md §3.3), and nothing was deleted.
+	// What the shopper can act on is a user error (backend-plan.html §3.3), and nothing was deleted.
 	for name, tc := range map[string]struct {
 		err  error
 		code string

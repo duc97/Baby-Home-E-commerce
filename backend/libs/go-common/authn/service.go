@@ -18,7 +18,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
-// Service tokens prove which service is calling (docs/backend-plan.md §6.1): iss is the caller,
+// Service tokens prove which service is calling (docs/backend-plan.html §6.1): iss is the caller,
 // aud the callee, valid 60 s and re-signed every 30 s, sent in ServiceTokenHeader. The callee
 // trusts only the public keys of the callers it was configured with, and an in-code allow-list
 // says which caller may call which procedure; a procedure without an entry is refused.

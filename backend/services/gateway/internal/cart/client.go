@@ -20,13 +20,14 @@ import (
 	cartv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/cart/v1"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/cart/v1/cartv1connect"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/graph/model"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/resilience"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/session"
 )
 
 // Client calls the cart service.
 type Client struct {
 	rpc     cartv1connect.CartServiceClient
-	timeout time.Duration
+	live    *resilience.Live // the call timeout and the breaker's trip rule, read live
 	slots   *semaphore.Weighted
 	breaker *gobreaker.CircuitBreaker[struct{}]
 }
@@ -48,17 +49,15 @@ func New(httpClient *http.Client, baseURL string, timeout time.Duration, r Resil
 	if r.OpenFor == 0 {
 		r.OpenFor = 5 * time.Second
 	}
+	live := resilience.NewLive(timeout)
 	return &Client{
-		rpc:     cartv1connect.NewCartServiceClient(httpClient, baseURL, append([]connect.ClientOption{connect.WithGRPC(), connect.WithInterceptors(forwardToken())}, opts...)...),
-		timeout: timeout,
-		slots:   semaphore.NewWeighted(int64(r.MaxInFlight)),
+		rpc:   cartv1connect.NewCartServiceClient(httpClient, baseURL, append([]connect.ClientOption{connect.WithGRPC(), connect.WithInterceptors(forwardToken())}, opts...)...),
+		live:  live,
+		slots: semaphore.NewWeighted(int64(r.MaxInFlight)),
 		breaker: gobreaker.NewCircuitBreaker[struct{}](gobreaker.Settings{
 			Name: "cart", MaxRequests: 3, Interval: 10 * time.Second, BucketPeriod: time.Second, Timeout: r.OpenFor,
-			ReadyToTrip: func(c gobreaker.Counts) bool {
-				judged := c.TotalSuccesses + c.TotalFailures
-				return judged >= 10 && c.TotalFailures*2 >= judged
-			},
-			IsExcluded: func(err error) bool { return errors.Is(err, errIgnored) },
+			ReadyToTrip: live.Trip,
+			IsExcluded:  func(err error) bool { return errors.Is(err, errIgnored) },
 			OnStateChange: func(name string, from, to gobreaker.State) {
 				r.Logger.Warn("circuit breaker changed state", "breaker", name, "from", from.String(), "to", to.String())
 			},
@@ -143,7 +142,7 @@ func call[Req, Resp any](ctx context.Context, c *Client,
 	var resp *connect.Response[Resp]
 	var rpcErr error
 	_, err := c.breaker.Execute(func() (struct{}, error) {
-		callCtx, cancel := context.WithTimeout(ctx, c.timeout)
+		callCtx, cancel := context.WithTimeout(ctx, c.live.Timeout())
 		defer cancel()
 		resp, rpcErr = rpc(callCtx, connect.NewRequest(req))
 		return struct{}{}, verdict(ctx, rpcErr)
@@ -250,4 +249,11 @@ func (c *Client) AddWishlist(ctx context.Context, productID string) error {
 func (c *Client) RemoveWishlist(ctx context.Context, productID string) error {
 	_, err := call(ctx, c, c.rpc.RemoveWishlist, &cartv1.RemoveWishlistRequest{ProductId: productID})
 	return err
+}
+
+// WithTunables makes the client read its call timeout and breaker trip rule from get at every call (the config service's),
+// instead of the fixed ones. Call it before the client serves.
+func (c *Client) WithTunables(get func() resilience.Upstream) *Client {
+	c.live.Follow(get)
+	return c
 }

@@ -20,6 +20,9 @@ func TestFrozenStaffAPIRefusesWritesButNotReadsOrSignIn(t *testing.T) {
 	}{
 		"write, not frozen":      {false, "POST", "/admin/api/v1/orders/1/cancel", http.StatusTeapot},
 		"write, frozen":          {true, "POST", "/admin/api/v1/orders/1/cancel", http.StatusServiceUnavailable},
+		"put, frozen":            {true, "PUT", "/admin/api/v1/config/scopes/a/config", http.StatusServiceUnavailable},
+		"device token, frozen":   {true, "POST", "/admin/api/v1/config/scopes/a/devices", http.StatusServiceUnavailable},
+		"device revoke, frozen":  {true, "POST", "/admin/api/v1/config/devices/d/revoke", http.StatusServiceUnavailable},
 		"patch, frozen":          {true, "PATCH", "/admin/api/v1/catalog/products/1", http.StatusServiceUnavailable},
 		"read, frozen":           {true, "GET", "/admin/api/v1/orders", http.StatusTeapot},
 		"sign-in, frozen":        {true, "POST", "/admin/api/v1/auth/login/begin", http.StatusTeapot},

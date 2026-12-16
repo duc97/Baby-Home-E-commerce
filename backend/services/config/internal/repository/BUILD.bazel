@@ -1,0 +1,46 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "repository",
+    srcs = ["config.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/config/internal/repository",
+    visibility = ["//backend/services/config:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/audit",
+        "//backend/libs/go-common/outbox",
+        "//backend/libs/proto/gen/go/events/config/v1:config",
+        "//backend/services/config/internal/model",
+        "//backend/services/config/internal/repository/sqlcdb",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_jackc_pgx_v5//pgconn",
+        "@com_github_jackc_pgx_v5//pgxpool",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)
+
+go_test(
+    name = "repository_test",
+    srcs = [
+        "config_test.go",
+        "relay_test.go",
+    ],
+    data = ["//infra/postgres/init:02-service-databases.sh"],
+    deps = [
+        ":repository",
+        "//backend/libs/go-common/natsjs",
+        "//backend/libs/go-common/natsjs/natstest",
+        "//backend/libs/go-common/outbox",
+        "//backend/libs/go-common/postgres",
+        "//backend/libs/go-common/postgres/pgtest",
+        "//backend/libs/proto/gen/go/events/config/v1:config",
+        "//backend/services/config/internal/model",
+        "//backend/services/config/internal/service",
+        "//backend/services/config/migrations",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//pgconn",
+        "@com_github_jackc_pgx_v5//pgxpool",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@org_golang_google_protobuf//proto",
+    ],
+)

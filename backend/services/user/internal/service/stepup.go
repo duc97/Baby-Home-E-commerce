@@ -16,7 +16,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/model"
 )
 
-// Step-up (docs/admin-security-plan.md P2): a dangerous staff write needs one fresh passkey signature, bound to the
+// Step-up (docs/admin-security-plan.html P2): a dangerous staff write needs one fresh passkey signature, bound to the
 // exact request (method, path, sha256 of the body bytes) it authorizes. Begin and Finish are the signature; Consume,
 // called by the gateway as the request arrives, spends it. All three act for the X-Staff-Token's admin and its live session.
 
@@ -109,7 +109,7 @@ func (a *AdminAuth) strike(ctx context.Context, userID, sid string) {
 	n, _ := strconv.Atoi(string(raw))
 	n++
 	telemetry.Count(ctx, "admin_stepup_total", "result", "bad_signature")
-	if n >= model.StepUpStrikes {
+	if n >= a.tun().StepUpStrikes {
 		a.log.WarnContext(ctx, "step-up signature refused too often, session ended", "sid", sid)
 		_ = endSessions(ctx, a.kv, userID, a.clock())
 		_ = a.kv.Del(ctx, strikesKey(sid))

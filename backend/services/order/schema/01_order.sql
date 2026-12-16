@@ -1,4 +1,4 @@
--- Desired schema of `order`, B6.4: only §5.1 of docs/database-design.md (the source of truth; change both in
+-- Desired schema of `order`, B6.4: only §5.1 of docs/database-design.html (the source of truth; change both in
 -- the same PR). Shipping, promotion and loyalty tables arrive with their steps.
 
 CREATE TABLE orders (
@@ -49,7 +49,7 @@ CREATE TABLE orders (
 );
 -- "Đơn của tôi" — trang tài khoản, mới nhất trước, phân trang cursor
 CREATE INDEX orders_user_placed_idx ON orders (user_id, placed_at DESC, id) WHERE user_id IS NOT NULL;
--- Job hết hạn thanh toán (backend-plan.md §5.1) chỉ quét đơn đang chờ
+-- Job hết hạn thanh toán (backend-plan.html §5.1) chỉ quét đơn đang chờ
 CREATE INDEX orders_pending_payment_idx ON orders (placed_at) WHERE status = 'PENDING_PAYMENT';
 -- Đối soát COD: đơn COD đã giao
 CREATE INDEX orders_cod_delivered_idx ON orders (delivered_at) WHERE status = 'DELIVERED' AND payment_method = 'COD';
@@ -102,13 +102,13 @@ CREATE TABLE order_status_history (
 );
 CREATE INDEX order_status_history_order_idx ON order_status_history (order_id, created_at);
 
--- Idempotency-Key (backend-plan.md §5.3)
+-- Idempotency-Key (backend-plan.html §5.3)
 CREATE TABLE idempotency_keys (
   user_id      uuid NOT NULL,
   key          text NOT NULL CHECK (length(key) BETWEEN 16 AND 64),
   request_hash bytea NOT NULL,                     -- SHA-256 của body chuẩn hoá → phát hiện IDEMPOTENCY_KEY_REUSED
   status       text NOT NULL CHECK (status IN ('IN_PROGRESS','COMPLETED')),
-  order_id     uuid NOT NULL,                      -- sinh và lưu ngay lúc giành khoá (backend-plan.md §5.1 bước 0)
+  order_id     uuid NOT NULL,                      -- sinh và lưu ngay lúc giành khoá (backend-plan.html §5.1 bước 0)
   response     jsonb,                              -- payload trả lại khi gặp lại key
   locked_until timestamptz NOT NULL,               -- hết hạn → request sau được tiếp quản
   -- Fencing: mỗi lần tiếp quản tăng số này; mọi lần ghi của một request kèm WHERE lock_version = <số của nó>

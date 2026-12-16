@@ -3,13 +3,13 @@
 # against the state the existing migrations produce, and write a new goose migration.
 #   infra/scripts/schema.sh <service> diff <name>
 # Uses stripe/pg-schema-diff: emits lock_timeout/statement_timeout per statement and
-# CREATE/DROP INDEX CONCURRENTLY for existing tables (docs/backend-plan.md §4.3).
+# CREATE/DROP INDEX CONCURRENTLY for existing tables (docs/backend-plan.html §4.3).
 # Always review the generated file — it is a draft, not a verdict.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 INFRA="${ROOT}/infra"
-SERVICES=(catalog user cart order payment content notification)
+SERVICES=(catalog user cart order payment content notification config)
 PG_SCHEMA_DIFF="github.com/stripe/pg-schema-diff/cmd/pg-schema-diff@v1.0.9"
 SCRATCH="postgres://postgres:schema_dev@127.0.0.1:5434"
 

@@ -114,7 +114,7 @@ type CatalogServiceClient interface {
 	// product with no image is left out. The key is not a URL: the caller joins it to where the files are served.
 	GetProductImages(context.Context, *connect.Request[v1.GetProductImagesRequest]) (*connect.Response[v1.GetProductImagesResponse], error)
 	// GetPrices returns the price to charge now — the one place prices are computed: the
-	// price schedule in effect if any, else the SKU's regular price (docs/backend-plan.md
+	// price schedule in effect if any, else the SKU's regular price (docs/backend-plan.html
 	// §5.5). cart calls it at add-to-cart, order at checkout. At most 100 SKU ids; unknown
 	// ones are left out.
 	GetPrices(context.Context, *connect.Request[v1.GetPricesRequest]) (*connect.Response[v1.GetPricesResponse], error)
@@ -399,7 +399,7 @@ type CatalogServiceHandler interface {
 	// product with no image is left out. The key is not a URL: the caller joins it to where the files are served.
 	GetProductImages(context.Context, *connect.Request[v1.GetProductImagesRequest]) (*connect.Response[v1.GetProductImagesResponse], error)
 	// GetPrices returns the price to charge now — the one place prices are computed: the
-	// price schedule in effect if any, else the SKU's regular price (docs/backend-plan.md
+	// price schedule in effect if any, else the SKU's regular price (docs/backend-plan.html
 	// §5.5). cart calls it at add-to-cart, order at checkout. At most 100 SKU ids; unknown
 	// ones are left out.
 	GetPrices(context.Context, *connect.Request[v1.GetPricesRequest]) (*connect.Response[v1.GetPricesResponse], error)

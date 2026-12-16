@@ -95,7 +95,8 @@ type env struct {
 type options struct {
 	budget int
 	send   service.Sender
-	cache  *config.SecretFile // overrides the cache the test runs on
+	cache  *config.SecretFile    // overrides the cache the test runs on
+	tun    func() model.Tunables // the limits the store and the service read; nil: the defaults
 }
 
 func newEnv(t *testing.T, dbURL, cacheURL config.SecretFile, opts options) *env {
@@ -135,8 +136,11 @@ func newEnv(t *testing.T, dbURL, cacheURL config.SecretFile, opts options) *env 
 	if opts.send != nil {
 		snd = opts.send
 	}
+	if opts.tun == nil {
+		opts.tun = model.DefaultTunables
+	}
 	e.svc, err = service.NewOTP(repository.NewOTPStore(c), repository.NewUsers(pool), e.captcha, snd,
-		service.Config{Key: []byte(strings.Repeat("k", 32)), BudgetPerHour: opts.budget, Clock: e.clock.now},
+		service.Config{Key: []byte(strings.Repeat("k", 32)), BudgetPerHour: opts.budget, Clock: e.clock.now, Tunables: opts.tun},
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)

@@ -12,7 +12,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/cart/internal/repository/sqlcdb"
 )
 
-// Cart keeps the carts of signed-in shoppers (database-design.md §4).
+// Cart keeps the carts of signed-in shoppers (database-design.html §4).
 type Cart struct {
 	pool *pgxpool.Pool // not a DBTX: transactions are begun here
 	q    *sqlcdb.Queries

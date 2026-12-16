@@ -91,7 +91,7 @@ export type Voucher = Message<"order.v1.Voucher"> & {
 
   /**
    * Only in the answer to CreateVoucher and SetVoucherUsageLimit, when the change is over the approval thresholds: nothing changed, the
-   * request waits for another ADMIN (docs/admin-security-plan.md P3b). Only this field is set then.
+   * request waits for another ADMIN (docs/admin-security-plan.html P3b). Only this field is set then.
    *
    * @generated from field: string pending_id = 14;
    */
@@ -175,7 +175,7 @@ export type VoucherJson = {
 
   /**
    * Only in the answer to CreateVoucher and SetVoucherUsageLimit, when the change is over the approval thresholds: nothing changed, the
-   * request waits for another ADMIN (docs/admin-security-plan.md P3b). Only this field is set then.
+   * request waits for another ADMIN (docs/admin-security-plan.html P3b). Only this field is set then.
    *
    * @generated from field: string pending_id = 14;
    */
@@ -3185,7 +3185,7 @@ export const OrderAdminService: GenService<{
     output: typeof GetOrderResponseSchema;
   },
   /**
-   * The recipient's name, phone and address in full, as a pii.reveal audit row (docs/admin-security-plan.md P2b).
+   * The recipient's name, phone and address in full, as a pii.reveal audit row (docs/admin-security-plan.html P2b).
    *
    * @generated from rpc order.v1.OrderAdminService.GetOrderContact
    */

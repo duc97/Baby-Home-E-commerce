@@ -14,7 +14,7 @@ fails=0
 
 TMP=
 cleanup() {
-  docker rm -f "$NET-envoy" "$NET-envoy2" "$NET-envoy3" "$NET-gw" "$NET-gw2" "$NET-sf" "$NET-adm" "$NET-trk" >/dev/null 2>&1
+  docker rm -f "$NET-envoy" "$NET-envoy2" "$NET-envoy3" "$NET-gw" "$NET-gw2" "$NET-sf" "$NET-adm" "$NET-trk" "$NET-cfg" >/dev/null 2>&1
   docker network rm "$NET" >/dev/null 2>&1
   [[ -z "$TMP" ]] || { rm -f "$TMP/secret" "$TMP/empty" "$TMP/overload.yaml"; rmdir "$TMP" 2>/dev/null; }
 }
@@ -40,6 +40,9 @@ media() { # <container> : the same stand-in as the network alias `media` on :808
 }
 tracking() { # <container> : the same stand-in as the network alias `tracking` on :8080 (the browser events)
   docker run -d --name "$1" --network "$NET" --network-alias tracking -e API_PORT=8080 -e WHO=tracking -v "$INFRA/envoy/test/fake-gateway.py:/fake.py:ro" "$PY_IMAGE" python /fake.py >/dev/null
+}
+config() { # <container> : the same stand-in as the network alias `config` on :8081 (the devices' listener)
+  docker run -d --name "$1" --network "$NET" --network-alias config -e API_PORT=8081 -e WHO=config -v "$INFRA/envoy/test/fake-gateway.py:/fake.py:ro" "$PY_IMAGE" python /fake.py >/dev/null
 }
 envoy() { # <container> <config> [secret file]
   docker run -d --name "$1" --network "$NET" --user 101:101 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
@@ -71,11 +74,14 @@ storefront "$NET-sf"
 admin "$NET-adm"
 media "$NET-media"
 tracking "$NET-trk"
+config "$NET-cfg"
 envoy "$NET-envoy" "$INFRA/envoy/envoy.yaml"
 waitfor '[[ "$(stat cluster.gateway.membership_healthy)" == 1 ]]' 40
 check "Envoy marks the gateway healthy through its ops port /readyz" $?
 waitfor '[[ "$(stat cluster.storefront.membership_healthy)" == 1 ]]' 40
 check "Envoy marks the storefront healthy through /healthz" $?
+waitfor '[[ "$(stat cluster.config.membership_healthy)" == 1 ]]' 40
+check "Envoy marks config healthy through its ops port /readyz" $?
 waitfor '[[ "$(stat cluster.staff_api.membership_healthy)" == 1 && "$(stat cluster.admin.membership_healthy)" == 1 && "$(stat cluster.media.membership_healthy)" == 1 ]]' 40
 check "Envoy marks the staff-api (gateway :8082), the admin app and the image server healthy" $?
 
@@ -104,6 +110,11 @@ body=$(curl_in -H 'X-Edge-Secret: evil' http://127.0.0.1:8080/media/products/p1/
 [[ "$body" == *'"who": "media"'* && "$body" == *'"path": "/media/products/p1/a.jpg"'* && "$body" != *x-edge-secret* ]]; check "/media/* reaches the image server, without a client's X-Edge-Secret" $?
 body=$(curl_in -X POST -H 'X-Edge-Secret: evil' http://127.0.0.1:8080/api/v1/events)
 [[ "$body" == *'"who": "tracking"'* && "$body" != *x-edge-secret* ]]; check "/api/v1/events reaches tracking, not the gateway, without a client's X-Edge-Secret" $?
+# The devices' config API: its own listener on config, device procedures only, the device's credential kept, the edge secret not.
+body=$(curl_in -X POST -H 'Authorization: Bearer t' -H 'X-Device-Id: cam-1' -H 'X-Edge-Secret: evil' http://127.0.0.1:8080/config.v1.ConfigDeviceService/GetHead)
+[[ "$body" == *'"who": "config"'* && "$body" == *'"authorization": "Bearer t"'* && "$body" == *'"x-device-id": "cam-1"'* && "$body" != *x-edge-secret* ]]; check "a device procedure reaches config with the device's credential and without a client's X-Edge-Secret" $?
+[[ "$(curl_in -X POST http://127.0.0.1:8080/config.v1.ConfigAdminService/PutConfig)" != *'"who": "config"'* ]]; check "an admin procedure never reaches config from the edge" $?
+[[ "$(curl_in http://127.0.0.1:8080/config.v1.ConfigDeviceService/GetHead)" != *'"who": "config"'* ]]; check "a GET on a device procedure is not routed to config" $?
 [[ "$(curl_in http://127.0.0.1:8080/api/v1/events/x)" == *'"who": "gateway"'* ]]; check "/api/v1/events/x is not the events route: the gateway" $?
 [[ "$(curl_in http://127.0.0.1:8080/mediafiles)" == *'"who": "storefront"'* ]]; check "/mediafiles is not /media: the storefront" $?
 [[ "$(curl_in http://127.0.0.1:8080/administrator)" == *'"who": "storefront"'* ]]; check "/administrator is not /admin: the storefront" $?

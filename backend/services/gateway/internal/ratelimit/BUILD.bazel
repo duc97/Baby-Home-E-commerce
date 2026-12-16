@@ -5,12 +5,14 @@ go_library(
     srcs = [
         "clientip.go",
         "ratelimit.go",
+        "tunables.go",
     ],
     embedsrcs = ["gcra.lua"],
     importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/ratelimit",
     visibility = ["//backend/services/gateway:__subpackages__"],
     deps = [
         "//backend/libs/go-common/cache",
+        "//backend/libs/go-common/dynconfig",
         "//backend/services/gateway/internal/trusted",
         "@com_github_99designs_gqlgen//graphql",
     ],
@@ -21,6 +23,7 @@ go_test(
     srcs = [
         "fields_test.go",
         "ratelimit_test.go",
+        "tunables_test.go",
     ],
     embed = [":ratelimit"],
     deps = [

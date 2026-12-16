@@ -10,6 +10,7 @@ go_library(
         "phone.go",
         "profile.go",
         "refresh.go",
+        "tunables.go",
     ],
     importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/model",
     visibility = ["//backend/services/user:__subpackages__"],
@@ -21,6 +22,7 @@ go_test(
         "ageband_test.go",
         "phone_test.go",
         "refresh_test.go",
+        "tunables_test.go",
     ],
     deps = [
         ":model",

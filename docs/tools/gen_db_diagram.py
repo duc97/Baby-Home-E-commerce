@@ -32,6 +32,7 @@ SECTIONS = [
     (r"^### 6\.2\.", "content", None),
     (r"^### 6\.3\.", "notification", None),
     (r"^### 6\.4\.", None, None),
+    (r"^### 6\.5\.", "config", None),
     (r"^## 7\. ", None, None),
 ]
 

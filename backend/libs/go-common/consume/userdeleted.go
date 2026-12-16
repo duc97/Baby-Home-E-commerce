@@ -17,7 +17,7 @@ import (
 // margin is slack on top of the longest life of an access token.
 const margin = time.Minute
 
-// UserDeleted runs del for a deleted account (docs/database-design.md §10), inside the consumer's
+// UserDeleted runs del for a deleted account (docs/database-design.html §10), inside the consumer's
 // transaction. It waits until no access
 // token of the account can be accepted any more: cart checks the token's signature only, so a cart
 // write by a token issued just before the deletion would otherwise bring the data back after it.

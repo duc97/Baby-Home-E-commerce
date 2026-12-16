@@ -7,7 +7,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/cart/internal/model"
 )
 
-// Merge adds a guest cart to the user's cart, once per guestCartID (docs/backend-plan.md §5.7):
+// Merge adds a guest cart to the user's cart, once per guestCartID (docs/backend-plan.html §5.7):
 // the store records the id in the same transaction as the lines, so sending it again (a retry
 // after a network error) changes nothing. A line is merged as far as stock allows and the cart has
 // room; what could not be is in the notes, and one bad line never fails the merge.

@@ -1,0 +1,27 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "configclient",
+    srcs = ["configclient.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/configclient",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//backend/libs/proto/gen/go/config/v1:config",
+        "//backend/libs/proto/gen/go/config/v1/configv1connect",
+        "@com_connectrpc_connect//:connect",
+    ],
+)
+
+go_test(
+    name = "configclient_test",
+    srcs = [
+        "configclient_test.go",
+        "hardening_test.go",
+    ],
+    embed = [":configclient"],
+    deps = [
+        "//backend/libs/proto/gen/go/config/v1:config",
+        "//backend/libs/proto/gen/go/config/v1/configv1connect",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

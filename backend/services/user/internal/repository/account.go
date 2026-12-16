@@ -16,7 +16,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/repository/sqlcdb"
 )
 
-// Account deletes and exports an account (database-design.md §10).
+// Account deletes and exports an account (database-design.html §10).
 type Account struct {
 	pool *pgxpool.Pool
 	q    *sqlcdb.Queries
@@ -67,7 +67,7 @@ func (r *Account) Guard(ctx context.Context, userID, sid string) (string, error)
 
 // Delete closes the account in one transaction: it locks the user's row FOR UPDATE first (so every
 // write of the user, and every session being born for them, queues behind it or sees DELETED),
-// checks again, deletes what database-design.md §10 says to delete, scrubs the row, and appends
+// checks again, deletes what database-design.html §10 says to delete, scrubs the row, and appends
 // user.deleted. user_consents and the row itself stay (the consent evidence; users is never
 // hard-deleted); rows that name the user as granted_by stay too.
 func (r *Account) Delete(ctx context.Context, userID, sid string) error {

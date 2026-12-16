@@ -1,5 +1,5 @@
 // Package migrate applies a service's embedded goose migrations — run once before each deploy
-// as a run-to-completion container, never at service startup (docs/backend-plan.md §4.3:
+// as a run-to-completion container, never at service startup (docs/backend-plan.html §4.3:
 // with several replicas starting at once, every one of them would migrate). Config: <SVC>_ENV and
 // <SVC>_MIGRATE_DATABASE_URL_FILE (the migrator credential, not the runtime one).
 //

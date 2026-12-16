@@ -20,6 +20,8 @@ spec:
         vault.hashicorp.com/agent-inject-template-file-trusted_callers: /vault/custom/catalog-trusted-callers.ctmpl
         vault.hashicorp.com/agent-inject-secret-service_key: secret/data/catalog
         vault.hashicorp.com/agent-inject-template-file-service_key: /vault/custom/catalog-service-key.ctmpl
+        vault.hashicorp.com/agent-inject-secret-config_token: secret/data/catalog
+        vault.hashicorp.com/agent-inject-template-file-config_token: /vault/custom/catalog-config-token.ctmpl
     spec:
       serviceAccountName: catalog
       containers:
@@ -30,6 +32,7 @@ spec:
             - {name: CATALOG_CACHE_URL_FILE, value: /vault/secrets/cache_url}
             - {name: CATALOG_TRUSTED_CALLERS_FILE, value: /vault/secrets/trusted_callers}
             - {name: CATALOG_SERVICE_KEY_FILE, value: /vault/secrets/service_key}
+            - {name: CATALOG_CONFIG_TOKEN_FILE, value: /vault/secrets/config_token} # empty until the operator stores config_token in Vault
             - {name: GOMEMLIMIT, value: 115MiB} # ~90% of the memory limit
           envFrom: [{prefix: CATALOG_, configMapRef: {name: nhabe-env}}]
           resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 128Mi}}

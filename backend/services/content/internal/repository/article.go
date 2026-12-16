@@ -17,7 +17,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/content/internal/repository/sqlcdb"
 )
 
-// Articles reads the articles (docs/database-design.md §6.2).
+// Articles reads the articles (docs/database-design.html §6.2).
 type Articles struct{ q *sqlcdb.Queries }
 
 // NewArticles uses the pool.

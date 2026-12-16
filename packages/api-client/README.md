@@ -1,6 +1,6 @@
 # @nhabe/api-client
 
-TypeScript types, typed documents and `request()` for the gateway's GraphQL API. The types are generated from its schema (`backend/services/gateway/graph/schema/*.graphqls`) — the same file gqlgen generates the Go server from, so the two sides cannot drift (`docs/backend-plan.md` §3.2).
+TypeScript types, typed documents and `request()` for the gateway's GraphQL API. The types are generated from its schema (`backend/services/gateway/graph/schema/*.graphqls`) — the same file gqlgen generates the Go server from, so the two sides cannot drift (`docs/backend-plan.html` §3.2).
 
 A standalone pnpm package, **not** a workspace member: no root `package.json`, its own lockfile. `apps/storefront` depends on it with `link:` and uses it on the server only (`lib/api/gateway.ts` is `server-only`).
 

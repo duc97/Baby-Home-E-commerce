@@ -1,4 +1,4 @@
-// Package service holds order's use cases: the checkout saga (docs/backend-plan.md §5.1) made safe to send
+// Package service holds order's use cases: the checkout saga (docs/backend-plan.html §5.1) made safe to send
 // twice by the Idempotency-Key (§5.3), and what settles an order afterwards: the payment's events and the
 // expiry job (§5.9).
 package service
@@ -100,15 +100,16 @@ type Order struct {
 	addresses Addresses
 	payments  Payments
 	log       *slog.Logger
+	tun       func() model.Tunables // the config service's, or the defaults: required
 }
 
 // New returns the use cases over the ports.
-func New(store Store, catalog Catalog, addresses Addresses, payments Payments, log *slog.Logger) *Order {
-	return &Order{store: store, catalog: catalog, addresses: addresses, payments: payments, log: log}
+func New(store Store, catalog Catalog, addresses Addresses, payments Payments, log *slog.Logger, tun func() model.Tunables) *Order {
+	return &Order{store: store, catalog: catalog, addresses: addresses, payments: payments, log: log, tun: tun}
 }
 
-// The three clocks of an order (docs/backend-plan.md §5.1): the shopper has paymentWindow to pay at the
-// provider; an order still unpaid expireAfter after it was placed is cancelled (the margin is for a
+// The three clocks of an order (docs/backend-plan.html §5.1): the shopper has model.PaymentWindow to pay at the
+// provider; an order still unpaid Tunables.ExpireAfter after it was placed is cancelled (the margin is for a
 // callback in flight); and catalog holds the stock for 20 minutes, so a payment that arrives later still
 // finds it, or buys it again.
 const (
@@ -117,8 +118,6 @@ const (
 	cleanupTimeout = 5 * time.Second // the writes that undo a failed attempt must not wait on the caller
 	cleanupEvery   = time.Hour
 	loyaltyEvery   = 24 * time.Hour
-	paymentWindow  = 10 * time.Minute
-	expireAfter    = 15 * time.Minute
 	expireEvery    = time.Minute
 	actorSaga      = "system:saga"
 	actorPayment   = "system:payment"
@@ -352,11 +351,11 @@ func (o *Order) saga(ctx context.Context, userID, token string, c model.Claim, i
 // try resumes here.
 func (o *Order) finish(ctx context.Context, userID string, in model.Request, c model.Claim, ord *model.Order) (model.Result, error) {
 	res := model.Result{Order: ord}
-	if ord.Status == model.Pending && time.Since(ord.PlacedAt) < paymentWindow {
+	if ord.Status == model.Pending && time.Since(ord.PlacedAt) < model.PaymentWindow {
 		var err error
 		if ord.Method != "ZERO_TOTAL" { // nothing to pay
 			var p model.Payment
-			p, err = o.payments.Create(ctx, ord.ID, ord.Method, ord.Total, ord.PlacedAt.Add(paymentWindow), model.Buyer{IP: in.ClientIP, Locale: in.Locale})
+			p, err = o.payments.Create(ctx, ord.ID, ord.Method, ord.Total, ord.PlacedAt.Add(model.PaymentWindow), model.Buyer{IP: in.ClientIP, Locale: in.Locale})
 			if err != nil {
 				return res, err
 			}
@@ -477,7 +476,7 @@ func (o *Order) cancellable(ctx context.Context, reason string) func(model.Order
 // settled as payment.succeeded would (the event may be parked after an outage: this pass is what heals it);
 // any other is cancelled and its stock released. A failure on one order does not stop the others.
 func (o *Order) Expire(ctx context.Context) error {
-	ids, err := o.store.Expired(ctx, expireAfter)
+	ids, err := o.store.Expired(ctx, o.tun().ExpireAfter())
 	if err != nil {
 		return err
 	}
@@ -500,7 +499,7 @@ func (o *Order) Expire(ctx context.Context) error {
 func (o *Order) unpaid(ctx context.Context, id string) func(model.Order) (model.Move, error) {
 	cancel := o.cancellable(ctx, model.ReasonPaymentExpired)
 	return func(ord model.Order) (model.Move, error) {
-		if ord.Status != model.Pending || time.Since(ord.PlacedAt) < expireAfter {
+		if ord.Status != model.Pending || time.Since(ord.PlacedAt) < o.tun().ExpireAfter() {
 			return model.Move{}, nil
 		}
 		p, err := o.payments.Of(ctx, id)

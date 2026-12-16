@@ -1676,7 +1676,7 @@ export type AdminProduct = Message<"catalog.v1.AdminProduct"> & {
 
   /**
    * Only in the answer to SetSkuPrice, when the price drops by more than half: nothing changed, the request waits for another ADMIN
-   * (docs/admin-security-plan.md P3b).
+   * (docs/admin-security-plan.html P3b).
    *
    * @generated from field: string pending_id = 20;
    */
@@ -1790,7 +1790,7 @@ export type AdminProductJson = {
 
   /**
    * Only in the answer to SetSkuPrice, when the price drops by more than half: nothing changed, the request waits for another ADMIN
-   * (docs/admin-security-plan.md P3b).
+   * (docs/admin-security-plan.html P3b).
    *
    * @generated from field: string pending_id = 20;
    */

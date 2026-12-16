@@ -19,7 +19,7 @@ src=$(mktemp -d); trap 'rm -r "$src"; kill "${pf:-}" 2>/dev/null || true' EXIT
 (cd ../.. && git ls-files -co --exclude-standard infra/k8s infra/vault/templates infra/postgres/init | grep -vxFf <(git ls-files -d) | tar -cf - -T -) | tar -xf - -C "$src"
 flux push artifact oci://127.0.0.1:5001/nhabe-infra:lab --path="$src" --source=local --revision="lab@sha1:$(git rev-parse HEAD)"
 
-for svc in catalog user cart order payment content notification tracking gateway storefront admin; do
+for svc in catalog user cart order payment content config notification tracking gateway storefront admin; do
   kind load docker-image "nhabe/$svc:dev" --name nhabe
 done
 

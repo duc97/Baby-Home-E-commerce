@@ -1,6 +1,6 @@
 {
   "site": "https://concung.com",
-  "note": "Dev seed catalog (backend-steps.md B2.2). Committed: our own classification — names (vi/en), prices, ages, flags, weights, shelf life — so the seed is reproducible without crawling. Crawled descriptions and images go to seed/crawled/ (gitignored, personal non-commercial study use) and are optional. Keys p1..p12 are the ids of apps/storefront/lib/mock/products.ts. age_months is [min, max) in months, 32767 = no upper limit. promotion_restricted: formula, milk and feeding bottles for children under 24 months (backend-plan.md §13).",
+  "note": "Dev seed catalog (backend-steps.html B2.2). Committed: our own classification — names (vi/en), prices, ages, flags, weights, shelf life — so the seed is reproducible without crawling. Crawled descriptions and images go to seed/crawled/ (gitignored, personal non-commercial study use) and are optional. Keys p1..p12 are the ids of apps/storefront/lib/mock/products.ts. age_months is [min, max) in months, 32767 = no upper limit. promotion_restricted: formula, milk and feeding bottles for children under 24 months (backend-plan.html §13).",
   "brands": [
     {"key": "meiji", "name": "Meiji", "origin": "JP"},
     {"key": "bobby", "name": "Bobby", "origin": "VN"},

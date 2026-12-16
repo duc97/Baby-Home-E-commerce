@@ -3,7 +3,7 @@ package model
 
 import "errors"
 
-// Limits of a cart (docs/backend-steps.md B5.1).
+// Limits of a cart (docs/backend-steps.html B5.1).
 const (
 	MaxLines = 50
 	MaxQty   = 99

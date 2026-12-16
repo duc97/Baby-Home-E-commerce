@@ -1,6 +1,6 @@
 // Package server runs a service's HTTP servers until SIGTERM/SIGINT (or until one server
 // fails), then shuts down gracefully: stop accepting, let in-flight requests finish within
-// a timeout, then run cleanups such as closing the DB pool (docs/backend-steps.md B1.3).
+// a timeout, then run cleanups such as closing the DB pool (docs/backend-steps.html B1.3).
 package server
 
 import (

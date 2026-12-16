@@ -1,4 +1,4 @@
-// Package outbox writes the transactional outbox row (docs/backend-plan.md §5.4): the event is
+// Package outbox writes the transactional outbox row (docs/backend-plan.html §5.4): the event is
 // inserted in the same transaction as the change it announces, so neither exists without the other.
 // Nothing here publishes: the relay (B6.2) reads the unsent rows. Rows carry ids and protobuf
 // payloads only; a caller must keep personal data out of the message.

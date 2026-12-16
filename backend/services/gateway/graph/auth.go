@@ -16,7 +16,7 @@ import (
 // RequireCSRF refuses a mutation that a signed-in shopper sends with the cookie but without a
 // valid CSRF token (session.Identity.CSRFValid): GraphQL error FORBIDDEN / reason CSRF, which the
 // client answers by refreshing once and retrying, and an HTTP 403 (session.RefuseCSRF). SameSite=Lax
-// is not enough alone (a hijacked sibling subdomain is same-site, docs/backend-plan.md §6.1).
+// is not enough alone (a hijacked sibling subdomain is same-site, docs/backend-plan.html §6.1).
 // Bearer requests need no token (a cross-site form cannot set the header), and an anonymous or
 // expired cookie carries no privilege to forge: the resolver answers UNAUTHENTICATED.
 // The check is on the operation type, so a mutation added later is covered without anyone remembering.

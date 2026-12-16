@@ -111,7 +111,7 @@ type InsertPendingParams struct {
 	RequestedBy string
 }
 
-// Two-person approval (admin-security-plan.md P3a).
+// Two-person approval (admin-security-plan.html P3a).
 func (q *Queries) InsertPending(ctx context.Context, arg InsertPendingParams) error {
 	_, err := q.db.Exec(ctx, insertPending,
 		arg.ID,

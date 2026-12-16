@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "configv1connect",
+    srcs = [
+        "admin.connect.go",
+        "device.connect.go",
+    ],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/config/v1/configv1connect",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//backend/libs/proto/gen/go/config/v1:config",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

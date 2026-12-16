@@ -23,7 +23,7 @@ const (
 )
 
 // RoleRevoked is published (outbox event type "user.role_revoked", aggregate "user") in the transaction that takes a
-// role from an account (docs/admin-security-plan.md P3b). catalog and order void the waiting requests of an account
+// role from an account (docs/admin-security-plan.html P3b). catalog and order void the waiting requests of an account
 // that is no longer an ADMIN. It holds ids only.
 type RoleRevoked struct {
 	state protoimpl.MessageState `protogen:"open.v1"`

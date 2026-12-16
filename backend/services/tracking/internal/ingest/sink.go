@@ -28,24 +28,31 @@ var (
 // counts it. Give it a client of its own, so a flood cannot hold up the order events' producer.
 type Sink struct {
 	cl     *kgo.Client
-	high   int
+	max    int // the buffer's size
 	thin   atomic.Uint64
-	buffer func() int // the records waiting for Kafka (the client's count; a test may stand in)
+	tun    func() Tunables // the config service's, or the defaults
+	buffer func() int      // the records waiting for Kafka (the client's count; a test may stand in)
 }
 
 // NewSink is a Sink on cl, which must have been made with kgo.MaxBufferedRecords(maxBuffered).
 func NewSink(cl *kgo.Client, maxBuffered int) *Sink {
-	return &Sink{cl: cl, high: maxBuffered / 2, buffer: func() int { return int(cl.BufferedProduceRecords()) }}
+	return &Sink{cl: cl, max: maxBuffered, tun: func() Tunables { return DefaultTunables(0) }, buffer: func() int { return int(cl.BufferedProduceRecords()) }}
+}
+
+// WithTunables makes the thinning come from get at every event, instead of the defaults.
+func (s *Sink) WithTunables(get func() Tunables) *Sink {
+	s.tun = get
+	return s
 }
 
 // Write is a Handler's Write.
 func (s *Sink) Write(ev *analyticsv1.BehaviorEvent) {
-	if ev.EventType == "product_impression" && s.buffer() > s.high {
-		if s.thin.Add(1)%SampleOneIn != 0 {
+	if t := s.tun(); ev.EventType == "product_impression" && s.buffer() > s.max*t.HighWaterPercent/100 {
+		if s.thin.Add(1)%uint64(t.SampleOneIn) != 0 { // #nosec G115 -- validated to 1..1000
 			count(sampled, 1, "overload")
 			return
 		}
-		ev.SampleOneIn = SampleOneIn
+		ev.SampleOneIn = uint32(t.SampleOneIn) // #nosec G115 -- validated to 1..1000
 	}
 	value, err := proto.Marshal(ev)
 	if err != nil {

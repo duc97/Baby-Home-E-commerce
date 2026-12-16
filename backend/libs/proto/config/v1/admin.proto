@@ -1,0 +1,118 @@
+syntax = "proto3";
+
+package config.v1;
+
+import "config/v1/device.proto";
+import "google/protobuf/timestamp.proto";
+
+// ConfigAdminService is the staff side of config. Only the gateway calls it, with its service token (X-Service-Token)
+// and the operator's access token in X-Staff-Token. Config verifies that token itself (admin audience) and requires the
+// ADMIN role in its roles claim; the gateway has already asked user whether the session is live and the role still held.
+// The actor in the audit log is that token's account: no message carries a user id.
+//
+// (A dedicated CONFIG_EDITOR role needs user's role list changed, user_roles and pending_admin_actions CHECKs and the
+// -revoke-role flag: not done in P0.)
+//
+// Errors (connect codes): UNAUTHENTICATED no valid staff token; PERMISSION_DENIED not an ADMIN; UNAVAILABLE the admin
+// keys are not loaded yet; INVALID_ARGUMENT bad input (a scope id, a payload that is not a JSON object or is over 256 KiB,
+// an unknown schema_version); NOT_FOUND no such scope or version; FAILED_PRECONDITION reason VERSION_CONFLICT (error
+// header Error-Reason): the head is no longer expected_version, so read it and merge (RegisterDevice: DEVICE_EXISTS).
+//
+// There is no rollback call: to roll back, read version N and PutConfig its payload with comment "rollback to vN". The
+// version numbers of a scope only go up.
+service ConfigAdminService {
+  // PutConfig writes the next version of a scope. expected_version is the version the operator read (0 for the first
+  // write of a scope). One transaction: the head moves, the version row, the config.changed event and the audit row.
+  rpc PutConfig(PutConfigRequest) returns (PutConfigResponse);
+  // GetAdminConfig returns one version of a scope; version 0 is the current one.
+  rpc GetAdminConfig(GetAdminConfigRequest) returns (GetAdminConfigResponse);
+  // ListVersions returns the history of a scope, newest first, without the payloads.
+  rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
+  // GetScopeStatus is the head against what each device reports: "saved" is not "applied".
+  rpc GetScopeStatus(GetScopeStatusRequest) returns (GetScopeStatusResponse);
+  // RegisterDevice gives a device its credential, bound to one scope. The token is in the answer ONCE: only its hash is kept.
+  rpc RegisterDevice(RegisterDeviceRequest) returns (RegisterDeviceResponse);
+  // RevokeDevice ends a device's credential for good (a new device id is the way back in). NOT_FOUND: unknown or already revoked.
+  rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
+}
+
+message PutConfigRequest {
+  string scope_id = 1;
+  int64 expected_version = 2;
+  // At most the highest schema version this service knows; schema changes are additive only.
+  int32 schema_version = 3;
+  // A JSON object, at most 256 KiB. Credentials are given as a secretRef (a name), never as a value.
+  bytes payload = 4;
+  // Why, at most 500 characters.
+  string comment = 5;
+}
+
+message PutConfigResponse {
+  int64 version = 1;
+}
+
+message GetAdminConfigRequest {
+  string scope_id = 1;
+  int64 version = 2;
+}
+
+message GetAdminConfigResponse {
+  Config config = 1;
+}
+
+message VersionInfo {
+  int64 version = 1;
+  int32 schema_version = 2;
+  string comment = 3;
+  // The account that wrote it.
+  string created_by = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message ListVersionsRequest {
+  string scope_id = 1;
+  // 1-100; 0 is 50.
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListVersionsResponse {
+  repeated VersionInfo versions = 1;
+  // Empty at the end.
+  string next_page_token = 2;
+}
+
+message GetScopeStatusRequest {
+  string scope_id = 1;
+}
+
+message DeviceStatus {
+  string device_id = 1;
+  int64 version = 2;
+  int32 schema_max = 3;
+  AppliedStatus status = 4;
+  string error = 5;
+  google.protobuf.Timestamp reported_at = 6;
+}
+
+message GetScopeStatusResponse {
+  int64 head_version = 1;
+  int32 head_schema_version = 2;
+  // At most 1000 devices, by id.
+  repeated DeviceStatus devices = 3;
+}
+
+message RegisterDeviceRequest {
+  string scope_id = 1;
+  string device_id = 2;
+}
+
+message RegisterDeviceResponse {
+  string token = 1;
+}
+
+message RevokeDeviceRequest {
+  string device_id = 1;
+}
+
+message RevokeDeviceResponse {}

@@ -238,7 +238,7 @@ func newEnv(t *testing.T) *env {
 func (e *env) sub(t *testing.T) *env {
 	cat := &catalogFake{price: 1000, stock: true, reserves: map[string]int{}, releases: map[string]int{}, commits: map[string]int{}, state: map[string]string{}, lines: map[string][]model.Line{}}
 	pay := &paymentFake{ids: map[string]string{}, status: map[string]string{}, amounts: map[string]int64{}, creates: map[string]int{}, refunds: map[string][]string{}}
-	return &env{user: uuid.NewString(), t: t, pool: e.pool, cat: cat, pay: pay, svc: service.New(repository.NewOrder(e.pool), cat, addressFake{}, pay, slog.New(slog.NewTextHandler(io.Discard, nil)))}
+	return &env{user: uuid.NewString(), t: t, pool: e.pool, cat: cat, pay: pay, svc: service.New(repository.NewOrder(e.pool), cat, addressFake{}, pay, slog.New(slog.NewTextHandler(io.Discard, nil)), model.DefaultTunables)}
 }
 
 func (e *env) count(sql string, args ...any) (n int) {
@@ -520,7 +520,7 @@ func snapshot(t *testing.T, e *env, user string) {
 
 // What cannot be an order is refused before anything is claimed or asked.
 func TestARequestThatCannotBeAnOrderIsRefusedAtTheDoor(t *testing.T) {
-	svc := service.New(nil, nil, nil, nil, nil) // nothing may be called
+	svc := service.New(nil, nil, nil, nil, nil, model.DefaultTunables) // nothing may be called
 	ok := request(newKey(), 1)
 	for name, mutate := range map[string]func(*model.Request){
 		"a short key":       func(r *model.Request) { r.Key = "short" },

@@ -157,6 +157,25 @@ services:
       - "127.0.0.1:9097:9090" # admin: probes + log level — loopback only, never through Envoy
     networks:
       - dev
+  vault-agent-config:
+    networks:
+      - dev
+  config-migrate:
+    profiles: [apps]
+    environment:
+      CONFIG_ENV: dev
+    networks:
+      - dev
+  config:
+    profiles: [apps] # started on request: docker compose --profile apps up -d <svc>
+    environment:
+      CONFIG_ENV: dev
+    ports:
+      - "127.0.0.1:8089:8080" # internal API: refuses any call without a service token
+      - "127.0.0.1:8090:8081" # the devices' API (what Envoy routes to): a device credential is required
+      - "127.0.0.1:9099:9090" # admin: probes + log level — loopback only, never through Envoy
+    networks:
+      - dev
   vault-agent-notification:
     networks:
       - dev
@@ -211,7 +230,7 @@ services:
       - dev
   grafana:
     ports:
-      - "127.0.0.1:3002:3000" # 3000 is the storefront's `pnpm dev`
+      - "127.0.0.1:3003:3000" # 3000 is the storefront's `pnpm dev`, 3002 its container
     networks:
       - dev
   # Restored copy (restore.sh new / snapshot.sh restore-new) — like RDS "restore to a new instance":

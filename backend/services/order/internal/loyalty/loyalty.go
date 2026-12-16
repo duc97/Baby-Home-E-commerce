@@ -1,4 +1,4 @@
-// Package loyalty holds the numbers and the pure rules of the points programme (docs/database-design.md §5.4). The
+// Package loyalty holds the numbers and the pure rules of the points programme (docs/database-design.html §5.4). The
 // numbers are code, not config: changing one is a reviewed change.
 package loyalty
 

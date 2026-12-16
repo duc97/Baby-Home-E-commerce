@@ -5,7 +5,7 @@ package order.v1;
 import "google/protobuf/timestamp.proto";
 
 // OrderService is order's internal API, served with connect-go on its API port. Only the gateway
-// calls it (docs/backend-plan.md §3.1), with its service token (X-Service-Token, go-common/authn),
+// calls it (docs/backend-plan.html §3.1), with its service token (X-Service-Token, go-common/authn),
 // and every call acts for the shopper named by the X-User-Token header: the gateway forwards the
 // access token it verified and order verifies it again with user's keys. No message carries a
 // user id. order forwards the same token to user to read the shipping address.

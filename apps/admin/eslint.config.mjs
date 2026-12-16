@@ -9,7 +9,7 @@ const eslintConfig = defineConfig([
   // Must be last: disables ESLint stylistic rules that would otherwise
   // fight with Prettier over formatting.
   prettierConfig,
-  // Raw HTML is how an injected string becomes script (docs/admin-security-plan.md P1); only components/seo/JsonLd.tsx may.
+  // Raw HTML is how an injected string becomes script (docs/admin-security-plan.html P1); only components/seo/JsonLd.tsx may.
   { rules: { "react/no-danger": "error" } },
   // Override default ignores of eslint-config-next.
   globalIgnores([

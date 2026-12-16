@@ -1,5 +1,5 @@
 // Package handler is catalog's transport layer: parse the request, call the service layer,
-// map the result to a response (docs/backend-plan.md §10.1).
+// map the result to a response (docs/backend-plan.html §10.1).
 package handler
 
 import (

@@ -177,7 +177,7 @@ func seedSku(ctx context.Context, tx pgx.Tx, p product) error {
 }
 
 // seedImages records the crawled images by storage key — the key they will have in object
-// storage once it exists (backend-plan.md §12); the files themselves stay in seed/crawled/.
+// storage once it exists (backend-plan.html §12); the files themselves stay in seed/crawled/.
 func seedImages(ctx context.Context, tx pgx.Tx, p product, files []string) error {
 	alt, err := json.Marshal(translations(p.EN, p.VI))
 	if err != nil {
@@ -223,7 +223,7 @@ func receiveStock(ctx context.Context, tx pgx.Tx, warehouse string, p product, n
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO inventory_movements (id, warehouse_id, sku_id, lot_id, delta, reason, ref_id, note, created_at)
-		VALUES ($1, $2, $3, $4, $5, 'PURCHASE_RECEIPT', $6, 'dev seed (backend-steps.md B2.2)', $7)`,
+		VALUES ($1, $2, $3, $4, $5, 'PURCHASE_RECEIPT', $6, 'dev seed (backend-steps.html B2.2)', $7)`,
 		seedID("movement", p.Key), warehouse, sku, lot, qty, seedID("receipt", receiptRef), now); err != nil {
 		return fmt.Errorf("movement: %w", err)
 	}

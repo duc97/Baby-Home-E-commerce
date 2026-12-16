@@ -23,6 +23,7 @@ import (
 	catalogv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/catalog/v1"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/catalog/v1/catalogv1connect"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/graph/model"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/resilience"
 )
 
 // Client calls the catalog service.
@@ -32,7 +33,7 @@ type Client struct {
 	reviews     catalogv1connect.ReviewServiceClient       // the shopper's reviews (review.go)
 	reviewRead  catalogv1connect.ReviewReadServiceClient   // the storefront's reads of them
 	reviewAdmin catalogv1connect.ReviewAdminServiceClient  // the moderators' side; give it a Client of its own, like admin
-	timeout     time.Duration
+	live        *resilience.Live                           // the call timeout and the breaker's trip rule, read live
 	slots       *semaphore.Weighted
 	breaker     *gobreaker.CircuitBreaker[struct{}]
 }
@@ -57,7 +58,7 @@ var errIgnored = errors.New("not catalog's fault")
 // and catalog is told the deadline so it stops its own work too.
 //
 // The breaker opens once, in the last 10 s, at least 10 calls were judged and half of them failed
-// (a rate, not "N in a row", so one GC pause at high traffic does not trip it), then lets 3 probes
+// (a rate, not "N in a row"; the numbers are tunable, see internal/resilience), then lets 3 probes
 // through after OpenFor. Below 10 calls per 10 s nothing can pile up, so it stays closed. opts are
 // connect client options, e.g. the service-token interceptor.
 func New(httpClient *http.Client, baseURL string, timeout time.Duration, r Resilience, opts ...connect.ClientOption) *Client {
@@ -65,21 +66,19 @@ func New(httpClient *http.Client, baseURL string, timeout time.Duration, r Resil
 		r.OpenFor = 5 * time.Second
 	}
 	opts = append([]connect.ClientOption{connect.WithGRPC()}, opts...)
+	live := resilience.NewLive(timeout)
 	return &Client{
 		rpc:         catalogv1connect.NewCatalogServiceClient(httpClient, baseURL, opts...),
 		admin:       catalogv1connect.NewCatalogAdminServiceClient(httpClient, baseURL, opts...),
 		reviews:     catalogv1connect.NewReviewServiceClient(httpClient, baseURL, opts...),
 		reviewRead:  catalogv1connect.NewReviewReadServiceClient(httpClient, baseURL, opts...),
 		reviewAdmin: catalogv1connect.NewReviewAdminServiceClient(httpClient, baseURL, opts...),
-		timeout:     timeout,
+		live:        live,
 		slots:       semaphore.NewWeighted(int64(r.MaxInFlight)),
 		breaker: gobreaker.NewCircuitBreaker[struct{}](gobreaker.Settings{
 			Name: "catalog", MaxRequests: 3, Interval: 10 * time.Second, BucketPeriod: time.Second, Timeout: r.OpenFor,
-			ReadyToTrip: func(c gobreaker.Counts) bool {
-				judged := c.TotalSuccesses + c.TotalFailures
-				return judged >= 10 && c.TotalFailures*2 >= judged
-			},
-			IsExcluded: func(err error) bool { return errors.Is(err, errIgnored) },
+			ReadyToTrip: live.Trip,
+			IsExcluded:  func(err error) bool { return errors.Is(err, errIgnored) },
 			OnStateChange: func(name string, from, to gobreaker.State) {
 				r.Logger.Warn("circuit breaker changed state", "breaker", name, "from", from.String(), "to", to.String())
 			},
@@ -106,7 +105,7 @@ func callAs[Req, Resp any](ctx context.Context, c *Client,
 	var resp *connect.Response[Resp]
 	var rpcErr error
 	_, err := c.breaker.Execute(func() (struct{}, error) {
-		callCtx, cancel := context.WithTimeout(ctx, c.timeout)
+		callCtx, cancel := context.WithTimeout(ctx, c.live.Timeout())
 		defer cancel()
 		resp, rpcErr = rpc(callCtx, connect.NewRequest(req))
 		return struct{}{}, verdict(ctx, rpcErr, ignore)
@@ -290,4 +289,11 @@ func mapError(err error) error {
 	default:
 		return fmt.Errorf("catalog call: %w", err)
 	}
+}
+
+// WithTunables makes the client read its call timeout and breaker trip rule from get at every call (the config service's),
+// instead of the fixed ones. Call it before the client serves.
+func (c *Client) WithTunables(get func() resilience.Upstream) *Client {
+	c.live.Follow(get)
+	return c
 }

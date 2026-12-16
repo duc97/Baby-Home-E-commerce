@@ -1,5 +1,5 @@
 // Package logging is the only way services create loggers, so every service writes the
-// same fields (docs/backend-plan.md §8.1): timestamp, level, source, msg, service, env,
+// same fields (docs/backend-plan.html §8.1): timestamp, level, source, msg, service, env,
 // version, component, request_id, trace_id, span_id — the last four on every line, even
 // when empty (trace_id/span_id are set only inside a sampled trace). Field names that usually carry personal data or credentials are redacted
 // (§6.3), including inside logged request/response bodies.

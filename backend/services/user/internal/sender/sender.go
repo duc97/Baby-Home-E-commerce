@@ -1,5 +1,5 @@
 // Package sender delivers OTP codes. The real channels (Zalo ZNS, SMS brandname) wait for their
-// contracts (docs/backend-plan.md §13); what exists is the fallback chain and the dev sender.
+// contracts (docs/backend-plan.html §13); what exists is the fallback chain and the dev sender.
 package sender
 
 import (

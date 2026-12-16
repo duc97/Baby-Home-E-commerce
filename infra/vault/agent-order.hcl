@@ -22,6 +22,8 @@ auto_auth {
 template_config {
   # Keep retrying while Vault is sealed or unreachable instead of exiting.
   exit_on_retry_failure = false
+  # Re-read the KV entries every minute, so a config_token stored by the operator reaches the service quickly.
+  static_secret_render_interval = "1m"
 }
 
 template {
@@ -50,4 +52,12 @@ template {
   source      = "/vault/templates/order-migrate-url.ctmpl"
   destination = "/vault/logs/database_url" # /vault/logs: the one other directory the image makes writable for the agent; the agent logs to stdout
   perms       = "0644"
+}
+
+# The device token for the service's own tunables (B13.1), 0440 + group 1000 like the keys above. Empty until the operator
+# stores config_token in the service's KV entry (infra/README.md "Service tunables"): an empty file means the tunables are off.
+template {
+  source      = "/vault/templates/order-config-token.ctmpl"
+  destination = "/vault/file/config_token"
+  perms       = "0440"
 }

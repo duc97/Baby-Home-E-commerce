@@ -18,7 +18,7 @@ export const { Link, redirect, permanentRedirect, usePathname, useRouter, getPat
  * pathnames are ever introduced (e.g. per-locale product slugs from
  * `services/catalog`), this needs the real slug for each locale instead of
  * reusing `pathname` as-is — that's the "confirm with backend" flag
- * `frontend-steps.md`'s bước 2.4 calls out.
+ * `frontend-steps.html`'s bước 2.4 calls out.
  */
 export function getLocaleAlternates(pathname: string, locale?: string) {
   return {

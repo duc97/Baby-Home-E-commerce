@@ -6,6 +6,7 @@ go_library(
         "limits.go",
         "staffadmin.go",
         "staffcatalog.go",
+        "staffconfig.go",
         "staffcontent.go",
         "stafforder.go",
         "staffpromotion.go",
@@ -20,6 +21,7 @@ go_library(
         "//backend/libs/go-common/logging",
         "//backend/libs/go-common/telemetry",
         "//backend/libs/proto/gen/go/catalog/v1:catalog",
+        "//backend/libs/proto/gen/go/config/v1:config",
         "//backend/libs/proto/gen/go/content/v1:content",
         "//backend/libs/proto/gen/go/order/v1:order",
         "//backend/services/gateway/graph/model",
@@ -37,10 +39,15 @@ go_library(
 go_test(
     name = "staffapi_test",
     srcs = [
+        "staffconfig_test.go",
         "staffreads_test.go",
         "staffrequester_test.go",
         "staffwrites_test.go",
     ],
     embed = [":staffapi"],
-    deps = ["//backend/services/gateway/internal/user"],
+    deps = [
+        "//backend/libs/proto/gen/go/config/v1:config",
+        "//backend/services/gateway/internal/user",
+        "@com_connectrpc_connect//:connect",
+    ],
 )

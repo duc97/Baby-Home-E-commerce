@@ -5,7 +5,7 @@ package events.user.v1;
 import "google/protobuf/timestamp.proto";
 
 // UserDeleted is published (outbox event type "user.deleted", aggregate "user") when an account is
-// deleted (docs/database-design.md §10). Every service that holds data of the user acts on it: the
+// deleted (docs/database-design.html §10). Every service that holds data of the user acts on it: the
 // ones whose §10 row says "delete" delete, the ones that keep a record clear the user id. It holds
 // the id and nothing else, so a consumer cannot learn anything about the person from it.
 message UserDeleted {

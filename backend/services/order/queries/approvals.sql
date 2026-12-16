@@ -1,4 +1,4 @@
--- Two-person approval of a voucher over the thresholds (docs/admin-security-plan.md P3b).
+-- Two-person approval of a voucher over the thresholds (docs/admin-security-plan.html P3b).
 
 -- name: InsertPendingVoucher :exec
 INSERT INTO pending_voucher_actions (id, action, voucher_id, payload, requested_by)

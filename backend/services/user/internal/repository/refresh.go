@@ -17,7 +17,7 @@ import (
 // hashtextextended values, so a clash with this constant is a 2^-64 event.
 const cleanupLockKey int64 = 0x7265_6672_6573_6801
 
-// Refresh keeps refresh tokens (database-design.md §3). Rotate and Revoke both take the family's
+// Refresh keeps refresh tokens (database-design.html §3). Rotate and Revoke both take the family's
 // advisory lock before writing anything and read the token again under it; that closes the race
 // in which a reuse-revoke misses a child inserted by a refresh that was running at the same time.
 type Refresh struct {

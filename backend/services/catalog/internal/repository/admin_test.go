@@ -66,7 +66,7 @@ func newAdmFx(t *testing.T) *admFx {
 	}
 	f.child = uuid.NewString()
 	f.exec(`INSERT INTO categories (id, parent_id, path) VALUES ($1, $2, ARRAY[$2, $1]::uuid[])`, f.child, f.cat)
-	f.svc = service.NewAdmin(repository.NewAdmin(f.appPool(""), f.rec))
+	f.svc = service.NewAdmin(repository.NewAdmin(f.appPool(""), f.rec), model.DefaultTunables)
 	return f
 }
 
@@ -624,7 +624,7 @@ func TestAdminRefusesANilActorBeforeTheDatabase(t *testing.T) {
 	p := f.create()
 	pool := f.appPool("")
 	pool.Close()
-	repo := service.NewAdmin(repository.NewAdmin(pool, f.rec))
+	repo := service.NewAdmin(repository.NewAdmin(pool, f.rec), model.DefaultTunables)
 	id, ok := p.ID, p.Version
 	calls := map[string]func() error{
 		"CreateProduct": func() error { _, err := repo.CreateProduct(ctx, uuid.Nil, f.newProduct()); return err },
@@ -666,7 +666,7 @@ func TestAdminWritesInvalidateTheRealCache(t *testing.T) {
 		t.Cleanup(func() { _ = c.Close() })
 		pool := f.appPool("")
 		cached := repository.NewCachedProducts(repository.NewProducts(pool), c, slog.New(slog.DiscardHandler))
-		svc := service.NewAdmin(repository.NewAdmin(pool, cached))
+		svc := service.NewAdmin(repository.NewAdmin(pool, cached), model.DefaultTunables)
 		suffix := uuid.NewString()[:8]
 		p, err := svc.CreateProduct(ctx, f.actor, func() model.NewProduct {
 			n := f.newProduct()

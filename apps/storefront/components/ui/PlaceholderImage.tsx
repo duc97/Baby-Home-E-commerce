@@ -1,6 +1,6 @@
 /**
  * Stand-in for real product/lifestyle photography — none exists yet (see
- * docs/frontend-plan.md §9). `label` should describe what real asset
+ * docs/frontend-plan.html §9). `label` should describe what real asset
  * belongs here, e.g. "Ảnh sản phẩm nền kem", matching the prototype's `.ph`
  * convention so it's easy to grep for every remaining placeholder later.
  */

@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	eventsv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/user/v1"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/model"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/service"
 )
 
@@ -17,7 +18,7 @@ import (
 func TestRecordLogin(t *testing.T) {
 	e := newConsentEnv(t)
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
-	otp, err := service.NewOTP(nil, e.users, nil, nil, service.Config{Key: make([]byte, 32), BudgetPerHour: 1, Clock: func() time.Time { return now }}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	otp, err := service.NewOTP(nil, e.users, nil, nil, service.Config{Key: make([]byte, 32), BudgetPerHour: 1, Clock: func() time.Time { return now }, Tunables: model.DefaultTunables}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

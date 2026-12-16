@@ -1,5 +1,5 @@
 // Command catalogcrawl fetches the product pages listed in seed/sources.json and keeps their
-// schema.org/Product metadata plus a few images, for dev seed data (backend-steps.md B2.2).
+// schema.org/Product metadata plus a few images, for dev seed data (backend-steps.html B2.2).
 // Personal, non-commercial study use: the output directory is gitignored and nothing it
 // produces is committed. Polite by construction: robots.txt is honoured for every host, one
 // request at a time with a delay between all of them, a bot User-Agent, size limits, and

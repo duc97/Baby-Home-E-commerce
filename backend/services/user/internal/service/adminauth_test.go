@@ -45,7 +45,7 @@ func newAdminEnv(t *testing.T) *adminEnv {
 		t.Fatal(err)
 	}
 	e.auth, err = service.NewAdminAuth(repository.NewPasskeys(e.pool), e.cache, e.otp, e.issuer,
-		service.AdminConfig{RPID: rpID, Origins: []string{origin}}, e.clock, slog.New(slog.NewTextHandler(e.logs, nil)))
+		service.AdminConfig{RPID: rpID, Origins: []string{origin}, Tunables: model.DefaultTunables}, e.clock, slog.New(slog.NewTextHandler(e.logs, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -570,7 +570,7 @@ func TestStaffReviewFixes(t *testing.T) {
 	t.Run("a database failure at sign-in is unavailable, not a bad assertion", func(t *testing.T) {
 		_, au := e.enrolled()
 		down, err := service.NewAdminAuth(failingList{repository.NewPasskeys(e.pool)}, e.cache, e.otp, e.issuer,
-			service.AdminConfig{RPID: rpID, Origins: []string{origin}}, time.Now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			service.AdminConfig{RPID: rpID, Origins: []string{origin}, Tunables: model.DefaultTunables}, time.Now, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -613,7 +613,7 @@ func TestStaffRefreshDoesNotResurrectALoggedOutSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	slow := slowRoles{Passkeys: repository.NewPasskeys(e.pool), reached: make(chan struct{}), release: make(chan struct{}), once: &sync.Once{}}
-	stuck, err := service.NewAdminAuth(slow, e.cache, e.otp, e.issuer, service.AdminConfig{RPID: rpID, Origins: []string{origin}}, e.clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	stuck, err := service.NewAdminAuth(slow, e.cache, e.otp, e.issuer, service.AdminConfig{RPID: rpID, Origins: []string{origin}, Tunables: model.DefaultTunables}, e.clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

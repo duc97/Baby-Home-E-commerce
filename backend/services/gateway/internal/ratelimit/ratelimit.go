@@ -1,4 +1,4 @@
-// Package ratelimit is the gateway's business-aware rate limit (docs/backend-plan.md §6.2): a
+// Package ratelimit is the gateway's business-aware rate limit (docs/backend-plan.html §6.2): a
 // bucket per root field and client, shared by every gateway through the cache. The coarse
 // per-IP limit is Envoy's (B9.3) and is not repeated here.
 package ratelimit
@@ -87,8 +87,9 @@ type Limiter struct {
 	fields    func(hash string) ([]string, bool) // trusted.Documents.Fields
 	secrets   [][]byte
 	logger    *slog.Logger
-	skipUntil atomic.Int64 // unix ns
-	lastWarn  atomic.Int64 // unix ns
+	skipUntil atomic.Int64    // unix ns
+	lastWarn  atomic.Int64    // unix ns
+	tun       func() Tunables // nil: Defaults
 }
 
 // New builds a Limiter. fields names the root fields of a registered document; secrets are
@@ -162,7 +163,7 @@ func (l *Limiter) AllowAdminAuth(r *http.Request) time.Duration {
 	return l.spend(r.Context(), "gateway:rl:admin-auth:"+clientIP(r, l.secrets), AdminAuthLimit)
 }
 
-// Staff reads and PII reveals per admin session (docs/admin-security-plan.md P2b): a script in a hijacked tab cannot page
+// Staff reads and PII reveals per admin session (docs/admin-security-plan.html P2b): a script in a hijacked tab cannot page
 // through everything. 300 reads in 10 minutes (one every 2 s, burst 300), 50 reveals an hour.
 var (
 	StaffReadLimit   = Limit{Every: 2 * time.Second, Burst: 300}
@@ -206,17 +207,18 @@ func (l *Limiter) price(body []byte) (bucket string, limit Limit, ok bool) {
 	_ = json.NewDecoder(bytes.NewReader(body)).Decode(&p)
 	hash := trusted.Hash(p.Extensions)
 	fields, registered := l.fields(hash)
+	t := l.tunables()
 	switch {
 	case !registered:
-		return "unknown", unknown, true
+		return "unknown", t.Unknown, true
 	case hash == "": // a query sent as text in dev: nothing to price
 		return "", Limit{}, false
 	}
-	bucket, limit = "unlisted", unlisted // a document of __typename alone
+	bucket, limit = "unlisted", t.Unlisted // a document of __typename alone
 	for i, f := range fields {
-		lim, listed := limits[f]
+		lim, listed := t.Fields[f]
 		if !listed {
-			lim = unlisted
+			lim = t.Unlisted
 		}
 		if i == 0 || lim.Every > limit.Every || lim.Every == limit.Every && lim.Burst < limit.Burst {
 			bucket, limit = f, lim

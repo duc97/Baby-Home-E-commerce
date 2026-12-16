@@ -112,7 +112,7 @@ func TestSeed(t *testing.T) {
 		"inventory rows":                  {`SELECT count(*) FROM inventory`, len(src.Products)},
 		// one receipt per SKU even after two runs: the ledger's once-key held
 		"receipts": {`SELECT count(*) FROM inventory_movements WHERE reason = 'PURCHASE_RECEIPT'`, len(src.Products)},
-		// on_hand = SUM(lots) = SUM(movements) (database-design.md: the reconciliation job's invariant)
+		// on_hand = SUM(lots) = SUM(movements) (database-design.html: the reconciliation job's invariant)
 		"inventory consistent": {`
 			SELECT count(*) FROM inventory i
 			WHERE i.on_hand = (SELECT sum(on_hand) FROM inventory_lots l WHERE l.sku_id = i.sku_id AND l.warehouse_id = i.warehouse_id)

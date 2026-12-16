@@ -28,7 +28,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/natsjs/natstest"
 )
 
-// The tables as docs/database-design.md §1.1 has them, and one the handlers write to.
+// The tables as docs/database-design.html §1.1 has them, and one the handlers write to.
 const ddl = `
 CREATE TABLE processed_events (consumer text NOT NULL, event_id uuid NOT NULL, processed_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (consumer, event_id));
 CREATE TABLE failed_events (id uuid PRIMARY KEY, consumer text NOT NULL, event_id uuid NOT NULL, event_type text NOT NULL, payload bytea NOT NULL,

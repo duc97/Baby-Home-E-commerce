@@ -1,5 +1,5 @@
 -- Hand-written: privileges are not schema, so pg-schema-diff never generates them.
--- loyalty_ledger is append-only (database-design.md §1): the runtime role may INSERT and SELECT, and DELETE
+-- loyalty_ledger is append-only (database-design.html §1): the runtime role may INSERT and SELECT, and DELETE
 -- only because an account's deletion removes its points (§10), but never UPDATE. Conditional on the role: the
 -- throwaway server schema.sh diffs against has no roles.
 

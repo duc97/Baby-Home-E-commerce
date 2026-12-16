@@ -27,9 +27,9 @@ import (
 // OTPStore is the cache side of the limits and the codes (repository.OTPStore). Any error means
 // the cache cannot be trusted, and the caller refuses: these limits fail closed.
 type OTPStore interface {
-	AllowIP(ctx context.Context, ip string) (bool, error)
-	Store(ctx context.Context, purpose, requestID, phoneHash, codeHMAC string) (model.StoreResult, error)
-	Verify(ctx context.Context, requestID, phoneHash, codeHMAC string) (model.VerifyResult, error)
+	AllowIP(ctx context.Context, ip string, limit int) (bool, error)
+	Store(ctx context.Context, purpose, requestID, phoneHash, codeHMAC string, t model.Tunables) (model.StoreResult, error)
+	Verify(ctx context.Context, requestID, phoneHash, codeHMAC string, maxAttempts int) (model.VerifyResult, error)
 }
 
 // Users is the Postgres side (repository.Users).
@@ -58,6 +58,7 @@ type Config struct {
 	Key           []byte // HMAC key for phone hashes and codes, at least 32 bytes
 	BudgetPerHour int    // OTPs the whole system may send per hour
 	Clock         func() time.Time
+	Tunables      func() model.Tunables // the abuse limits, read at every check (required: the config service's, or model.DefaultTunables)
 }
 
 // OTP signs shoppers in by a code sent to their phone.
@@ -77,6 +78,9 @@ type OTP struct {
 func NewOTP(store OTPStore, users Users, captcha Captcha, sender Sender, cfg Config, log *slog.Logger) (*OTP, error) {
 	if len(cfg.Key) < 32 {
 		return nil, fmt.Errorf("otp key is %d bytes, want at least 32", len(cfg.Key))
+	}
+	if cfg.Tunables == nil {
+		return nil, errors.New("otp tunables are required")
 	}
 	if cfg.BudgetPerHour < 1 {
 		return nil, fmt.Errorf("otp budget per hour is %d, want at least 1", cfg.BudgetPerHour)
@@ -113,7 +117,7 @@ func (s *OTP) RequestOtp(ctx context.Context, mode model.AuthMode, phone, passwo
 		return "", model.ErrInvalidArgument
 	}
 	addr = addr.Unmap()
-	allowed, err := s.store.AllowIP(ctx, ipKey(addr))
+	allowed, err := s.store.AllowIP(ctx, ipKey(addr), s.cfg.Tunables().IPRequestsPerHour)
 	if err != nil {
 		return "", s.unavailable(ctx, "ip limit", err)
 	}
@@ -157,10 +161,10 @@ func (s *OTP) RequestOtp(ctx context.Context, mode model.AuthMode, phone, passwo
 }
 
 // checkPassword is the first half of a login. Attempts are counted per phone, right or wrong, so a
-// password cannot be guessed faster than model.IPRequestsPerHr an hour (a shopper's own phone being
+// password cannot be guessed faster than Tunables.PasswordTriesPerHour an hour (a shopper's own phone being
 // locked out by someone else's guesses is the price; the IP limit and the captcha make that costly).
 func (s *OTP) checkPassword(ctx context.Context, e164, pw string) error {
-	ok, err := s.store.AllowIP(ctx, "pw:"+s.phoneHash(e164))
+	ok, err := s.store.AllowIP(ctx, "pw:"+s.phoneHash(e164), s.cfg.Tunables().PasswordTriesPerHour)
 	if err != nil {
 		return s.unavailable(ctx, "password attempt limit", err)
 	}
@@ -196,14 +200,15 @@ func (s *OTP) SendCode(ctx context.Context, purpose, e164 string) (string, error
 	if err != nil {
 		return "", err
 	}
-	res, err := s.store.Store(ctx, purpose, requestID, s.phoneHash(e164), s.codeHMAC(purpose, requestID, e164, code))
+	t := s.cfg.Tunables() // one snapshot: the wait reported is the one the store set
+	res, err := s.store.Store(ctx, purpose, requestID, s.phoneHash(e164), s.codeHMAC(purpose, requestID, e164, code), t)
 	if err != nil {
 		return "", s.unavailable(ctx, "store", err)
 	}
 	switch res {
 	case model.Stored:
 	case model.CoolingDown:
-		return "", model.RateLimited{After: model.Cooldown}
+		return "", model.RateLimited{After: t.Cooldown()}
 	default: // model.PhoneCapped
 		return "", model.RateLimited{After: time.Hour}
 	}
@@ -336,7 +341,7 @@ func (s *OTP) ResetPassword(ctx context.Context, requestID, phone, code, passwor
 // (E.164), model.ErrExpired when there is no such request (or it is used up), model.ErrInvalidCode
 // otherwise. A code of another purpose is a wrong code, and costs an attempt.
 func (s *OTP) CheckCode(ctx context.Context, purpose, requestID, e164, code string) error {
-	res, err := s.store.Verify(ctx, requestID, s.phoneHash(e164), s.codeHMAC(purpose, requestID, e164, code))
+	res, err := s.store.Verify(ctx, requestID, s.phoneHash(e164), s.codeHMAC(purpose, requestID, e164, code), s.cfg.Tunables().MaxAttempts)
 	if err != nil {
 		return s.unavailable(ctx, "verify", err)
 	}

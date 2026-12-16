@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "dynconfigtest",
+    srcs = ["dynconfigtest.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/dynconfig/dynconfigtest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//backend/libs/go-common/config",
+        "//backend/libs/go-common/dynconfig",
+        "//backend/libs/proto/gen/go/config/v1:config",
+        "//backend/libs/proto/gen/go/config/v1/configv1connect",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

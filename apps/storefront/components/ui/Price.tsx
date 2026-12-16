@@ -5,7 +5,7 @@ import { useFormatter, useLocale } from "next-intl";
 /**
  * Ported from _prototype/assets/js/cart-store.js's `vnd()`, then made
  * locale-aware for bước 2.3: VND stays the only currency for both locales
- * (see docs/frontend-plan.md §3) — only the digit grouping changes
+ * (see docs/frontend-plan.html §3) — only the digit grouping changes
  * (`629.000₫` for `vi`, `629,000 ₫` for `en`), not the currency itself. That
  * grouping difference is exactly what `next-intl`'s `format.number()` gives
  * for free from the current locale; the symbol and its spacing (no space

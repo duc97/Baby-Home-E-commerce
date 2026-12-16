@@ -41,7 +41,7 @@ type InsertPendingPriceParams struct {
 	RequestedBy string
 }
 
-// Two-person approval of a big price drop (docs/admin-security-plan.md P3b).
+// Two-person approval of a big price drop (docs/admin-security-plan.html P3b).
 func (q *Queries) InsertPendingPrice(ctx context.Context, arg InsertPendingPriceParams) error {
 	_, err := q.db.Exec(ctx, insertPendingPrice,
 		arg.ID,

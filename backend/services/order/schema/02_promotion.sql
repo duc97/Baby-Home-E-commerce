@@ -1,4 +1,4 @@
--- Desired schema of `order`, B6.6: the voucher and gift tables of §5.3 in docs/database-design.md (the source of truth;
+-- Desired schema of `order`, B6.6: the voucher and gift tables of §5.3 in docs/database-design.html (the source of truth;
 -- change both in the same PR). Flash-sale tables arrive with B6.7, loyalty with B6.8.
 
 CREATE TABLE vouchers (
@@ -31,7 +31,7 @@ CREATE TABLE voucher_assignments (
 );
 CREATE INDEX voucher_assignments_user_idx ON voucher_assignments (user_id);
 
--- Hai người duyệt (admin-security-plan.md P3b): voucher vượt ngưỡng (giảm cố định lớn, giảm % cao, giới hạn dùng lớn hoặc không giới hạn)
+-- Hai người duyệt (admin-security-plan.html P3b): voucher vượt ngưỡng (giảm cố định lớn, giảm % cao, giới hạn dùng lớn hoặc không giới hạn)
 -- và nâng giới hạn dùng lên mức lớn là một YÊU CẦU, chỉ chạy khi ADMIN khác duyệt, trong cùng transaction với lần duyệt. payload = voucher đã
 -- kiểm hợp lệ (voucher.create) hoặc {"usage_limit": n} (voucher.usage_limit).
 CREATE TABLE pending_voucher_actions (

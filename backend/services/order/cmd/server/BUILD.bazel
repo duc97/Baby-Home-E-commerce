@@ -15,6 +15,7 @@ go_library(
         "//backend/libs/go-common/authn",
         "//backend/libs/go-common/config",
         "//backend/libs/go-common/consume",
+        "//backend/libs/go-common/dynconfig",
         "//backend/libs/go-common/health",
         "//backend/libs/go-common/logging",
         "//backend/libs/go-common/natsjs",
@@ -25,6 +26,7 @@ go_library(
         "//backend/libs/proto/gen/go/order/v1/orderv1connect",
         "//backend/services/order/internal/catalog",
         "//backend/services/order/internal/handler",
+        "//backend/services/order/internal/model",
         "//backend/services/order/internal/payment",
         "//backend/services/order/internal/repository",
         "//backend/services/order/internal/service",
@@ -75,12 +77,17 @@ oci_load(
 
 go_test(
     name = "server_test",
-    srcs = ["main_test.go"],
+    srcs = [
+        "main_test.go",
+        "tunables_test.go",
+    ],
     data = ["//infra/postgres/init:02-service-databases.sh"],
     embed = [":server_lib"],
     deps = [
         "//backend/libs/go-common/authn",
         "//backend/libs/go-common/config",
+        "//backend/libs/go-common/dynconfig",
+        "//backend/libs/go-common/dynconfig/dynconfigtest",
         "//backend/libs/go-common/logging",
         "//backend/libs/go-common/postgres/pgtest",
         "//backend/libs/proto/gen/go/catalog/v1:catalog",
@@ -91,6 +98,7 @@ go_test(
         "//backend/libs/proto/gen/go/payment/v1/paymentv1connect",
         "//backend/libs/proto/gen/go/user/v1:user",
         "//backend/libs/proto/gen/go/user/v1/userv1connect",
+        "//backend/services/order/internal/model",
         "//backend/services/order/migrations",
         "@com_connectrpc_connect//:connect",
         "@org_golang_google_protobuf//types/known/timestamppb",

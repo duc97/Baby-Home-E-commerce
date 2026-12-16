@@ -1,5 +1,5 @@
 // Package postgres opens a service's pgx connection pool from a credential file
-// (config.SecretFile, rendered by Vault Agent — docs/backend-plan.md §9.6) and provides its
+// (config.SecretFile, rendered by Vault Agent — docs/backend-plan.html §9.6) and provides its
 // readiness check.
 //
 // Vault issues a short-lived Postgres user and rewrites the file before it expires, so the

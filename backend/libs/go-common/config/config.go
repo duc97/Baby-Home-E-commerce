@@ -1,5 +1,5 @@
 // Package config loads a service's configuration from environment variables into a
-// typed, flat struct, once at startup (docs/backend-plan.md §9.6, docs/backend-steps.md B1.1).
+// typed, flat struct, once at startup (docs/backend-plan.html §9.6, docs/backend-steps.html B1.1).
 //
 // Every variable is namespaced by service: tag `env:"DATABASE_URL_FILE"` in service
 // "catalog" reads CATALOG_DATABASE_URL_FILE. Secrets only ever arrive through files:

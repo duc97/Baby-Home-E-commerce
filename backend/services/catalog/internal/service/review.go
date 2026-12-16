@@ -14,7 +14,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/model"
 )
 
-// Limits of a review (docs/database-design.md §2.2 sets the column limits, in characters).
+// Limits of a review (docs/database-design.html §2.2 sets the column limits, in characters).
 const (
 	maxReviewBody = 4000
 	maxReviewName = 60

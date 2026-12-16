@@ -13,7 +13,7 @@ const (
 	CeremonyTTL          = 5 * time.Minute
 	AdminSessionIdle     = 30 * time.Minute // renewed by every refresh
 	AdminSessionMax      = 8 * time.Hour    // from sign-in, however active
-	StepUpTTL            = 2 * time.Minute  // begin to consume (docs/admin-security-plan.md P2)
+	StepUpTTL            = 2 * time.Minute  // begin to consume (docs/admin-security-plan.html P2)
 	StepUpStrikes        = 5                // wrong signatures in a row that end the session
 )
 

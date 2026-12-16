@@ -1,7 +1,7 @@
 // Fails on a breaking change to the gateway's GraphQL schema versus a git revision (default
 // HEAD; SCHEMA_BASE=origin/main in CI): a released mobile app keeps running the old schema for
 // months, so removing or retyping a field must be a deliberate @deprecated-then-remove.
-// A deliberate break passes only when the same change adds an entry to docs/api-changelog.md
+// A deliberate break passes only when the same change adds an entry to docs/api-changelog.html
 // naming at least one of the broken types or fields, so the decision stays in git history.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -46,7 +46,7 @@ try {
       '-U0',
       ...(base === 'HEAD' ? ['--cached'] : [base]),
       '--',
-      'docs/api-changelog.md',
+      'docs/api-changelog.html',
     )
       .split('\n')
       .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
@@ -54,12 +54,12 @@ try {
     const named = [...names].filter((n) => added.includes(n))
     if (named.length === 0) {
       console.error(
-        `\nBreaking schema change. If deliberate, add an entry to docs/api-changelog.md in the same change\n` +
+        `\nBreaking schema change. If deliberate, add an entry to docs/api-changelog.html in the same change\n` +
           `naming what broke (e.g. ${[...names].slice(0, 3).join(', ')}), why, and what clients must do.`,
       )
       process.exitCode = 1
     } else {
-      console.log(`\nbreaking change accepted: docs/api-changelog.md names ${named.slice(0, 3).join(', ')}`)
+      console.log(`\nbreaking change accepted: docs/api-changelog.html names ${named.slice(0, 3).join(', ')}`)
     }
   }
 } finally {

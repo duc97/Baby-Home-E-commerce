@@ -27,6 +27,11 @@ type Config struct {
 	ReadyTimeout time.Duration     `env:"READY_TIMEOUT" envDefault:"2s"`
 	// Product cache (B2.6). The URL can hold the cache's password.
 	CacheURL config.SecretFile `env:"CACHE_URL_FILE,required"`
+	// This service's runtime tunables, read from config's device listener (http://config:8081) with its device token;
+	// empty URL: off, the compiled defaults apply.
+	ConfigDeviceURL string            `env:"CONFIG_DEVICE_URL"`
+	ConfigToken     config.SecretFile `env:"CONFIG_TOKEN_FILE"`
+	ConfigDeviceID  string            `env:"CONFIG_DEVICE_ID"` // optional: a rotated token belongs to a new device id (infra/README.md)
 	// The services allowed to call catalog, one "name:hex-public-key" per line (B4.2). Public keys,
 	// delivered like a secret; handler.Allow says which of them may call what.
 	TrustedCallers config.Secret `env:"TRUSTED_CALLERS_FILE,file,required"`

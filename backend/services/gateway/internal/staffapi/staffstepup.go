@@ -11,7 +11,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/rest"
 )
 
-// Step-up (docs/admin-security-plan.md P2): the dangerous writes (the routes mounted with step) carry the id of a passkey
+// Step-up (docs/admin-security-plan.html P2): the dangerous writes (the routes mounted with step) carry the id of a passkey
 // signature made for exactly that request, in X-Step-Up. begin and finish are the signature; stepUp spends it.
 const stepUpHeader = "X-Step-Up"
 

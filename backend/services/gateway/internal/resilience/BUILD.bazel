@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "resilience",
+    srcs = ["resilience.go"],
+    importpath = "github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/resilience",
+    visibility = ["//backend/services/gateway:__subpackages__"],
+    deps = [
+        "//backend/libs/go-common/dynconfig",
+        "@com_github_sony_gobreaker_v2//:gobreaker",
+    ],
+)
+
+go_test(
+    name = "resilience_test",
+    srcs = ["resilience_test.go"],
+    deps = [
+        ":resilience",
+        "//backend/libs/go-common/dynconfig",
+        "@com_github_sony_gobreaker_v2//:gobreaker",
+    ],
+)

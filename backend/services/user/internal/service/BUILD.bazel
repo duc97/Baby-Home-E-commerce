@@ -41,6 +41,7 @@ go_test(
         "sessions_test.go",
         "staff_test.go",
         "stepup_test.go",
+        "tunables_test.go",
     ],
     data = ["//infra/postgres/init:02-service-databases.sh"],
     deps = [

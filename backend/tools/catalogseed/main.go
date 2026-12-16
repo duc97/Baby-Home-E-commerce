@@ -1,4 +1,4 @@
-// Command catalogseed loads the dev catalog (backend-steps.md B2.2) into catalog's database:
+// Command catalogseed loads the dev catalog (backend-steps.html B2.2) into catalog's database:
 // seed/sources.json (committed — names vi/en, prices, flags) plus, when present, the crawler's
 // descriptions and images from seed/crawled/. Idempotent: ids are derived from the product keys
 // (p1..p12 are the frontend mock's ids), so re-running updates rows instead of adding new ones.

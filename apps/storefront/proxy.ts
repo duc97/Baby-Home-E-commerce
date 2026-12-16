@@ -5,7 +5,7 @@ import { routing } from "./i18n/routing";
 // Next.js 16 renamed middleware.ts to proxy.ts; next-intl's handler is a plain (request) => response function.
 const intl = createMiddleware(routing);
 
-// Report-Only first (docs/admin-security-plan.md P1): violations go to the gateway's /api/v1/csp-report; it is enforced after
+// Report-Only first (docs/admin-security-plan.html P1): violations go to the gateway's /api/v1/csp-report; it is enforced after
 // 7 days without a legitimate one. A fresh nonce per request, so every page is rendered dynamically. style-src-attr: React
 // renders style="…" attributes on the server.
 export default function proxy(request: NextRequest) {

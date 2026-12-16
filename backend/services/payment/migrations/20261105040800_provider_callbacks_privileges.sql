@@ -1,5 +1,5 @@
 -- Hand-written: privileges are not schema, so pg-schema-diff never generates them.
--- provider_callbacks is evidence in a dispute (database-design.md §6.1): the runtime role may INSERT, SELECT and
+-- provider_callbacks is evidence in a dispute (database-design.html §6.1): the runtime role may INSERT, SELECT and
 -- UPDATE (processed_at) but never DELETE. Conditional on the role: the throwaway server schema.sh diffs against has none.
 
 -- +goose Up

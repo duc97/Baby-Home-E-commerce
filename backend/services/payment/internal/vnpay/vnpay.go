@@ -1,6 +1,6 @@
 // Package vnpay builds VNPay's payment URL and checks the signature of what VNPay sends back (IPN). Pure, no I/O.
 // shortcut: written from VNPay's v2.1.0 payment guide as remembered, not against the current merchant documents or a
-// sandbox account; check both before the method is switched on (docs/backend-steps.md B7.2).
+// sandbox account; check both before the method is switched on (docs/backend-steps.html B7.2).
 package vnpay
 
 import (

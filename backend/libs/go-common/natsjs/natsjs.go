@@ -22,6 +22,7 @@ var streams = map[string][]string{
 	"CATALOG":  {"catalog.>"},
 	"CARTS":    {"cart.>"},
 	"CONTENT":  {"content.>"},
+	"CONFIG":   {"config.>"},
 }
 
 // Connect returns a JetStream handle. It does not fail when NATS is down: the connection retries

@@ -111,7 +111,7 @@ type GetProductRow struct {
 // draft/archived product is visible is a business rule decided in the service layer.
 //
 // Translations: the fallback locale (en) is required, the requested one optional
-// (docs/database-design.md §2.3). Each read joins the fallback row and left-joins the
+// (docs/database-design.html §2.3). Each read joins the fallback row and left-joins the
 // requested one; the translation columns are NOT NULL, so COALESCE takes the whole
 // requested row when it exists and the whole fallback row otherwise — never a mix.
 func (q *Queries) GetProduct(ctx context.Context, arg GetProductParams) (GetProductRow, error) {

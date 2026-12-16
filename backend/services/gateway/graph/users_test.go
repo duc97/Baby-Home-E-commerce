@@ -143,7 +143,7 @@ func TestViewerAsksUserOnlyForWhatItSelects(t *testing.T) {
 	}
 }
 
-// What the shopper can act on is data in userErrors (backend-plan.md §3.3); the rest stays in errors.
+// What the shopper can act on is data in userErrors (backend-plan.html §3.3); the rest stays in errors.
 func TestRefusalsAreUserErrorsAndTheRestStayErrors(t *testing.T) {
 	for _, tc := range []struct {
 		err  error
@@ -311,7 +311,7 @@ func TestAnAccountPayloadIsItsResultOrAUserErrorNeverBoth(t *testing.T) {
 	}
 }
 
-// Every mutation follows the payload convention (backend-plan.md §3.3), so a new one cannot skip it.
+// Every mutation follows the payload convention (backend-plan.html §3.3), so a new one cannot skip it.
 // mergeCart reports per line in `notes` instead, by design.
 func TestEveryMutationReturnsAPayloadWithUserErrors(t *testing.T) {
 	schema := graph.NewExecutableSchema(graph.Config{}).Schema()

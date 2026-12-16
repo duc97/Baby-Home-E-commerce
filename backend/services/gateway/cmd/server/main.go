@@ -1,5 +1,5 @@
 // Command server is the gateway: the public GraphQL API at /api/graphql, the REST auth endpoints at /api/v1/auth and, on its own port, the staff app's sign-in at /admin/api/v1/auth. main only wires the
-// pieces together; it holds no business logic (docs/backend-plan.md §10.1).
+// pieces together; it holds no business logic (docs/backend-plan.html §10.1).
 //
 //	server                     run
 //	server -print-env-example  print every GATEWAY_* variable (write it to the example env file)
@@ -37,10 +37,12 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/auth"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/cart"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/catalog"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/configsvc"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/content"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/csrf"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/order"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/ratelimit"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/resilience"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/session"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/staffapi"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/internal/trusted"
@@ -49,7 +51,7 @@ import (
 )
 
 // documents is the registry of GraphQL documents the storefront and the apps may run, written by
-// `pnpm generate` in packages/api-client from their queries (docs/backend-steps.md B3.4). It is
+// `pnpm generate` in packages/api-client from their queries (docs/backend-steps.html B3.4). It is
 // rebuilt from the current queries, so a query deleted from the storefront leaves it: once a
 // released mobile client sends old documents, keep them here (not automated yet).
 //
@@ -150,17 +152,21 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 	// SERVICE_UNAVAILABLE, and the parts that do not need catalog would go down with it.
 	probes := health.New(logger, time.Second)
 
+	tun, err := newTunables(ctx, logger, cfg)
+	if err != nil {
+		return err
+	}
 	cat := catalog.New(catalog.HTTPClient(), cfg.CatalogURL, cfg.CatalogTimeout, catalog.Resilience{MaxInFlight: cfg.CatalogMaxInFlight, Logger: logger},
-		connect.WithInterceptors(signer.To("catalog"), catalog.ForwardShopperToken()))
+		connect.WithInterceptors(signer.To("catalog"), catalog.ForwardShopperToken())).WithTunables(func() resilience.Upstream { return tun.Get().Upstreams.Catalog })
 	usr := user.New(catalog.HTTPClient(), cfg.UserURL, cfg.UserTimeout, user.Resilience{MaxInFlight: cfg.UserMaxInFlight, Logger: logger},
-		connect.WithInterceptors(signer.To("user")))
+		connect.WithInterceptors(signer.To("user"))).WithTunables(func() resilience.Upstream { return tun.Get().Upstreams.User })
 	crt := cart.New(catalog.HTTPClient(), cfg.CartURL, cfg.CartTimeout, cart.Resilience{MaxInFlight: cfg.CartMaxInFlight, Logger: logger},
-		connect.WithInterceptors(signer.To("cart")))
+		connect.WithInterceptors(signer.To("cart"))).WithTunables(func() resilience.Upstream { return tun.Get().Upstreams.Cart })
 	ord := order.New(catalog.HTTPClient(), cfg.OrderURL, cfg.OrderTimeout, order.Resilience{MaxInFlight: cfg.OrderMaxInFlight, Logger: logger},
-		connect.WithInterceptors(signer.To("order")))
+		connect.WithInterceptors(signer.To("order"))).WithTunables(func() resilience.Upstream { return tun.Get().Upstreams.Order })
 	// Its own breaker: a dead content service must not shed the product pages.
 	cnt := content.New(catalog.HTTPClient(), cfg.ContentURL, cfg.ContentTimeout, content.Resilience{MaxInFlight: cfg.ContentMaxInFlight, Logger: logger},
-		connect.WithInterceptors(signer.To("content")))
+		connect.WithInterceptors(signer.To("content"))).WithTunables(func() resilience.Upstream { return tun.Get().Upstreams.Content })
 	// Its own client: a flood of anonymous staff logins and the shoppers' breaker must not affect each other.
 	staffUsr := user.New(catalog.HTTPClient(), cfg.UserURL, cfg.UserTimeout, user.Resilience{MaxInFlight: 5, Logger: logger},
 		connect.WithInterceptors(signer.To("user")))
@@ -197,7 +203,7 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		gql.SetDisableSuggestion(true) // "did you mean" would spell out field names to a prober
 	}
 	api := http.NewServeMux()
-	limiter := ratelimit.New(counters, trustedDocs.Fields, secrets, logger)
+	limiter := ratelimit.New(counters, trustedDocs.Fields, secrets, logger).WithTunables(func() ratelimit.Tunables { return tun.Get().RateLimits })
 	auth.New(usr, usr, secrets, csrfKeys, logger).Register(api)
 	// Loads user's keys in the background, never on the request path: until the first fetch succeeds
 	// every token is refused (401) while anonymous requests keep working; a stopped user afterwards changes nothing.
@@ -215,7 +221,12 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 	staff := http.NewServeMux() // never the same mux as api: the staff routes must not exist on the public port
 	auth.NewStaff(staffUsr, limiter, logger).Register(staff)
 	adminVerifier := authn.NewVerifier(verifyCtx, authn.VerifierConfig{URL: cfg.UserAdminJWKSURL, Audience: authn.AdminAudience, Logger: logging.Component(logger, "adminjwks")})
-	staffapi.NewStaffAdmin(staffUsr, authzUsr, staffCat, logger).WithPromotions(staffOrd, staffUsr).WithOrders(staffOrd).WithContent(staffCnt).WithReadLimits(limiter).Register(staff, staffapi.RequireStaff(adminVerifier))
+	staffAdmin := staffapi.NewStaffAdmin(staffUsr, authzUsr, staffCat, logger).WithPromotions(staffOrd, staffUsr).WithOrders(staffOrd).WithContent(staffCnt).WithReadLimits(limiter)
+	if cfg.ConfigURL != "" {
+		staffAdmin.WithConfig(configsvc.New(catalog.HTTPClient(), cfg.ConfigURL, cfg.ConfigAdminTimeout, 5,
+			connect.WithInterceptors(signer.To("config"), configsvc.ForwardStaffToken())))
+	}
+	staffAdmin.Register(staff, staffapi.RequireStaff(adminVerifier))
 
 	return server.Run(ctx, logger, server.Options{
 		ShutdownTimeout: cfg.ShutdownTimeout,
@@ -230,7 +241,7 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 }
 
 // noStore keeps every gateway response out of any shared cache: only the storefront's HTML is
-// cached, at the CDN (docs/backend-steps.md B3.7).
+// cached, at the CDN (docs/backend-steps.html B3.7).
 func noStore(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

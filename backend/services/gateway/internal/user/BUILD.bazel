@@ -16,6 +16,7 @@ go_library(
         "//backend/libs/proto/gen/go/user/v1:user",
         "//backend/libs/proto/gen/go/user/v1/userv1connect",
         "//backend/services/gateway/graph/model",
+        "//backend/services/gateway/internal/resilience",
         "//backend/services/gateway/internal/session",
         "@com_connectrpc_connect//:connect",
         "@com_github_sony_gobreaker_v2//:gobreaker",

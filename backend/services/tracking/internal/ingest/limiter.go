@@ -15,7 +15,7 @@ const (
 // the table is full of live ids it stops counting (fail open, counted by the caller) rather than refuse real visitors.
 type limiter struct {
 	mu        sync.Mutex
-	limit     int
+	limit     func() int // events per window, read at every call
 	seen      map[string]entry
 	lastSweep time.Time
 }
@@ -25,7 +25,9 @@ type entry struct {
 	n     int
 }
 
-func newLimiter(limit int) *limiter { return &limiter{limit: limit, seen: make(map[string]entry)} }
+func newLimiter(limit int) *limiter {
+	return &limiter{limit: func() int { return limit }, seen: make(map[string]entry)}
+}
 
 // allow adds n events to id's window; ok is false when that goes over the limit, full when the table had no room to count.
 func (l *limiter) allow(id string, n int, now time.Time) (ok, full bool) {
@@ -48,7 +50,7 @@ func (l *limiter) allow(id string, n int, now time.Time) (ok, full bool) {
 	if now.Sub(e.start) >= window {
 		e = entry{start: now}
 	}
-	if e.n+n > l.limit {
+	if e.n+n > l.limit() {
 		return false, false
 	}
 	e.n += n

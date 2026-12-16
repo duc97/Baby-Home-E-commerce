@@ -20,7 +20,7 @@ import (
 	eventsv1 "github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/events/user/v1"
 )
 
-// The table as docs/database-design.md §1.1 has it.
+// The table as docs/database-design.html §1.1 has it.
 const ddl = `CREATE TABLE outbox (
   id uuid PRIMARY KEY, aggregate_type text NOT NULL, aggregate_id uuid NOT NULL, event_type text NOT NULL,
   payload bytea NOT NULL, headers jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now(), sent_at timestamptz)`

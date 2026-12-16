@@ -17,7 +17,7 @@ import (
 )
 
 // PresentError turns a resolver error into the GraphQL error the client sees, with its code in
-// extensions.code (docs/backend-plan.md §3.3). Only errors meant for clients keep their text;
+// extensions.code (docs/backend-plan.html §3.3). Only errors meant for clients keep their text;
 // anything unexpected becomes a fixed INTERNAL message and is logged in full.
 //
 // GraphQL answers errors with HTTP 200, so the errors that are ours (INTERNAL, *UNAVAILABLE) are also

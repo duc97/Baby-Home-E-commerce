@@ -21,7 +21,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/postgres"
 )
 
-// startPostgres runs a throwaway Postgres 17 (docs/backend-steps.md principle 6: no
+// startPostgres runs a throwaway Postgres 17 (docs/backend-steps.html principle 6: no
 // mocked databases) and returns it with a superuser DSN.
 func startPostgres(t *testing.T) (*tcpostgres.PostgresContainer, string) {
 	t.Helper()

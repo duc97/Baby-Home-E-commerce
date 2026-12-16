@@ -1,4 +1,4 @@
--- Điểm thưởng (docs/database-design.md §5.4): sổ cái + các lô có hạn dùng.
+-- Điểm thưởng (docs/database-design.html §5.4): sổ cái + các lô có hạn dùng.
 -- Bất biến: loyalty_accounts.balance = Σ loyalty_ledger.delta = Σ loyalty_lots.points_remaining.
 CREATE TABLE loyalty_accounts (
   user_id    uuid PRIMARY KEY,

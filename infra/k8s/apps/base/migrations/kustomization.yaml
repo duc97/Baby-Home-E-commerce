@@ -15,4 +15,5 @@ secretGenerator:
       - ../../../../vault/templates/order-migrate-url.ctmpl
       - ../../../../vault/templates/payment-migrate-url.ctmpl
       - ../../../../vault/templates/content-migrate-url.ctmpl
+      - ../../../../vault/templates/config-migrate-url.ctmpl
       - ../../../../vault/templates/notification-migrate-url.ctmpl

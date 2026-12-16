@@ -32,6 +32,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/authn"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/cache"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/config"
+	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/dynconfig"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/health"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/logging"
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/go-common/natsjs"
@@ -42,6 +43,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/libs/proto/gen/go/user/v1/userv1connect"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/captcha"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/handler"
+	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/model"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/repository"
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/user/internal/service"
 )
@@ -151,9 +153,23 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		_ = adminLn.Close()
 		return err
 	}
+	tun, err := dynconfig.New(dynconfig.Options[model.Tunables]{
+		Service: serviceName, URL: cfg.ConfigDeviceURL, TokenFile: cfg.ConfigToken, DeviceID: cfg.ConfigDeviceID, Defaults: model.DefaultTunables(),
+		Validate: model.Tunables.Validate, Logger: logger,
+	})
+	if err == nil {
+		err = tun.Start(ctx)
+	}
+	if err != nil {
+		_ = otpCache.Close()
+		pool.Close()
+		_ = apiLn.Close()
+		_ = adminLn.Close()
+		return err
+	}
 	otp, err := service.NewOTP(repository.NewOTPStore(otpCache), repository.NewUsers(pool),
 		captcha.NewTurnstile(cfg.TurnstileSecret, cfg.TurnstileHostnames), otpSender,
-		service.Config{Key: []byte(cfg.OTPKey.Reveal()), BudgetPerHour: cfg.OTPBudgetHour, Clock: time.Now},
+		service.Config{Key: []byte(cfg.OTPKey.Reveal()), BudgetPerHour: cfg.OTPBudgetHour, Clock: time.Now, Tunables: tun.Get},
 		logging.Component(logger, "otp"))
 	if err != nil {
 		_ = otpCache.Close()
@@ -163,6 +179,7 @@ func serve(ctx context.Context, logger *slog.Logger, level *slog.LevelVar, cfg C
 		return err
 	}
 
+	adminRP.Tunables = tun.Get
 	staff, err := service.NewAdminAuth(repository.NewPasskeys(pool), otpCache, otp, adminIssuer, adminRP, time.Now, logging.Component(logger, "adminauth"))
 	if err != nil {
 		_ = otpCache.Close()

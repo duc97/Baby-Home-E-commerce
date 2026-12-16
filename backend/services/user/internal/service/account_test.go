@@ -61,7 +61,7 @@ func newAcctEnv(t *testing.T) *acctEnv {
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	e.users, e.refresh, e.account = repository.NewUsers(e.pool), repository.NewRefresh(e.pool), repository.NewAccount(e.pool)
 	e.otp, err = service.NewOTP(repository.NewOTPStore(c), e.users, &fakeCaptcha{}, e.sender,
-		service.Config{Key: []byte(strings.Repeat("k", 32)), BudgetPerHour: 100000, Clock: time.Now}, quiet)
+		service.Config{Key: []byte(strings.Repeat("k", 32)), BudgetPerHour: 100000, Clock: time.Now, Tunables: model.DefaultTunables}, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}

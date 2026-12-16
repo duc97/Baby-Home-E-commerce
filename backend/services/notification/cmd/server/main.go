@@ -1,5 +1,5 @@
 // Command server is the notification service: it tells the shopper about their order (B8.2). main only wires
-// go-common's pieces together; it holds no business logic (docs/backend-plan.md §10.1).
+// go-common's pieces together; it holds no business logic (docs/backend-plan.html §10.1).
 //
 //	server                     run
 //	server -print-env-example  print every NOTIFICATION_* variable (write it to .env.example)

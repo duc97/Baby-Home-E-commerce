@@ -34,7 +34,7 @@ var streets = []string{
 }
 
 // province names are real, their codes are not: dev data is synthetic, not the official catalog
-// production loads (backend-plan.md §13).
+// production loads (backend-plan.html §13).
 var provinceNames = []string{
 	"Hà Nội", "TP. Hồ Chí Minh", "Đà Nẵng", "Hải Phòng", "Cần Thơ", "Huế", "Khánh Hòa", "Lâm Đồng",
 }

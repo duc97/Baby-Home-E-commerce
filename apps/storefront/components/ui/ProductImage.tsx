@@ -14,7 +14,7 @@ export function ProductImage({ src, alt, sizes, priority }: ProductImageProps) {
   if (!src) {
     return <PlaceholderImage label="Ảnh sản phẩm" className="absolute inset-0 rounded-none" />;
   }
-  // shortcut: unoptimized, the file is shown as stored; route it through imgproxy (frontend-plan.md §4) once that runs.
+  // shortcut: unoptimized, the file is shown as stored; route it through imgproxy (frontend-plan.html §4) once that runs.
   return (
     <Image
       src={src}

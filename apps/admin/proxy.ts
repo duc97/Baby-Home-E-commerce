@@ -5,7 +5,7 @@ import { routing } from "./i18n/routing";
 // Next.js 16's name for middleware.ts. Runs under basePath /admin: Envoy never sends /admin/api/* here, it is the gateway's staff API.
 const intl = createMiddleware(routing);
 
-// A fresh nonce per request (docs/admin-security-plan.md P1): every page is rendered dynamically, so Next puts it on its scripts.
+// A fresh nonce per request (docs/admin-security-plan.html P1): every page is rendered dynamically, so Next puts it on its scripts.
 // style-src-attr: React renders style="…" attributes on the server. Trusted Types is report-only: nothing here renders raw HTML.
 export default function proxy(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());

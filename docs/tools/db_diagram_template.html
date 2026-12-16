@@ -32,6 +32,7 @@
         --c-payment: #2f7fb8;
         --c-content: #9a5fb5;
         --c-notification: #5b8a3c;
+        --c-config: #b5883a;
         --c-shared: #8a8078;
         color-scheme: light;
       }
@@ -59,6 +60,7 @@
           --c-payment: #62a8dc;
           --c-content: #c08fd8;
           --c-notification: #86b862;
+          --c-config: #d9b36a;
           --c-shared: #a89b90;
           color-scheme: dark;
         }
@@ -85,6 +87,7 @@
         --c-payment: #62a8dc;
         --c-content: #c08fd8;
         --c-notification: #86b862;
+        --c-config: #d9b36a;
         --c-shared: #a89b90;
         color-scheme: dark;
       }
@@ -705,6 +708,7 @@
         { id: "payment", desc: "Thanh toán, hoàn tiền, đối soát COD" },
         { id: "content", desc: "Bài cẩm nang, tác giả, tag" },
         { id: "notification", desc: "Template và nhật ký gửi thông báo" },
+        { id: "config", desc: "Cấu hình thiết bị CV: version bất biến, con trỏ, trạng thái áp dụng" },
         {
           id: "shared",
           desc: "Outbox, chống trùng event, event lỗi, nhật ký quản trị",
@@ -868,6 +872,7 @@
           order: [670, 250],
           payment: [670, 430],
           content: [400, 430],
+          config: [130, 430],
         };
         const nw = 170,
           nh = 58;

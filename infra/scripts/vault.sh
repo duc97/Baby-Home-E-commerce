@@ -9,7 +9,7 @@
 set -euo pipefail
 
 INFRA="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SERVICES=(catalog user cart order payment content notification)
+SERVICES=(catalog user cart order payment content notification config)
 VAULT_IMAGE="hashicorp/vault:2.1.1"
 
 # Run from infra/ (no -f) so COMPOSE_FILE in infra/.env can add docker-compose.zfs.yml.
@@ -166,7 +166,8 @@ setup() {
     echo "order reads its trusted callers once at start: restart it (docker compose restart order) so catalog may call it" >&2
   fi
   v kv metadata get secret/content >/dev/null 2>&1 || printf '%s' "$gateway_pub" | v kv put secret/content gateway_public_key=- >/dev/null
-  for svc in catalog user cart order content; do
+  v kv metadata get secret/config >/dev/null 2>&1 || printf '%s' "$gateway_pub" | v kv put secret/config gateway_public_key=- >/dev/null
+  for svc in catalog user cart order content config; do
     [[ "$(v kv get -field=gateway_public_key "secret/$svc" 2>/dev/null)" == "$gateway_pub" ]] ||
       printf '%s' "$gateway_pub" | v kv patch "secret/$svc" gateway_public_key=- >/dev/null
   done
@@ -208,6 +209,7 @@ setup() {
   printf 'path "secret/data/payment" {\n  capabilities = ["read"]\n}\n' | v policy write payment-kv -
   printf 'path "secret/data/pgbackrest" {\n  capabilities = ["read"]\n}\n' | v policy write pgbackrest-kv -
   printf 'path "secret/data/content" {\n  capabilities = ["read"]\n}\n' | v policy write content-kv -
+  printf 'path "secret/data/config" {\n  capabilities = ["read"]\n}\n' | v policy write config-kv -
   printf 'path "secret/data/notification" {\n  capabilities = ["read"]\n}\n' | v policy write notification-kv -
   printf 'path "secret/data/tracking" {\n  capabilities = ["read"]\n}\n' | v policy write tracking-kv -
 
@@ -231,6 +233,7 @@ setup() {
   approle postgres pgbackrest-kv
   approle content content-app,content-kv,content-migrator
   approle notification notification-app,notification-kv,notification-migrator
+  approle config config-app,config-kv,config-migrator
   approle tracking tracking-kv
 
   k8s || compose up -d unleash # starts it (first time) with the files above; an existing one keeps running
@@ -242,7 +245,7 @@ verify() {
   local pg=(compose exec -T --user postgres postgres psql -U "${POSTGRES_USER:-nhabe}" -d postgres -tA)
   status
   echo "--- agent"
-  compose logs --since 2h vault-agent-catalog vault-agent-gateway vault-agent-user vault-agent-cart vault-agent-order vault-agent-payment vault-agent-content vault-agent-notification vault-agent-tracking vault-agent-cache vault-agent-postgres vault-agent-envoy 2>&1 | grep -iE "rendered|error" | tail -6
+  compose logs --since 2h vault-agent-catalog vault-agent-gateway vault-agent-user vault-agent-cart vault-agent-order vault-agent-payment vault-agent-content vault-agent-config vault-agent-notification vault-agent-tracking vault-agent-cache vault-agent-postgres vault-agent-envoy 2>&1 | grep -iE "rendered|error" | tail -6
   echo "--- gateway's files (sizes only: the edge secret and the service key are 64 bytes)"
   compose exec -T vault-agent-gateway sh -c 'wc -c /vault/file/cache_url /vault/file/edge_secret /vault/file/service_key /vault/file/csrf_key' || true
   echo "--- short-lived Postgres users issued by Vault (name, expires, member of)"

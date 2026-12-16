@@ -17,12 +17,9 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/service"
 )
 
-// Keys and TTLs: docs/database-design.md §7.2. Bump v1 when model.Product's JSON changes, so
+// Keys and TTLs: docs/database-design.html §7.2. Bump v1 when model.Product's JSON changes, so
 // a new release never reads the old shape.
 const (
-	productTTL = 5 * time.Minute
-	slugTTL    = time.Hour
-
 	cacheTimeout = 50 * time.Millisecond // on top of the cache's own timeouts, as the gateway's limiter
 	skipFor      = time.Second
 	warnEvery    = 10 * time.Second
@@ -40,7 +37,7 @@ const (
 // Invalidate deletes a product's keys after a write commits (B2.10's listing price job and B4.7's
 // admin writes). A failure only warns: the key's TTL bounds how long the old copy lives.
 // shortcut: a read that started before the commit may still store the old copy after the
-// delete; it lives at most productTTL (5 min), or slugTTL (1 h) for a ResolveSlug entry. The
+// delete; it lives at most the product TTL (5 min by default), or the slug TTL (1 h) for a ResolveSlug entry. The
 // price shown can be that old, never the price charged: cart and order re-check it.
 // shortcut: a miss (unknown slug) is not cached; add negative caching if random-slug floods
 // get past the gateway's rate limit.
@@ -49,13 +46,20 @@ type CachedProducts struct {
 	cache     *cache.Client
 	logger    *slog.Logger
 	group     singleflight.Group
-	skipUntil atomic.Int64 // unix ns
-	lastWarn  atomic.Int64 // unix ns
+	skipUntil atomic.Int64          // unix ns
+	lastWarn  atomic.Int64          // unix ns
+	tun       func() model.Tunables // the TTLs: the config service's, or the defaults
 }
 
 // NewCachedProducts puts c in front of next.
 func NewCachedProducts(next service.ProductRepository, c *cache.Client, logger *slog.Logger) *CachedProducts {
-	return &CachedProducts{ProductRepository: next, cache: c, logger: logger}
+	return &CachedProducts{ProductRepository: next, cache: c, logger: logger, tun: model.DefaultTunables}
+}
+
+// WithTunables makes the TTLs come from get at every read, instead of the defaults.
+func (r *CachedProducts) WithTunables(get func() model.Tunables) *CachedProducts {
+	r.tun = get
+	return r
 }
 
 // Invalidate deletes the cached product pages of ids, in every locale. Best effort, no retry.
@@ -106,7 +110,7 @@ func productKey(id string, l model.Locale) string {
 
 // GetProduct implements service.ProductRepository.
 func (r *CachedProducts) GetProduct(ctx context.Context, id string, locale model.Locale) (model.Product, error) {
-	return cached(ctx, r, productKey(id, locale), productTTL,
+	return cached(ctx, r, productKey(id, locale), r.tun().ProductTTL(),
 		func(ctx context.Context) (model.Product, error) {
 			return r.ProductRepository.GetProduct(ctx, id, locale)
 		})
@@ -114,7 +118,7 @@ func (r *CachedProducts) GetProduct(ctx context.Context, id string, locale model
 
 // ResolveSlug implements service.ProductRepository.
 func (r *CachedProducts) ResolveSlug(ctx context.Context, slug string, locale model.Locale) (string, error) {
-	return cached(ctx, r, slugKey(slug, locale), slugTTL,
+	return cached(ctx, r, slugKey(slug, locale), r.tun().SlugTTL(),
 		func(ctx context.Context) (string, error) { return r.ProductRepository.ResolveSlug(ctx, slug, locale) })
 }
 

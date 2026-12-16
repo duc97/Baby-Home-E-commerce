@@ -1,6 +1,6 @@
 -- +goose NO TRANSACTION
 -- The diff tool also proposed dropping sku_price_schedules_sku_id_tstzrange_excl1: it backs the hand-added EXCLUDE
--- constraint (database-design.md), so it stays.
+-- constraint (database-design.html), so it stays.
 -- +goose Up
 /*
 Statement 0

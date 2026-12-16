@@ -1,5 +1,5 @@
 -- Hand-written: privileges are not schema, so pg-schema-diff never generates them.
--- admin_audit_log is append-only (database-design.md §1): the runtime role may INSERT and
+-- admin_audit_log is append-only (database-design.html §1): the runtime role may INSERT and
 -- SELECT but never UPDATE or DELETE. Conditional on the role: the throwaway server
 -- schema.sh diffs against has no roles.
 

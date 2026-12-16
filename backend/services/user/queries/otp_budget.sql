@@ -1,4 +1,4 @@
--- The hourly OTP send budget, database-design.md §3.2: an upsert, because a new hour has no row
+-- The hourly OTP send budget, database-design.html §3.2: an upsert, because a new hour has no row
 -- yet (a plain UPDATE reported "exhausted" every hour). No row returned = budget spent.
 -- name: ConsumeOtpBudget :one
 INSERT INTO otp_send_budget (hour_bucket, sent_count) VALUES (sqlc.arg(hour_bucket), 1)

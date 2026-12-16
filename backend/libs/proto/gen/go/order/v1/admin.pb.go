@@ -41,7 +41,7 @@ type Voucher struct {
 	IsPublic      bool  `protobuf:"varint,12,opt,name=is_public,json=isPublic,proto3" json:"is_public,omitempty"`
 	AssignedCount int32 `protobuf:"varint,13,opt,name=assigned_count,json=assignedCount,proto3" json:"assigned_count,omitempty"`
 	// Only in the answer to CreateVoucher and SetVoucherUsageLimit, when the change is over the approval thresholds: nothing changed, the
-	// request waits for another ADMIN (docs/admin-security-plan.md P3b). Only this field is set then.
+	// request waits for another ADMIN (docs/admin-security-plan.html P3b). Only this field is set then.
 	PendingId     string `protobuf:"bytes,14,opt,name=pending_id,json=pendingId,proto3" json:"pending_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

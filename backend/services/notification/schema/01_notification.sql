@@ -1,4 +1,4 @@
--- docs/database-design.md §6.3, the source of truth. One row per message to send; nothing personal is kept: the phone is
+-- docs/database-design.html §6.3, the source of truth. One row per message to send; nothing personal is kept: the phone is
 -- asked of `user` and the order's data of `order` at the moment of sending, and no text that was filled in is stored.
 CREATE TABLE notifications (
   id                  uuid PRIMARY KEY,

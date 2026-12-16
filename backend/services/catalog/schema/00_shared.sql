@@ -1,7 +1,7 @@
 -- Shared infrastructure tables (outbox, idempotent consumers, audit) — verbatim from
--- docs/database-design.md §1.1, the source of truth: change both in the same PR.
+-- docs/database-design.html §1.1, the source of truth: change both in the same PR.
 
--- Transactional outbox (backend-plan.md §5.4): ghi cùng transaction với dữ liệu nghiệp vụ
+-- Transactional outbox (backend-plan.html §5.4): ghi cùng transaction với dữ liệu nghiệp vụ
 CREATE TABLE outbox (
   id             uuid PRIMARY KEY,               -- UUIDv7 = event_id, dùng luôn làm Nats-Msg-Id
   aggregate_type text        NOT NULL,           -- 'order', 'payment', ...
@@ -17,7 +17,7 @@ CREATE INDEX outbox_unsent_idx ON outbox (id) WHERE sent_at IS NULL;
 -- Job dọn dòng đã gửi quá 7 ngày
 CREATE INDEX outbox_sent_idx ON outbox (sent_at) WHERE sent_at IS NOT NULL;
 
--- Chống xử lý trùng phía consumer (backend-plan.md §5.3)
+-- Chống xử lý trùng phía consumer (backend-plan.html §5.3)
 CREATE TABLE processed_events (
   consumer     text        NOT NULL,             -- 'cart.order-confirmed'
   event_id     uuid        NOT NULL,
@@ -50,7 +50,7 @@ CREATE TABLE admin_audit_log (
   entity_id     text        NOT NULL,
   before        jsonb,
   after         jsonb,
-  request_id    text,                            -- nối sang log/trace (backend-plan.md §8.1)
+  request_id    text,                            -- nối sang log/trace (backend-plan.html §8.1)
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX admin_audit_log_entity_idx ON admin_audit_log (entity_type, entity_id, created_at DESC);

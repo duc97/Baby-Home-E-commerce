@@ -14,7 +14,7 @@ const forgetReviewer = `-- name: ForgetReviewer :exec
 UPDATE reviews SET user_id = NULL, display_name = 'Khách hàng' WHERE user_id = $1::uuid
 `
 
-// A deleted account's reviews stay (database-design.md §10) without the person.
+// A deleted account's reviews stay (database-design.html §10) without the person.
 func (q *Queries) ForgetReviewer(ctx context.Context, userID string) error {
 	_, err := q.db.Exec(ctx, forgetReviewer, userID)
 	return err

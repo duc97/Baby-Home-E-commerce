@@ -157,6 +157,32 @@ spec:
 ---
 apiVersion: v1
 kind: ServiceAccount
+metadata: {name: config-migrate}
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: config-migrate}
+spec:
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: config-migrate}
+      annotations:
+        vault.hashicorp.com/role: config-migrate
+        vault.hashicorp.com/agent-inject-secret-database_url: database/creds/config-migrator
+        vault.hashicorp.com/agent-inject-template-file-database_url: /vault/custom/config-migrate-url.ctmpl
+    spec:
+      serviceAccountName: config-migrate
+      containers:
+        - name: app
+          image: nhabe/config
+          command: [/app/migrate]
+          env:
+            - {name: CONFIG_ENV, value: prod}
+            - {name: CONFIG_MIGRATE_DATABASE_URL_FILE, value: /vault/secrets/database_url}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 64Mi}}
+---
+apiVersion: v1
+kind: ServiceAccount
 metadata: {name: notification-migrate}
 ---
 apiVersion: batch/v1

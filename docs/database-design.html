@@ -1238,7 +1238,7 @@ CREATE INDEX loyalty_ledger_user_idx ON loyalty_ledger (user_id, created_at DESC
 <li><strong>Hết hạn</strong>: job hằng ngày đưa lô quá hạn về 0, <code>EXPIRE</code>.</li>
 </ul>
 <hr />
-<h2 id="6-payment-content-notification">6. <code>payment</code>, <code>content</code>, <code>notification</code><a class="anchor" href="#6-payment-content-notification" aria-hidden="true">#</a></h2>
+<h2 id="6-payment-content-notification">6. <code>payment</code>, <code>content</code>, <code>notification</code>, <code>config</code><a class="anchor" href="#6-payment-content-notification" aria-hidden="true">#</a></h2>
 <h3 id="6-1-payment">6.1. <code>payment</code><a class="anchor" href="#6-1-payment" aria-hidden="true">#</a></h3>
 <pre><code class="language-sql">CREATE TABLE payments (
   id                      uuid PRIMARY KEY,
@@ -1425,6 +1425,55 @@ CREATE INDEX notifications_order_idx ON notifications (order_id);
 <li><code>gateway</code>, <code>tracking</code>: không database (<code>backend-plan.html</code> §2). Trạng thái consent của <code>tracking</code> nằm ở Kafka compacted topic (§9).</li>
 <li><strong>Unleash</strong>: database <code>unleash</code> + role riêng trên cùng cụm Postgres, <strong>schema do Unleash tự migrate</strong> — không viết tay, không sửa tay (<code>backend-plan.html</code> §9.6). <strong>Ngoại lệ quy tắc hai role</strong>: chỉ <strong>một</strong> role <code>unleash</code>, sở hữu database (và qua đó schema <code>public</code>, PG15+) — Unleash migrate lúc khởi động bằng chính role runtime nên không tách được <code>_migrator</code>/<code>_app</code>. Vẫn <code>REVOKE</code> khỏi PUBLIC, <code>CONNECTION LIMIT 6</code>, <code>statement_timeout 30s</code> (<code>infra/postgres/init/04-unleash.sh</code>); mật khẩu sinh ngẫu nhiên, nằm ở Vault KV (<code>secret/unleash</code>).</li>
 </ul>
+<h3 id="6-5-config">6.5. <code>config</code><a class="anchor" href="#6-5-config" aria-hidden="true">#</a></h3>
+<p>Cấu hình cho thiết bị CV ở biên (B12.1, P0). Database <code>config</code>, role <code>config_app</code>/<code>config_migrator</code>; ngoài bốn bảng dưới còn <code>outbox</code> và <code>admin_audit_log</code> theo §1. Ba quy tắc: <strong>(1)</strong> <code>config_versions</code> chỉ thêm — <code>config_app</code> bị thu <code>UPDATE</code>/<code>DELETE</code>, rollback là ghi lại nội dung cũ thành version mới; <strong>(2)</strong> ghi là CAS: <code>UPDATE config_heads SET version = version + 1 WHERE scope_id = $1 AND version = $expected RETURNING version</code> (lần đầu: <code>INSERT ... ON CONFLICT DO NOTHING</code> với expected 0); 0 dòng → <code>FAILED_PRECONDITION</code>, reason <code>VERSION_CONFLICT</code>; rồi <code>INSERT</code> version, event outbox <code>config.changed</code> (chỉ mang <code>scope_id</code>, <code>version</code>, <code>schema_version</code> — không mang payload) và dòng audit trong <strong>cùng một transaction</strong>; <strong>(3)</strong> schema chỉ được thêm trường: service từ chối ghi <code>schema_version</code> cao hơn <code>MIN(schema_max)</code> mà thiết bị của scope đã báo (<code>SCHEMA_TOO_NEW</code>). <code>aggregate_id</code> của outbox là UUIDv5 của <code>scope_id</code> (cột là <code>uuid</code>). <strong>Thiết bị (P2)</strong> xác thực bằng credential riêng trong <code>config_devices</code>: mỗi thiết bị một token 32 byte ngẫu nhiên gắn với <strong>đúng một</strong> scope, chỉ lưu SHA-256 của token (token chỉ hiện một lần lúc <code>RegisterDevice</code>, không vào audit hay log). <code>config_app</code> chỉ <code>INSERT</code>/<code>SELECT</code> và đặt <code>revoked_at</code> (<code>UPDATE</code> mức cột), không <code>DELETE</code>; thu hồi không xoá và <code>device_id</code> đã thu hồi không dùng lại (mất token thì cấp id mới).</p>
+<pre><code class="language-sql">-- Mỗi lần ghi là một dòng mới, không bao giờ sửa hay xoá: bảng này vừa là lịch sử vừa là nhật ký (ai, khi nào, vì sao).
+CREATE TABLE config_versions (
+  scope_id       text        NOT NULL CONSTRAINT config_versions_scope_format CHECK (scope_id ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  version        bigint      NOT NULL CHECK (version &gt;= 1),      -- 1, 2, 3...: chỉ tăng, rollback cũng là một version mới
+  schema_version int         NOT NULL CHECK (schema_version &gt;= 1), -- hình dạng của payload; chỉ được thêm trường (có mặc định)
+  -- JSON object, service giới hạn 256 KiB thô; CHECK này rộng hơn vì jsonb in ra có thêm khoảng trắng (lưới cuối)
+  payload        jsonb       NOT NULL CHECK (jsonb_typeof(payload) = 'object') CONSTRAINT config_versions_payload_size CHECK (octet_length(payload::text) &lt;= 1048576),
+  comment        text        NOT NULL DEFAULT '' CHECK (length(comment) &lt;= 500),
+  created_by     uuid        NOT NULL,                           -- tham chiếu mềm sang user (tài khoản quản trị)
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (scope_id, version)
+);
+
+-- Con trỏ tới version hiện hành. Ghi là UPDATE ... WHERE version = &lt;version người sửa đã đọc&gt; (CAS), nên hai người
+-- ghi cùng lúc thì một người thắng và người kia nhận VERSION_CONFLICT, không phải lỗi 500.
+CREATE TABLE config_heads (
+  scope_id   text        PRIMARY KEY CONSTRAINT config_heads_scope_format CHECK (scope_id ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  version    bigint      NOT NULL CHECK (version &gt;= 1),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  -- kiểm tra lúc commit: UPDATE con trỏ chạy trước INSERT version trong cùng transaction
+  CONSTRAINT config_heads_version_fk FOREIGN KEY (scope_id, version) REFERENCES config_versions (scope_id, version) DEFERRABLE INITIALLY DEFERRED
+);
+
+-- Trạng thái MỚI NHẤT thiết bị báo (upsert, không phải hàng đợi): "đã lưu" khác "đã áp dụng".
+CREATE TABLE config_applied (
+  device_id   text        NOT NULL CONSTRAINT config_applied_device_format CHECK (device_id ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  scope_id    text        NOT NULL,
+  version     bigint      NOT NULL,
+  schema_max  int         NOT NULL CHECK (schema_max &gt;= 1),      -- schema_version cao nhất bản build của thiết bị hiểu
+  status      text        NOT NULL CHECK (status IN ('applied','rejected','pending_restart')),
+  error       text        NOT NULL DEFAULT '' CHECK (length(error) &lt;= 500),
+  reported_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (device_id, scope_id),
+  CONSTRAINT config_applied_version_fk FOREIGN KEY (scope_id, version) REFERENCES config_versions (scope_id, version)
+);
+CREATE INDEX config_applied_scope_idx ON config_applied (scope_id, device_id);
+
+-- Thông tin đăng nhập của thiết bị, MỖI thiết bị một cái, gắn với ĐÚNG MỘT scope. Chỉ giữ SHA-256 của token (32 byte ngẫu nhiên,
+-- nên không cần hash chậm); token chỉ hiện một lần lúc đăng ký. Thu hồi = đặt revoked_at, không xoá (còn dấu vết).
+CREATE TABLE config_devices (
+  device_id  text        PRIMARY KEY CONSTRAINT config_devices_device_format CHECK (device_id ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  scope_id   text        NOT NULL CONSTRAINT config_devices_scope_format CHECK (scope_id ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  token_hash bytea       NOT NULL CONSTRAINT config_devices_token_hash_len CHECK (octet_length(token_hash) = 32),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  revoked_at timestamptz
+);
+CREATE INDEX config_devices_scope_idx ON config_devices (scope_id, device_id);</code></pre>
 <hr />
 <h2 id="7-nosql-key-value-redis-dragonfly">7. NoSQL key-value — Redis / Dragonfly<a class="anchor" href="#7-nosql-key-value-redis-dragonfly" aria-hidden="true">#</a></h2>
 <h3 id="7-1-luat-so-mot-khong-co-gi-o-day-duoc-phep-la-nguon-su-that">7.1. Luật số một: không có gì ở đây được phép là nguồn sự thật<a class="anchor" href="#7-1-luat-so-mot-khong-co-gi-o-day-duoc-phep-la-nguon-su-that" aria-hidden="true">#</a></h3>
@@ -1641,6 +1690,13 @@ trả &quot;PASS&quot; (vẫn phải qua UPDATE flash_sale_items ở Postgres �
 <td>7 ngày</td>
 <td>2 phút</td>
 <td><code>content.published</code></td>
+</tr>
+<tr>
+<td><code>CONFIG</code></td>
+<td><code>config.&gt;</code></td>
+<td>7 ngày</td>
+<td>2 phút</td>
+<td><code>config.changed</code> (<code>scope_id</code>, <code>version</code>, <code>schema_version</code> — chỉ số phiên bản, không có nội dung; thiết bị lấy nội dung qua API)</td>
 </tr>
 <tr>
 <td><code>CARTS</code></td>

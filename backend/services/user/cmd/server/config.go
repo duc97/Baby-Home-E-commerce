@@ -39,9 +39,14 @@ type Config struct {
 	OTPKey        config.Secret `env:"OTP_KEY_FILE,file,required"`
 	OTPBudgetHour int           `env:"OTP_BUDGET_PER_HOUR" envDefault:"500"` // every OTP the system may send per hour
 	OTPSender     string        `env:"OTP_SENDER" envDefault:"log"`          // log (dev only); zns/sms are not built yet
+	// This service's runtime tunables (stricter-only abuse limits), read from config's device listener (http://config:8081)
+	// with its device token; empty URL: off, the compiled defaults apply.
+	ConfigDeviceURL string            `env:"CONFIG_DEVICE_URL"`
+	ConfigToken     config.SecretFile `env:"CONFIG_TOKEN_FILE"`
+	ConfigDeviceID  string            `env:"CONFIG_DEVICE_ID"` // optional: a rotated token belongs to a new device id (infra/README.md)
 
 	// Access-token signing keys (B4.2): one 64-hex-character Ed25519 seed per line, the first signs,
-	// all are published at /.well-known/jwks.json. Rotation: docs/backend-steps.md B4.2.
+	// all are published at /.well-known/jwks.json. Rotation: docs/backend-steps.html B4.2.
 	JWTKeys config.Secret `env:"JWT_KEYS_FILE,file,required"`
 	// The services allowed to call user, one "name:hex-public-key" per line; handler.Allow says what each may call.
 	TrustedCallers config.Secret `env:"TRUSTED_CALLERS_FILE,file,required"`

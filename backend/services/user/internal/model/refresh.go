@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Refresh token lifetimes (docs/backend-steps.md B4.3): a sign-in lasts one week and then the
+// Refresh token lifetimes (docs/backend-steps.html B4.3): a sign-in lasts one week and then the
 // shopper signs in again with a new OTP, however often it was refreshed. The two are equal, so
 // the cap is what ends a family; they stay separate so a sliding window can come back.
 const (

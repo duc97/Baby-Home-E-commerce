@@ -15,7 +15,7 @@ type PriceRepository interface {
 }
 
 // GetPrices returns the price to charge now for each existing SKU — the one place prices
-// are computed (docs/backend-plan.md §5.5, database-design.md §2.3): the price schedule in
+// are computed (docs/backend-plan.html §5.5, database-design.html §2.3): the price schedule in
 // effect if there is one, otherwise the SKU's regular price. cart calls it at add-to-cart,
 // order at checkout; both compare it with what the client saw (PRICE_CHANGED).
 // Two checks stay with the caller: a FLASH_SALE price holds only while order's quota for
@@ -48,7 +48,7 @@ func price(in model.SkuPricing) model.SkuPrice {
 		Active:              in.Active && in.ProductActive,
 		PromotionRestricted: in.PromotionRestricted,
 	}
-	// Restricted products (formula under 24 months, backend-plan.md §13) are never discounted.
+	// Restricted products (formula under 24 months, backend-plan.html §13) are never discounted.
 	// The admin API refuses such schedules (B4.7); this is the backstop if one exists anyway.
 	if in.PromotionRestricted {
 		return p

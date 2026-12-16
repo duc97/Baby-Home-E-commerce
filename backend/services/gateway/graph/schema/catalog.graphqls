@@ -1,7 +1,7 @@
 # Public catalog API. This file is the contract: gqlgen generates the Go server from it and
 # GraphQL Code Generator the TypeScript types (packages/api-client). Evolve by adding fields;
 # mark an old one @deprecated and remove it only when no released client uses it
-# (docs/backend-plan.md §3.2).
+# (docs/backend-plan.html §3.2).
 
 "A 64-bit integer, sent as a JSON number. VND amounts do not fit GraphQL's 32-bit Int."
 scalar Int64

@@ -1,4 +1,4 @@
--- Vận chuyển (docs/database-design.md §5.2). B7.4b: nhân viên ghi tay vận đơn đã đặt trên cổng của hãng.
+-- Vận chuyển (docs/database-design.html §5.2). B7.4b: nhân viên ghi tay vận đơn đã đặt trên cổng của hãng.
 CREATE TABLE shipments (
   id              uuid PRIMARY KEY,
   order_id        uuid NOT NULL REFERENCES orders(id),

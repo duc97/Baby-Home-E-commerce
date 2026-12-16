@@ -39,7 +39,7 @@ type InsertPendingVoucherParams struct {
 	RequestedBy string
 }
 
-// Two-person approval of a voucher over the thresholds (docs/admin-security-plan.md P3b).
+// Two-person approval of a voucher over the thresholds (docs/admin-security-plan.html P3b).
 func (q *Queries) InsertPendingVoucher(ctx context.Context, arg InsertPendingVoucherParams) error {
 	_, err := q.db.Exec(ctx, insertPendingVoucher,
 		arg.ID,

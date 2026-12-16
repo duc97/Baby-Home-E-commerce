@@ -7,7 +7,7 @@ import (
 )
 
 // accountRefusals are the user service's refusals a shopper can act on: they are data in the payload's userErrors
-// (docs/backend-plan.md §3.3), not entries of `errors`. NOT_FOUND here is a child or address of the shopper's that is
+// (docs/backend-plan.html §3.3), not entries of `errors`. NOT_FOUND here is a child or address of the shopper's that is
 // gone (a stale list). Everything else (BAD_USER_INPUT, RATE_LIMITED, UNAUTHENTICATED, an outage) stays an error.
 var accountRefusals = []struct {
 	err  error

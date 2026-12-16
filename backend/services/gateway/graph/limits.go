@@ -10,7 +10,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/gateway/graph/model"
 )
 
-// What one request may ask for, enforced before any resolver runs (docs/backend-plan.md §3.4).
+// What one request may ask for, enforced before any resolver runs (docs/backend-plan.html §3.4).
 // A catalog page of 24 full rows is ~600 complexity (100 rows ~2500), ~250 tokens, 5 levels deep.
 const (
 	maxTokens     = 3000

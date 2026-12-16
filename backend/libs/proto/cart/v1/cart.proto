@@ -3,7 +3,7 @@ syntax = "proto3";
 package cart.v1;
 
 // CartService is cart's internal API, served with connect-go on its API port. Only the gateway
-// calls it (docs/backend-plan.md §3.1), and every call must carry the gateway's service token
+// calls it (docs/backend-plan.html §3.1), and every call must carry the gateway's service token
 // (X-Service-Token, go-common/authn): UNAUTHENTICATED without a valid one, PERMISSION_DENIED
 // from a caller that may not call the procedure.
 //

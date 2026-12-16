@@ -641,7 +641,7 @@ type OrderAdminServiceClient interface {
 	// One order with what packing and support need: lines, recipient name, status history, the live shipment. The phone
 	// and the address come masked (phone: first 4 and last 3 characters; address: the last part only).
 	GetOrder(context.Context, *connect.Request[v1.GetOrderRequest]) (*connect.Response[v1.GetOrderResponse], error)
-	// The recipient's name, phone and address in full, as a pii.reveal audit row (docs/admin-security-plan.md P2b).
+	// The recipient's name, phone and address in full, as a pii.reveal audit row (docs/admin-security-plan.html P2b).
 	GetOrderContact(context.Context, *connect.Request[v1.GetOrderContactRequest]) (*connect.Response[v1.GetOrderContactResponse], error)
 	// Records a carrier's statement of the COD cash it collected (the staff typed it in from the carrier's file): each
 	// line is a waybill and the cash collected for it. A line that is not a delivered COD order's live waybill rejects the
@@ -771,7 +771,7 @@ type OrderAdminServiceHandler interface {
 	// One order with what packing and support need: lines, recipient name, status history, the live shipment. The phone
 	// and the address come masked (phone: first 4 and last 3 characters; address: the last part only).
 	GetOrder(context.Context, *connect.Request[v1.GetOrderRequest]) (*connect.Response[v1.GetOrderResponse], error)
-	// The recipient's name, phone and address in full, as a pii.reveal audit row (docs/admin-security-plan.md P2b).
+	// The recipient's name, phone and address in full, as a pii.reveal audit row (docs/admin-security-plan.html P2b).
 	GetOrderContact(context.Context, *connect.Request[v1.GetOrderContactRequest]) (*connect.Response[v1.GetOrderContactResponse], error)
 	// Records a carrier's statement of the COD cash it collected (the staff typed it in from the carrier's file): each
 	// line is a waybill and the cash collected for it. A line that is not a delivered COD order's live waybill rejects the

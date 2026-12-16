@@ -14,7 +14,7 @@ import (
 	"github.com/duc97/Baby-Home-E-commerce/backend/services/catalog/internal/model"
 )
 
-// Limits of the admin writes (docs/database-design.md §2.2 sets the column limits).
+// Limits of the admin writes (docs/database-design.html §2.2 sets the column limits).
 const (
 	maxAxes         = 3
 	MaxAxisValues   = 20
@@ -72,10 +72,16 @@ type AdminRepository interface {
 }
 
 // Admin validates the staff writes and hands them to the repository.
-type Admin struct{ repo AdminRepository }
+type Admin struct {
+	repo AdminRepository
+	tun  func() model.Tunables // the config service's, or the defaults
+}
 
 // NewAdmin returns the use cases.
-func NewAdmin(repo AdminRepository) *Admin { return &Admin{repo: repo} }
+// tun (the config service's, or the defaults) is required: the price-rise guard (and nothing else) comes from it at every call.
+func NewAdmin(repo AdminRepository, tun func() model.Tunables) *Admin {
+	return &Admin{repo: repo, tun: tun}
+}
 
 func bad(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", model.ErrInvalidArgument, fmt.Sprintf(format, a...))
@@ -414,6 +420,7 @@ func (a *Admin) SetSkuPrice(ctx context.Context, actor uuid.UUID, pid, skuID str
 	if !priceOK(p.Price, p.CompareAt) {
 		return model.AdminProduct{}, bad("price must be 1-%d, compare_at_price 0 or above the price", maxPrice)
 	}
+	p.MaxRisePct = int64(a.tun().MaxPriceRisePct)
 	return a.repo.SetSkuPrice(ctx, actor, pid, skuID, version, p)
 }
 

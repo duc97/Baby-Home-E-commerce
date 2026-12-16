@@ -1,4 +1,4 @@
-// Package flags is the only code that talks to the feature-flag server (Unleash, docs/backend-plan.md
+// Package flags is the only code that talks to the feature-flag server (Unleash, docs/backend-plan.html
 // §9.6): services never import its SDK. A flag is a kill switch, so the caller always states the
 // value to use when the flag is unknown (Enabled's def) and a dead Unleash can never fail or slow
 // a request: the SDK polls in the background and Enabled reads its in-memory copy.

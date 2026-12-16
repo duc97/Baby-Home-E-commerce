@@ -1,4 +1,4 @@
-# B10.1: traces (docs/backend-plan.md §8). One binary, local blocks, 72 h, no multi-tenancy, no metrics generator.
+# B10.1: traces (docs/backend-plan.html §8). One binary, local blocks, 72 h, no multi-tenancy, no metrics generator.
 server:
   http_listen_port: 3200
 distributor:

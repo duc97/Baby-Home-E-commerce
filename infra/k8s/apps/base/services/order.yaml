@@ -18,6 +18,8 @@ spec:
         vault.hashicorp.com/agent-inject-template-file-trusted_callers: /vault/custom/order-trusted-callers.ctmpl
         vault.hashicorp.com/agent-inject-secret-service_key: secret/data/order
         vault.hashicorp.com/agent-inject-template-file-service_key: /vault/custom/order-service-key.ctmpl
+        vault.hashicorp.com/agent-inject-secret-config_token: secret/data/order
+        vault.hashicorp.com/agent-inject-template-file-config_token: /vault/custom/order-config-token.ctmpl
     spec:
       serviceAccountName: order
       containers:
@@ -27,6 +29,7 @@ spec:
             - {name: ORDER_DATABASE_URL_FILE, value: /vault/secrets/database_url}
             - {name: ORDER_TRUSTED_CALLERS_FILE, value: /vault/secrets/trusted_callers}
             - {name: ORDER_SERVICE_KEY_FILE, value: /vault/secrets/service_key}
+            - {name: ORDER_CONFIG_TOKEN_FILE, value: /vault/secrets/config_token} # empty until the operator stores config_token in Vault
             - {name: ORDER_PAYMENT_URL, value: http://payment:8080} # not in nhabe-env: optional in the gateway
             - {name: GOMEMLIMIT, value: 115MiB}
           envFrom: [{prefix: ORDER_, configMapRef: {name: nhabe-env}}]

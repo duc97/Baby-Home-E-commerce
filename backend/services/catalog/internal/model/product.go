@@ -1,5 +1,5 @@
 // Package model is catalog's innermost ring: domain types and errors only, standard
-// library only (enforced by depguard, docs/backend-plan.md §10.1).
+// library only (enforced by depguard, docs/backend-plan.html §10.1).
 package model
 
 import (
@@ -15,7 +15,7 @@ var (
 	ErrBusy            = errors.New("busy") // too many of an expensive call at once; retry later
 )
 
-// Locale is a content language (docs/backend-plan.md §4.2: vi + en from launch).
+// Locale is a content language (docs/backend-plan.html §4.2: vi + en from launch).
 type Locale string
 
 // Supported locales.
@@ -25,7 +25,7 @@ const (
 )
 
 // FallbackLocale is the translation every product and category must have; a read in a
-// locale without a translation returns this one instead (docs/database-design.md §2.3).
+// locale without a translation returns this one instead (docs/database-design.html §2.3).
 const FallbackLocale = LocaleEN
 
 // Valid reports whether l is a supported locale.

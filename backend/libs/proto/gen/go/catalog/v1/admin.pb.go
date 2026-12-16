@@ -1864,7 +1864,7 @@ type AdminProduct struct {
 	// Price schedules that have not ended, soonest first.
 	Schedules []*AdminSchedule `protobuf:"bytes,19,rep,name=schedules,proto3" json:"schedules,omitempty"`
 	// Only in the answer to SetSkuPrice, when the price drops by more than half: nothing changed, the request waits for another ADMIN
-	// (docs/admin-security-plan.md P3b).
+	// (docs/admin-security-plan.html P3b).
 	PendingId     string `protobuf:"bytes,20,opt,name=pending_id,json=pendingId,proto3" json:"pending_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

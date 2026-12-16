@@ -1,5 +1,5 @@
 -- Hand-written: privileges are not schema, so pg-schema-diff never generates them.
--- Append-only tables (database-design.md §1): the runtime role may INSERT and SELECT but
+-- Append-only tables (database-design.html §1): the runtime role may INSERT and SELECT but
 -- never UPDATE or DELETE, so "append-only" is guaranteed by the database, not by
 -- convention. user_consents is the legal evidence of who agreed to what and when. Vault's
 -- short-lived users inherit user_app, so they are covered too.

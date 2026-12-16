@@ -1,7 +1,7 @@
 # The Go services, one file each. Overlays (lab, staging, prod) set the namespace, image digests and replicas.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-resources: [catalog.yaml, user.yaml, cart.yaml, order.yaml, payment.yaml, content.yaml, notification.yaml, tracking.yaml, gateway.yaml]
+resources: [catalog.yaml, user.yaml, cart.yaml, order.yaml, payment.yaml, content.yaml, config.yaml, notification.yaml, tracking.yaml, gateway.yaml]
 components: [../../components/go-service]
 configMapGenerator:
   # What the services read, each under its own prefix (envFrom prefix CATALOG_ → CATALOG_NATS_URL); unused keys are ignored.
@@ -21,6 +21,8 @@ configMapGenerator:
       - CART_URL=http://cart:8080
       - ORDER_URL=http://order:8080
       - CONTENT_URL=http://content:8080
+      - CONFIG_URL=http://config:8080 # gateway: the operators' config routes (empty or absent = off)
+      - CONFIG_DEVICE_URL=http://config:8081 # gateway, catalog, tracking, user, order: their own tunables, on only once CONFIG_TOKEN_FILE is set
       - USER_JWKS_URL=http://user:8080/.well-known/jwks.json
       - USER_ADMIN_JWKS_URL=http://user:8080/.well-known/admin-jwks.json
       - UNLEASH_URL=http://unleash:4242/api
@@ -55,6 +57,8 @@ secretGenerator:
       - ../../../../vault/templates/payment-trusted-callers.ctmpl
       - ../../../../vault/templates/content-database-url.ctmpl
       - ../../../../vault/templates/content-trusted-callers.ctmpl
+      - ../../../../vault/templates/config-database-url.ctmpl
+      - ../../../../vault/templates/config-trusted-callers.ctmpl
       - ../../../../vault/templates/notification-database-url.ctmpl
       - ../../../../vault/templates/notification-service-key.ctmpl
       - ../../../../vault/templates/tracking-pseudonym-key.ctmpl
@@ -63,3 +67,8 @@ secretGenerator:
       - ../../../../vault/templates/gateway-service-key.ctmpl
       - ../../../../vault/templates/edge-secret.ctmpl
       - ../../../../vault/templates/unleash-token.ctmpl
+      - ../../../../vault/templates/gateway-config-token.ctmpl
+      - ../../../../vault/templates/catalog-config-token.ctmpl
+      - ../../../../vault/templates/tracking-config-token.ctmpl
+      - ../../../../vault/templates/user-config-token.ctmpl
+      - ../../../../vault/templates/order-config-token.ctmpl

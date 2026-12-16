@@ -1,4 +1,4 @@
-// The browser side of the shopper's session (docs/frontend-steps.md bước 3.4b, backend B4.3–B4.4).
+// The browser side of the shopper's session (docs/frontend-steps.html bước 3.4b, backend B4.3–B4.4).
 // Every call is same-origin: in dev next.config.ts rewrites /api/* to the gateway, in production
 // Envoy routes it there. Tokens live in HttpOnly cookies; scripts only ever read the CSRF cookie.
 

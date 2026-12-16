@@ -60,6 +60,12 @@ func New(write func(*analyticsv1.BehaviorEvent), perWindow int) *Handler {
 	return &Handler{Write: write, Now: time.Now, rate: newLimiter(perWindow)}
 }
 
+// WithTunables makes the per-visitor rate come from get at every batch, instead of perWindow.
+func (h *Handler) WithTunables(get func() Tunables) *Handler {
+	h.rate.limit = func() int { return get().RatePerWindow }
+	return h
+}
+
 // ServeHTTP answers 202 once a batch is valid, whether or not its events are kept (a client cannot tell consent or a bot filter from
 // success), 400 for a broken batch, 413 for a big one, 429 over the rate limit. It never reports a reason in the body.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {

@@ -308,7 +308,7 @@ message AdminProduct {
   // Price schedules that have not ended, soonest first.
   repeated AdminSchedule schedules = 19;
   // Only in the answer to SetSkuPrice, when the price drops by more than half: nothing changed, the request waits for another ADMIN
-  // (docs/admin-security-plan.md P3b).
+  // (docs/admin-security-plan.html P3b).
   string pending_id = 20;
 }
 
