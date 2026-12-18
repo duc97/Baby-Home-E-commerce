@@ -1,5 +1,5 @@
 @import "tailwindcss";
-/* Tailwind v4's scanner misreads the literal brackets of app/[locale] as a glob class (see the root CLAUDE.md). */
+/* Tailwind v4's scanner misreads the literal brackets of app/[locale] as a glob class. */
 @source "../app/\[locale\]";
 
 /* Design tokens copied from apps/storefront/app/globals.css (keep in step by hand). */

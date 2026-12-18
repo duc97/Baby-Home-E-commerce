@@ -100,10 +100,6 @@ Thumbs.db
 .idea/
 .vscode/
 
-# Claude Code local state (CLAUDE.md itself stays tracked)
-.claude/settings.local.json
-.claude/worktrees/
-
 # B8.9 dev TLS material made by infra/scripts/kafka-tls.sh
 infra/kafka/tls/
 
