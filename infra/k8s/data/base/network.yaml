@@ -15,6 +15,10 @@ spec:
       ports: [{port: 6222}, {port: 8000}] # NATS routes; CNPG instance managers
     - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cnpg-system}}}]
       ports: [{port: 8000}] # the CNPG operator reads each instance's status
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: observability}}}]
+      ports: [{port: 9187}] # Postgres metrics (CNPG's exporter): WAL archiving, replication lag
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: keda}}}]
+      ports: [{port: 8222}] # NATS monitoring: KEDA reads notification's backlog
   egress:
     - to: [{podSelector: {matchLabels: {tier: data}}}]
       ports: [{port: 5432}, {port: 6222}, {port: 8000}]

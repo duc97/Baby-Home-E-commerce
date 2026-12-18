@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [stack.yaml]
+generatorOptions: {disableNameSuffixHash: true} # vmalert and Alertmanager reload a changed file themselves
+configMapGenerator:
+  - {name: vmalert-rules, namespace: observability, files: [../../observability/rules.yml]}
+secretGenerator: # the config only: the secrets it names are files from the alertmanager Secret
+  - {name: alertmanager-config, namespace: observability, files: [alertmanager.yaml=../../observability/alertmanager.yml]}

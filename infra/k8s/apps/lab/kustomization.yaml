@@ -2,16 +2,21 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: nhabe-lab
-resources: [../base/network, ../base/services, ../base/web] # Flux applies migrations/ first (clusters/lab)
+resources: [../base/network, ../base/services, ../base/web, ../base/routes] # Flux applies migrations/ first (clusters/lab)
 patches:
   - target: {kind: HorizontalPodAutoscaler}
     patch: '- {op: replace, path: /spec/minReplicas, value: 1}'
+  - target: {kind: ScaledObject}
+    patch: |-
+      - {op: replace, path: /spec/triggers/0/metadata/natsServerMonitoringEndpoint, value: nats-headless.nhabe-lab.svc.cluster.local:8222}
+      - {op: replace, path: /spec/triggers/1/metadata/natsServerMonitoringEndpoint, value: nats-headless.nhabe-lab.svc.cluster.local:8222}
 configMapGenerator:
   - name: nhabe-env
     behavior: merge
     literals:
       - ENV=dev # user, notification and payment refuse other values until their real providers exist
       - KAFKA_REPLICATION=1 # one broker on kind
+      - NATS_STREAM_REPLICAS=1 # one NATS node (data/staging)
       - SITE_URL=http://localhost:8088 # `kubectl port-forward` to the edge; a passkey cannot bind to 127.0.0.1
 images:
   - {name: nhabe/catalog, newTag: dev}

@@ -32,4 +32,4 @@ kubectl -n vault port-forward svc/vault 8200:8200 >/dev/null & pf=$!
 until docker run --rm --network host -e VAULT_ADDR=http://127.0.0.1:8200 hashicorp/vault:2.1.1 vault status >/dev/null 2>&1; do sleep 1; done
 VAULT_K8S_NS=nhabe-lab VAULT_TOKEN=root ../scripts/vault.sh setup # dev mode's fixed root token
 kubectl -n flux-system wait kustomization/apps --for=condition=Ready --timeout=20m # apps waits for its pods
-echo "lab ready: kubectl -n nhabe-lab port-forward svc/gateway 8080 (the edge comes with K4)"
+echo "lab ready: kubectl -n envoy-gateway-system port-forward svc/edge 8080:80 (send CF-Connecting-IP: the edge refuses requests without it)"

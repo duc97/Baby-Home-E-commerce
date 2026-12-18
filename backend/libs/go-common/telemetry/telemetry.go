@@ -43,7 +43,11 @@ func Start(ctx context.Context, logger *slog.Logger, service, version, metrics, 
 			logging.Component(logger, "telemetry").Warn("telemetry export failed", "error", err)
 		}
 	}))
-	res := resource.NewSchemaless(semconv.ServiceName(service), semconv.ServiceVersion(version))
+	// OTEL_RESOURCE_ATTRIBUTES (OTel's own variable) adds deployment.environment.name: staging and prod share the k8s backends.
+	res, err := resource.Merge(resource.Environment(), resource.NewSchemaless(semconv.ServiceName(service), semconv.ServiceVersion(version)))
+	if err != nil {
+		return nil, err
+	}
 	var stops []func(context.Context) error
 	if metrics != "" {
 		exp, err := otlpmetrichttp.New(ctx, otlpmetrichttp.WithEndpointURL(strings.TrimRight(metrics, "/")+"/opentelemetry/v1/metrics"))

@@ -1,6 +1,8 @@
 # What to do when each one fires: infra/README.md "Alerts".
 groups:
   - name: nhabe
+    # Prod only: k8s staging pushes into the same VictoriaMetrics, labelled (OTEL_RESOURCE_ATTRIBUTES); Envoy and node series have no label.
+    params: &prod {extra_filters: ['{deployment_environment_name!="staging"}']}
     rules:
       - alert: Watchdog # always firing: Alertmanager forwards it to the outside heartbeat; silence there = this stack or the host is dead
         expr: vector(1)
@@ -10,69 +12,7 @@ groups:
         for: 5m
         labels: {severity: page}
         annotations: {summary: "{{ $labels.mountpoint }} is {{ $value | humanizePercentage }} full"}
-      - alert: BackupStale # per repository: no base backup in 26h, or no repo1 metric at all
-        expr: time() - nhabe_pgbackrest_last_backup_timestamp_seconds > 26 * 3600 or absent(nhabe_pgbackrest_last_backup_timestamp_seconds{repo="1"})
-        for: 30m
-        labels: {severity: page}
-        annotations: {summary: "newest pgBackRest backup of repo{{ $labels.repo }} is older than 26h (repo1 is local, repo2 the encrypted off-machine copy; no series for repo1 = unreadable)"}
-      - alert: BackupNeverTaken # a configured repository with no backup at all (wrong passphrase, missing stanza): no series, so BackupStale cannot see it
-        expr: nhabe_pgbackrest_repo_configured unless on(repo) nhabe_pgbackrest_last_backup_timestamp_seconds
-        for: 26h
-        labels: {severity: page}
-        annotations: {summary: "pgBackRest repo{{ $labels.repo }} is configured but has no backup"}
-      - alert: EnvoyDown # the edge has no Docker healthcheck (its image has no client): its own stats are the check. An overloaded Envoy refuses the scrape too
-        expr: up{job="envoy"} == 0 or absent(up{job="envoy"})
-        for: 2m
-        labels: {severity: page}
-        annotations: {summary: "Envoy cannot be scraped: down or overloaded (the site is unreachable or refusing requests)"}
-      - alert: TempoDown # traces are lost while it is down (the services drop spans, they never wait for it)
-        expr: up{job="tempo"} == 0 or absent(up{job="tempo"})
-        for: 5m
-        labels: {severity: warn}
-        annotations: {summary: "Tempo cannot be scraped: traces are not being stored"}
-      - alert: LogsNotStored # logs are only in `docker logs` (rotating) while the pipeline is down or dropping
-        expr: up{job=~"fluent-bit|victorialogs"} == 0 or absent(up{job="fluent-bit"}) or absent(up{job="victorialogs"}) or increase(fluentbit_output_dropped_records_total[10m]) > 0
-        for: 5m
-        labels: {severity: warn}
-        annotations: {summary: "central logs are not being stored (Fluent Bit or VictoriaLogs down, or records dropped)"}
-      - alert: EnvoyGatewayUnhealthy # every gateway failed /readyz: Envoy then sends to them anyway (panic mode), so shoppers see errors, not a clean 503
-        expr: envoy_cluster_membership_healthy{envoy_cluster_name="gateway"} == 0
-        for: 2m
-        labels: {severity: page}
-        annotations: {summary: "Envoy sees no healthy gateway"}
-      - alert: WALArchiveFailing # the last archive attempt failed and none succeeded since; WAL age is no signal on an idle database
-        expr: nhabe_pg_archiver_last_failed_timestamp_seconds > nhabe_pg_archiver_last_archived_timestamp_seconds
-        for: 5m
-        labels: {severity: page}
-        annotations: {summary: "Postgres cannot archive WAL"}
-      - alert: ContainerRestarting
-        expr: increase(nhabe_container_restart_count[15m]) >= 3
-        labels: {severity: page}
-        annotations: {summary: '{{ $labels.name }} restarted {{ $value | printf "%.0f" }} times in 15 min'}
-      - alert: ContainerDown
-        expr: nhabe_container_running == 0
-        for: 5m
-        labels: {severity: page}
-        annotations: {summary: "{{ $labels.name }} is not running"}
-      - alert: ContainerUnhealthy
-        expr: nhabe_container_unhealthy == 1
-        for: 5m
-        labels: {severity: page}
-        annotations: {summary: "{{ $labels.name }} fails its healthcheck"}
-      - alert: HostMetricsStale # the host timer died, or a probe cannot run
-        expr: time() - node_textfile_mtime_seconds{file="nhabe.prom"} > 300 or absent(node_textfile_mtime_seconds{file="nhabe.prom"})
-        for: 5m
-        labels: {severity: page}
-        annotations: {summary: "host-metrics.sh stopped writing"}
-      - alert: HostProbeFailing
-        expr: nhabe_probe_success == 0
-        for: 5m
-        labels: {severity: page}
-        annotations: {summary: "host-metrics.sh cannot run the probe {{ $labels.probe }}"}
-      - alert: CriticalContainerMissing # a removed container leaves no series for ContainerDown to see; "infra" is the Compose project (vault-agent-postgres must not count)
-        expr: absent_over_time(nhabe_container_running{name=~"infra-(postgres|nats|vault)-1"}[10m]) or count(nhabe_container_running{name=~"infra-(postgres|nats|vault)-1"}) < 3
-        labels: {severity: page}
-        annotations: {summary: "postgres, nats or vault is missing from the host"}
+      # The Compose host's own alerts: rules-compose.yml. Kubernetes adds its cluster alerts in infra/k8s/monitoring.
       # Written by host-metrics.sh from each database (probe pg_events). Nothing sets failed_events.resolved_at by itself: the alert
       # stays until someone follows the runbook, on purpose (a parked user.deleted can be personal data not yet erased).
       - alert: EventsParked # a consumer gave up after 10 real failures (RetryAfter does not count); the event is in failed_events
@@ -105,6 +45,7 @@ groups:
         labels: {severity: page}
         annotations: {summary: 'tracking could not write server events to Kafka for 15 minutes ({{ $value | printf "%.0f" }} retries in the last 10): they wait in NATS (infra/README.md Alerts)'}
   - name: nhabe-services
+    params: *prod
     rules:
       # Pushed by the services (go-common/telemetry). Errors that are ours: HTTP 5xx, gRPC Unknown/DeadlineExceeded/Unimplemented/
       # Internal/Unavailable/DataLoss (gRPC answers HTTP 200), GraphQL INTERNAL/UNAVAILABLE (also 200). Needs real traffic: > 0.1 req/s.
@@ -122,6 +63,7 @@ groups:
         labels: {severity: page}
         annotations: {summary: "{{ $labels.server_address }}: more than 5% of requests fail"}
   - name: nhabe-security
+    params: *prod
     rules:
       # docs/admin-security-plan.html P6: admin activity, to the same Telegram chat (category tells it apart). No label carries a person: routes, actions, results.
       # A sign-in that works is never an alert (the chat would be muted for noise); a change, a bad signature or a frozen switch is.
@@ -162,30 +104,31 @@ groups:
         labels: {severity: warn, category: security}
         annotations: {summary: "browsers report more than 20 Content-Security-Policy violations in 10 minutes"}
   - name: nhabe-slo
+    params: *prod
     rules:
       # SLO 99.5% over 30 days = an error budget of 0.5%. SLI 1 (api): what shoppers see at the edge, which also counts deploys and a
       # dead gateway (Envoy's own 5xx) plus GraphQL errors answered as 200. SLI 2 (order): CreateOrder at the order service, same
       # error definition as ServiceErrorsHigh. Refusals that are data (OUT_OF_STOCK...) are successes.
       - record: sli:api_errors:ratio_rate5m
         expr: |
-          ((sum(rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix="edge",envoy_response_code_class="5"}[5m])) or vector(0)) + (sum(rate(graphql_server_errors_total[5m])) or vector(0)))
-          / sum(rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix="edge"}[5m]))
+          ((sum(rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix=~"edge|http-10080",envoy_response_code_class="5"}[5m])) or vector(0)) + (sum(rate(graphql_server_errors_total[5m])) or vector(0)))
+          / sum(rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix=~"edge|http-10080"}[5m]))
       - record: sli:api_errors:ratio_rate30m
         expr: |
-          ((sum(rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix="edge",envoy_response_code_class="5"}[30m])) or vector(0)) + (sum(rate(graphql_server_errors_total[30m])) or vector(0)))
-          / sum(rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix="edge"}[30m]))
+          ((sum(rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix=~"edge|http-10080",envoy_response_code_class="5"}[30m])) or vector(0)) + (sum(rate(graphql_server_errors_total[30m])) or vector(0)))
+          / sum(rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix=~"edge|http-10080"}[30m]))
       - record: sli:api_errors:ratio_rate1h
         expr: |
-          ((sum(rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix="edge",envoy_response_code_class="5"}[1h])) or vector(0)) + (sum(rate(graphql_server_errors_total[1h])) or vector(0)))
-          / sum(rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix="edge"}[1h]))
+          ((sum(rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix=~"edge|http-10080",envoy_response_code_class="5"}[1h])) or vector(0)) + (sum(rate(graphql_server_errors_total[1h])) or vector(0)))
+          / sum(rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix=~"edge|http-10080"}[1h]))
       - record: sli:api_errors:ratio_rate6h
         expr: |
-          ((sum(rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix="edge",envoy_response_code_class="5"}[6h])) or vector(0)) + (sum(rate(graphql_server_errors_total[6h])) or vector(0)))
-          / sum(rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix="edge"}[6h]))
+          ((sum(rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix=~"edge|http-10080",envoy_response_code_class="5"}[6h])) or vector(0)) + (sum(rate(graphql_server_errors_total[6h])) or vector(0)))
+          / sum(rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix=~"edge|http-10080"}[6h]))
       - record: sli:api_errors:ratio_rate3d
         expr: |
-          ((sum(rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix="edge",envoy_response_code_class="5"}[3d])) or vector(0)) + (sum(rate(graphql_server_errors_total[3d])) or vector(0)))
-          / sum(rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix="edge"}[3d]))
+          ((sum(rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix=~"edge|http-10080",envoy_response_code_class="5"}[3d])) or vector(0)) + (sum(rate(graphql_server_errors_total[3d])) or vector(0)))
+          / sum(rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix=~"edge|http-10080"}[3d]))
       - record: sli:order_errors:ratio_rate5m
         expr: |
           (sum(rate(http_server_request_duration_seconds_count{server_address="order",http_route=~".*OrderService/CreateOrder",http_response_status_code=~"5.."}[5m]) or rate(http_server_request_duration_seconds_count{server_address="order",http_route=~".*OrderService/CreateOrder",rpc_grpc_status_code=~"2|4|12|13|14|15"}[5m])) or vector(0))
@@ -207,10 +150,11 @@ groups:
           (sum(rate(http_server_request_duration_seconds_count{server_address="order",http_route=~".*OrderService/CreateOrder",http_response_status_code=~"5.."}[3d]) or rate(http_server_request_duration_seconds_count{server_address="order",http_route=~".*OrderService/CreateOrder",rpc_grpc_status_code=~"2|4|12|13|14|15"}[3d])) or vector(0))
           / sum(rate(http_server_request_duration_seconds_count{server_address="order",http_route=~".*OrderService/CreateOrder"}[3d]))
       - record: sli:api_requests:rate5m
-        expr: sum(rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix="edge"}[5m]))
+        expr: sum(rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix=~"edge|http-10080"}[5m]))
       - record: sli:order_requests:rate5m
         expr: sum(rate(http_server_request_duration_seconds_count{server_address="order",http_route=~".*OrderService/CreateOrder"}[5m]))
   - name: nhabe-slo-alerts
+    params: *prod
     rules:
       # Multi-window burn rate (SRE workbook): burn = error ratio / 0.005. Both windows of a pair must exceed, so a recovered
       # incident stops paging. 5% errors for good = burn 10: ServiceErrorsHigh fires after ~20 min, SLOBurnFast after ~3.6 h (the 6h window needs a 3% average; the 1h pair needs 7.2%, never reached); 0.05% fires nothing.

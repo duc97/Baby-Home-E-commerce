@@ -19,6 +19,7 @@ spec:
         vault.hashicorp.com/agent-inject-template-file-config_token: /vault/custom/tracking-config-token.ctmpl
     spec:
       serviceAccountName: tracking
+      priorityClassName: nhabe-batch # Kafka and NATS hold its input while it waits
       containers:
         - name: app
           image: nhabe/tracking

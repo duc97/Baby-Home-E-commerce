@@ -1,0 +1,24 @@
+# Static pod: the API server VIP by ARP, leader-elected among the three control planes (k8s-plan §1.1). node.sh renders it.
+# From `kube-vip manifest pod --controlplane --arp --leaderElection`, trimmed to what differs from the defaults.
+apiVersion: v1
+kind: Pod
+metadata: {name: kube-vip, namespace: kube-system}
+spec:
+  hostNetwork: true
+  hostAliases: [{ip: 127.0.0.1, hostnames: [kubernetes]}]
+  containers:
+    - name: kube-vip
+      image: ghcr.io/kube-vip/kube-vip:v1.3.2@sha256:50b25c001fe19628a932b42ec6f8ec31bb65a5e1811a723a57ceddbc5cd5aade
+      args: [manager]
+      env:
+        - {name: address, value: "${VIP}"}
+        - {name: vip_interface, value: "${IFACE}"}
+        - {name: vip_nodename, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}
+        - {name: port, value: "6443"}
+        - {name: vip_arp, value: "true"}
+        - {name: cp_enable, value: "true"}
+        - {name: vip_leaderelection, value: "true"}
+      resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+      securityContext: {capabilities: {add: [NET_ADMIN, NET_RAW], drop: [ALL]}}
+      volumeMounts: [{name: kubeconfig, mountPath: /etc/kubernetes/admin.conf}]
+  volumes: [{name: kubeconfig, hostPath: {path: "${KUBECONFIG_HOST}"}}]

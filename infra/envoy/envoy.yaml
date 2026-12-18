@@ -101,6 +101,15 @@ static_resources:
                         - {header: {key: Permissions-Policy, value: "camera=(), microphone=(), geolocation=()"}, append_action: ADD_IF_ABSENT}
                         - {header: {key: Cross-Origin-Opener-Policy, value: same-origin}, append_action: ADD_IF_ABSENT}
                       routes:
+                        # Maintenance (k8s-plan K7 cutover): every request answered here, nothing reaches a service. Off unless
+                        # Compose starts Envoy with MAINTENANCE=1, which sets the runtime key to 100 (docker-compose.yml).
+                        - match:
+                            prefix: /
+                            runtime_fraction: {default_value: {numerator: 0}, runtime_key: nhabe.maintenance}
+                          direct_response: {status: 503, body: {inline_string: "Nhà Bé đang bảo trì, vui lòng quay lại sau ít phút.\n"}}
+                          response_headers_to_add:
+                            - {header: {key: Retry-After, value: "900"}}
+                            - {header: {key: Content-Type, value: text/plain; charset=utf-8}}
                         # No service worker may ever be registered on this origin: one would outlive an XSS fix.
                         - match:
                             prefix: /

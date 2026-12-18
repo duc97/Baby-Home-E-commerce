@@ -1,0 +1,123 @@
+# Observability on the real cluster (k8s-plan K4): the Compose `obs` profile as one VictoriaMetrics stack (metrics, alerts,
+# Grafana, VictoriaLogs + its own log collector instead of Fluent Bit) and Tempo. The services push to the names K2 set:
+# victoriametrics.observability:8428 and tempo.observability:4318.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata: {name: vm, namespace: flux-system}
+spec: {interval: 24h, url: https://victoriametrics.github.io/helm-charts/}
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata: {name: grafana, namespace: flux-system}
+spec: {interval: 24h, url: https://grafana.github.io/helm-charts}
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata: {name: vm, namespace: flux-system}
+spec:
+  interval: 1h
+  releaseName: vm
+  targetNamespace: observability
+  chart:
+    spec: {chart: victoria-metrics-k8s-stack, version: 0.100.2, sourceRef: {kind: HelmRepository, name: vm}}
+  values:
+    fullnameOverride: vm
+    kubeEtcd: # kubeadm's etcd: plain-HTTP metrics port (node/kubeadm.yaml)
+      service: {port: 2381, targetPort: 2381}
+      vmScrape: {spec: {endpoints: [{port: http-metrics, scheme: http}]}}
+    # kubeadm's controller-manager and scheduler serve a self-signed certificate (no cluster CA): token auth, no CA check.
+    kubeControllerManager: &selfsigned
+      vmScrape: {spec: {endpoints: [{port: http-metrics, scheme: https, bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token,
+        tlsConfig: {insecureSkipVerify: true}}]}}
+    kubeScheduler: *selfsigned
+    vmsingle:
+      spec:
+        retentionPeriod: 30d
+        priorityClassName: nhabe-batch # observability gives way first (k8s-plan K6); Alertmanager does not
+        storage: {resources: {requests: {storage: 30Gi}}}
+    vlsingle:
+      enabled: true
+      spec:
+        retentionPeriod: 14d # as Compose (B10.2)
+        priorityClassName: nhabe-batch
+        storage: {resources: {requests: {storage: 30Gi}}}
+    vlagent: {enabled: true} # every pod's stdout, one per node
+    vmagent: {spec: {priorityClassName: nhabe-batch}}
+    grafana: {priorityClassName: nhabe-batch}
+    vmalert:
+      spec:
+        configMaps: [vmalert-rules] # infra/observability/rules.yml, shared with Compose (kustomization.yaml)
+        rulePath: [/etc/vm/configs/vmalert-rules/rules.yml]
+    alertmanager:
+      spec:
+        replicaCount: 2 # on two nodes: losing the one with the rest of observability must not silence alerting
+        priorityClassName: nhabe-critical
+        topologySpreadConstraints:
+          - {maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: DoNotSchedule,
+             labelSelector: {matchLabels: {app.kubernetes.io/name: vmalertmanager}}}
+        configSecret: alertmanager-config # Compose's alertmanager.yml unchanged (kustomization.yaml)
+        volumes: [{name: secrets, secret: {secretName: alertmanager}}] # telegram_bot_token, heartbeat_url (clusters/prod/sops)
+        volumeMounts: [{name: secrets, mountPath: /run/secrets, readOnly: true}]
+    extraObjects: # in the chart, not this Kustomization: its CRD only exists once the chart is installed
+      - apiVersion: operator.victoriametrics.com/v1beta1 # the edge's own stats, for the SLO rules (prefix http-10080)
+        kind: VMPodScrape
+        metadata: {name: envoy-gateway}
+        spec:
+          namespaceSelector: {matchNames: [envoy-gateway-system]}
+          selector: {matchLabels: {app.kubernetes.io/component: proxy}}
+          podMetricsEndpoints: [{portNumber: 19001, path: /stats/prometheus}]
+      - apiVersion: operator.victoriametrics.com/v1beta1 # every CNPG instance's exporter
+        kind: VMPodScrape
+        metadata: {name: postgres}
+        spec:
+          namespaceSelector: {matchNames: [nhabe-staging, nhabe-prod]}
+          selector: {matchLabels: {cnpg.io/podRole: instance}}
+          podMetricsEndpoints: [{portNumber: 9187}]
+    extraRules:
+      nhabe-cluster: # what the chart's default rules (nodes, crash loops, PVCs, etcd, certificates) do not cover
+        groups:
+          - name: nhabe-cluster
+            rules:
+              - alert: VaultPodNotReady # sealed after a restart: unseal by hand (README "Vault") before the next reboot
+                expr: sum(kube_pod_status_ready{namespace="vault", pod=~"vault-[0-9]+", condition="true"}) < 3
+                for: 5m
+                labels: {severity: page}
+                annotations: {summary: "{{ $value }} of 3 Vault pods are ready"}
+              - alert: WALArchiveFailing # as Compose's: unarchived WAL stays on the primary's volume until it is full
+                expr: cnpg_pg_stat_archiver_last_failed_time{namespace="nhabe-prod"} > cnpg_pg_stat_archiver_last_archived_time # staging never pages
+                for: 5m
+                labels: {severity: page}
+                annotations: {summary: "Prod Postgres cannot archive WAL to the backup bucket"}
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata: {name: tempo, namespace: flux-system}
+spec:
+  interval: 1h
+  releaseName: tempo
+  targetNamespace: observability
+  chart:
+    spec: {chart: tempo, version: 1.24.4, sourceRef: {kind: HelmRepository, name: grafana}}
+  values:
+    tempo: {retention: 72h} # as Compose; OTLP/HTTP on 4318 is on by default
+    persistence: {enabled: true, size: 20Gi}
+    priorityClassName: nhabe-batch
+---
+apiVersion: v1
+kind: Service
+metadata: {name: victoriametrics, namespace: observability}
+spec: {type: ExternalName, externalName: vmsingle-vm.observability.svc.cluster.local}
+---
+# Flux's own failures (a Kustomization or HelmRelease that stops applying) go to the same Alertmanager.
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Provider
+metadata: {name: alertmanager, namespace: flux-system}
+spec: {type: alertmanager, address: http://vmalertmanager-vm.observability:9093/api/v2/alerts}
+---
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Alert
+metadata: {name: flux, namespace: flux-system}
+spec:
+  providerRef: {name: alertmanager}
+  eventSeverity: error
+  eventSources: [{kind: Kustomization, name: "*"}, {kind: HelmRelease, name: "*"}, {kind: GitRepository, name: "*"}]

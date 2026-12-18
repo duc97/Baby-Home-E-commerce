@@ -62,7 +62,8 @@ func NewHTTPServer(handler http.Handler, logger *slog.Logger) *http.Server {
 	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true)
 	return &http.Server{
-		Handler:           handler,
+		Handler:           closeAgedConns(handler),
+		ConnContext:       stampConnStart,
 		Protocols:         protocols,
 		ReadHeaderTimeout: 5 * time.Second, // Slowloris: a client trickling headers holds a connection
 		IdleTimeout:       120 * time.Second,
@@ -70,6 +71,29 @@ func NewHTTPServer(handler http.Handler, logger *slog.Logger) *http.Server {
 		// net/http's own errors (TLS handshakes, malformed requests) as JSON log lines, not stderr text.
 		ErrorLog: slog.NewLogLogger(logging.Component(logger, "http").Handler(), slog.LevelWarn),
 	}
+}
+
+// maxConnAge is how long a client keeps one connection (gRPC's MaxConnectionAge). An HTTP/2
+// client sends every call over one connection, and a Kubernetes Service balances connections,
+// not calls: without an age limit a callee's new pods get nothing (k8s-plan K6).
+var maxConnAge = 10 * time.Second
+
+type connStart struct{}
+
+func stampConnStart(ctx context.Context, _ net.Conn) context.Context {
+	return context.WithValue(ctx, connStart{}, time.Now())
+}
+
+// closeAgedConns ends a connection older than maxConnAge after its current response: net/http
+// turns "Connection: close" into a graceful GOAWAY on HTTP/2 (calls in flight finish, the
+// client opens a new connection, which the Service may send to another pod) and closes it on HTTP/1.
+func closeAgedConns(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if start, ok := r.Context().Value(connStart{}).(time.Time); ok && time.Since(start) > maxConnAge {
+			w.Header().Set("Connection", "close")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Run serves until ctx is done, SIGTERM/SIGINT arrives, or a server fails, then shuts down.

@@ -1,0 +1,88 @@
+# Flux entry point of the real cluster: main on GitHub, read with a read-only deploy key. Bootstrapped once by hand
+# (README "GitOps"); from then on nobody applies to the cluster. Layers: cluster → platform → policies, edge, monitoring.
+# data → migrations → apps per environment: nhabe-staging since K6; nhabe-prod data here, its apps in cutover.yaml (K7).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata: {name: nhabe, namespace: flux-system}
+spec:
+  interval: 1m
+  url: ssh://git@github.com/duc97/Baby-Home-E-commerce
+  ref: {branch: main}
+  secretRef: {name: nhabe-git}
+  ignore: | # what the Kustomizations build, nothing else
+    /*
+    !/infra/k8s/
+    !/infra/vault/templates/
+    !/infra/postgres/init/
+    !/infra/observability/
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: cluster, namespace: flux-system}
+spec: {interval: 10m, timeout: 5m, prune: true, sourceRef: {kind: GitRepository, name: nhabe}, path: ./infra/k8s/clusters/prod}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: platform, namespace: flux-system}
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: GitRepository, name: nhabe}, path: ./infra/k8s/platform/prod,
+  dependsOn: [{name: cluster}], wait: true}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: policies, namespace: flux-system}
+spec: {interval: 10m, timeout: 5m, prune: true, sourceRef: {kind: GitRepository, name: nhabe}, path: ./infra/k8s/policies,
+  dependsOn: [{name: platform}]}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: secrets, namespace: flux-system}
+spec: {interval: 10m, timeout: 2m, prune: true, sourceRef: {kind: GitRepository, name: nhabe}, path: ./infra/k8s/clusters/prod/sops,
+  dependsOn: [{name: cluster}], decryption: {provider: sops, secretRef: {name: sops-age}}}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: edge, namespace: flux-system}
+spec: {interval: 10m, timeout: 10m, prune: true, sourceRef: {kind: GitRepository, name: nhabe}, path: ./infra/k8s/edge/prod,
+  dependsOn: [{name: platform}, {name: secrets}], wait: true}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: monitoring, namespace: flux-system}
+spec: {interval: 10m, timeout: 10m, prune: true, sourceRef: {kind: GitRepository, name: nhabe}, path: ./infra/k8s/monitoring,
+  dependsOn: [{name: platform}, {name: secrets}], wait: true}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: kafka, namespace: flux-system} # prod's Kafka, the one the AI side reads
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: GitRepository, name: nhabe}, path: ./infra/k8s/data/kafka,
+  dependsOn: [{name: platform}], wait: true}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: kafka-staging, namespace: flux-system}
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: GitRepository, name: nhabe}, path: ./infra/k8s/data/kafka-staging,
+  dependsOn: [{name: platform}], wait: true}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: data-staging, namespace: flux-system} # no wait: cache/unleash start only once `vault.sh setup` ran for staging
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: GitRepository, name: nhabe}, path: ./infra/k8s/data/staging,
+  dependsOn: [{name: platform}]}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: migrations-staging, namespace: flux-system}
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: GitRepository, name: nhabe}, path: ./infra/k8s/apps/staging/migrations,
+  dependsOn: [{name: data-staging}], force: true, wait: true, retryInterval: 1m} # force: a new image recreates its Job = migrate again
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: apps-staging, namespace: flux-system}
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: GitRepository, name: nhabe}, path: ./infra/k8s/apps/staging,
+  dependsOn: [{name: migrations-staging}, {name: kafka-staging}], wait: true} # not edge: routes wait for the Gateway on their own
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: data-prod, namespace: flux-system} # no wait: cache/unleash start only once `vault.sh setup` ran for prod
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: GitRepository, name: nhabe}, path: ./infra/k8s/data/prod,
+  dependsOn: [{name: platform}, {name: secrets}]} # secrets: the backup bucket's key

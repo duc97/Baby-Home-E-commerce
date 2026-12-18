@@ -14,9 +14,10 @@ go_library(
 
 go_test(
     name = "server_test",
-    srcs = ["server_test.go"],
-    deps = [
-        ":server",
-        "//backend/libs/go-common/logging",
+    srcs = [
+        "export_test.go",
+        "server_test.go",
     ],
+    embed = [":server"],
+    deps = ["//backend/libs/go-common/logging"],
 )

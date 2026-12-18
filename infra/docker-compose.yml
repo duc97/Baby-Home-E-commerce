@@ -363,7 +363,8 @@ services:
     restart: unless-stopped
     user: "101:101"
     # An empty secret would be sent as an empty X-Edge-Secret and every shopper would share one rate-limit bucket: refuse to start.
-    entrypoint: ["sh", "-c", 'EDGE_SECRET=$$(head -1 /run/secrets/envoy/edge_secret); [ -n "$$EDGE_SECRET" ] || { echo "empty X-Edge-Secret" >&2; exit 1; }; export EDGE_SECRET; exec envoy -c /etc/envoy/envoy.yaml']
+    entrypoint: ["sh", "-c", 'EDGE_SECRET=$$(head -1 /run/secrets/envoy/edge_secret); [ -n "$$EDGE_SECRET" ] || { echo "empty X-Edge-Secret" >&2; exit 1; }; export EDGE_SECRET; exec envoy -c /etc/envoy/envoy.yaml $${MAINTENANCE:+--config-yaml "layered_runtime: {layers: [{name: maintenance, static_layer: {nhabe.maintenance: 100}}]}"}']
+    environment: {MAINTENANCE: "${MAINTENANCE:-}"} # 1 = every request gets the 503 page (k8s-plan K7): MAINTENANCE=1 docker compose up -d envoy
     mem_limit: 192m # the overload manager's heap limit in envoy.yaml (128 MiB) leaves the rest for the process itself
     cpus: 1
     read_only: true
@@ -1244,6 +1245,7 @@ services:
     restart: unless-stopped
     command:
       - -rule=/etc/rules.yml
+      - -rule=/etc/rules-compose.yml
       - -datasource.url=http://victoriametrics:8428
       - -remoteWrite.url=http://victoriametrics:8428 # the sli:* recording rules
       - -remoteRead.url=http://victoriametrics:8428 # alert state survives a restart
@@ -1251,6 +1253,7 @@ services:
     mem_limit: 128m
     volumes:
       - ./observability/rules.yml:/etc/rules.yml:ro
+      - ./observability/rules-compose.yml:/etc/rules-compose.yml:ro
     depends_on:
       - victoriametrics
     networks:

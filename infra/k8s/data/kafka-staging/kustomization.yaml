@@ -1,0 +1,11 @@
+# nhabe-staging's own Kafka (one node, as on kind): staging's tracking writes the same topic names as prod, never into prod's
+# Kafka that the AI side reads. Strimzi watches this namespace too (platform/prod).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kafka-staging
+resources: [../kafka-lab]
+patches:
+  - target: {kind: KafkaNodePool}
+    patch: |-
+      - {op: replace, path: /spec/template/pod/priorityClassName, value: nhabe-staging}
+      - {op: replace, path: /spec/storage/size, value: 5Gi}

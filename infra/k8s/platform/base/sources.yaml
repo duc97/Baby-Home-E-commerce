@@ -21,6 +21,11 @@ spec: {interval: 24h, url: https://helm.releases.hashicorp.com}
 ---
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository
+metadata: {name: kedacore}
+spec: {interval: 24h, url: https://kedacore.github.io/charts}
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
 metadata: {name: kyverno}
 spec: {interval: 24h, url: https://kyverno.github.io/kyverno/}
 ---

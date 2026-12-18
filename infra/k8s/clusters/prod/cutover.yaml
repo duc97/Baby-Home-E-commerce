@@ -1,0 +1,13 @@
+# nhabe-prod's migrations and apps (k8s-plan K7). Listed in kustomization.yaml only at the cutover, after the data was restored
+# (README "Cutover"): migrations run on an empty database would make the restore collide with their tables.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: migrations-prod, namespace: flux-system}
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: GitRepository, name: nhabe}, path: ./infra/k8s/apps/prod/migrations,
+  dependsOn: [{name: data-prod}], force: true, wait: true, retryInterval: 1m} # force: a new image recreates its Job = migrate again
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: apps-prod, namespace: flux-system}
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: GitRepository, name: nhabe}, path: ./infra/k8s/apps/prod,
+  dependsOn: [{name: migrations-prod}, {name: kafka}], wait: true}

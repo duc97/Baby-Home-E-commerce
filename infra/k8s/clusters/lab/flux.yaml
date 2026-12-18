@@ -28,6 +28,12 @@ spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: OCIRepository
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
+metadata: {name: edge, namespace: flux-system}
+spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: OCIRepository, name: nhabe}, path: ./infra/k8s/edge/base,
+  dependsOn: [{name: platform}]}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
 metadata: {name: kafka, namespace: flux-system}
 spec: {interval: 10m, timeout: 15m, prune: true, sourceRef: {kind: OCIRepository, name: nhabe}, path: ./infra/k8s/data/kafka-lab,
   dependsOn: [{name: platform}], wait: true}

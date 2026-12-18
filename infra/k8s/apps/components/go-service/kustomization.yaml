@@ -63,6 +63,8 @@ patches:
                   - {name: http, containerPort: 8080}
                   - {name: ops, containerPort: 9090} # probes + log level: no Service, and the NetworkPolicies let no pod in
                 volumeMounts: [{name: tmp, mountPath: /tmp}]
+                env: # unprefixed: go-common/natsjs reads it, the same for every service (the NATS cluster's size)
+                  - {name: NATS_STREAM_REPLICAS, valueFrom: {configMapKeyRef: {name: nhabe-env, key: NATS_STREAM_REPLICAS}}}
                 startupProbe: {httpGet: {path: /livez, port: ops}, periodSeconds: 2, failureThreshold: 30}
                 livenessProbe: {httpGet: {path: /livez, port: ops}, periodSeconds: 10} # process only, never the DB (HEALTH-CONTRACT)
                 readinessProbe: {httpGet: {path: /readyz, port: ops}, periodSeconds: 5}

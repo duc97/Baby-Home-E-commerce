@@ -18,6 +18,7 @@ spec:
         vault.hashicorp.com/agent-inject-template-file-trusted_callers: /vault/custom/payment-trusted-callers.ctmpl
     spec:
       serviceAccountName: payment
+      priorityClassName: nhabe-critical # on checkout's path (k8s-plan K6)
       containers:
         - name: app
           image: nhabe/payment

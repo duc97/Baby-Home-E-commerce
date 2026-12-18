@@ -20,7 +20,8 @@ spec:
     matchExpressions: [{key: app.kubernetes.io/name, operator: In, values: [storefront, admin, media, gateway, tracking]}]
   policyTypes: [Ingress]
   ingress:
-    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}}]
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}},
+              podSelector: {matchLabels: {app.kubernetes.io/component: proxy}}}]
       ports: [{port: http}, {port: staff}]
 ---
 # The CV devices reach config through Envoy: its device port only, never the admin service on http.
@@ -31,7 +32,8 @@ spec:
   podSelector: {matchLabels: {app.kubernetes.io/name: config}}
   policyTypes: [Ingress]
   ingress:
-    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}}]
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}},
+              podSelector: {matchLabels: {app.kubernetes.io/component: proxy}}}]
       ports: [{port: device}]
 ---
 # The storefront renders by calling the gateway, and reads the edge secret from Vault.

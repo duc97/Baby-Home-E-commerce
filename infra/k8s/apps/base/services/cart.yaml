@@ -20,6 +20,7 @@ spec:
         vault.hashicorp.com/agent-inject-template-file-service_key: /vault/custom/cart-service-key.ctmpl
     spec:
       serviceAccountName: cart
+      priorityClassName: nhabe-critical # on checkout's path (k8s-plan K6)
       containers:
         - name: app
           image: nhabe/cart

@@ -22,6 +22,7 @@ spec:
         vault.hashicorp.com/agent-inject-template-file-config_token: /vault/custom/order-config-token.ctmpl
     spec:
       serviceAccountName: order
+      priorityClassName: nhabe-critical # on checkout's path (k8s-plan K6)
       containers:
         - name: app
           image: nhabe/order

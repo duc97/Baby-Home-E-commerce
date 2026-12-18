@@ -1,0 +1,10 @@
+# kubeadm join on nodes B and C as control plane; node.sh renders it into /run (the token and certificate key are secrets).
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: JoinConfiguration
+nodeRegistration:
+  taints: []
+  kubeletExtraArgs: [{name: node-labels, value: "nhabe.io/size=${SIZE}"}]
+discovery:
+  bootstrapToken: {apiServerEndpoint: "${VIP}:6443", token: "${JOIN_TOKEN}", caCertHashes: ["${CA_HASH}"]}
+controlPlane: {certificateKey: "${CERT_KEY}"}
+patches: {directory: "${PATCHES}"}

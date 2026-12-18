@@ -1,4 +1,4 @@
-# One Kafka for the cluster (k8s-plan §1.2, §2): KRaft, 3 nodes each broker + controller (combined on purpose with 3 machines),
+# Prod's Kafka (k8s-plan §1.2, §2; staging has its own, data/kafka-staging): KRaft, 3 nodes each broker + controller (combined on purpose with 3 machines),
 # pod 1 GiB, heap 512 MB, RF 3 / min ISR 2. The services create their topics (go-common/kafka EnsureTopics). The external TLS +
 # SCRAM listener for the AI side (B8.9) is K5.
 apiVersion: kafka.strimzi.io/v1
@@ -14,6 +14,7 @@ spec:
   jvmOptions: {-Xms: 512m, -Xmx: 512m}
   template:
     pod: # one per node, or RF 3 / min ISR 2 protects nothing
+      priorityClassName: nhabe-data
       topologySpreadConstraints:
         - {maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: DoNotSchedule, labelSelector: {matchLabels: {strimzi.io/pool-name: dual}}}
 ---

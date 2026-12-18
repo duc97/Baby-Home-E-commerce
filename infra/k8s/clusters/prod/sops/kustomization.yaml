@@ -1,0 +1,5 @@
+# What must exist before Vault does (k8s-plan K4), SOPS-encrypted with the cluster's age key; Flux decrypts (clusters/prod/flux.yaml).
+# README "GitOps" lists them and the sops command. Each file is a Secret with only data/stringData encrypted.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [] # cloudflared.sops.yaml, alertmanager.sops.yaml

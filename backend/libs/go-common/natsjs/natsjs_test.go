@@ -83,3 +83,27 @@ func TestEnsureStreamRefusesAnUnknownName(t *testing.T) {
 		t.Fatal("want an error")
 	}
 }
+
+func TestEnsureStreamUsesTheConfiguredReplicaCount(t *testing.T) {
+	ctx, js := setup(t)
+	t.Setenv("NATS_STREAM_REPLICAS", "many")
+	if err := natsjs.EnsureStream(ctx, js, "CARTS"); err == nil {
+		t.Fatal("a replica count that is not a number was accepted")
+	}
+	t.Setenv("NATS_STREAM_REPLICAS", "3") // one test server: NATS itself must refuse R3, which shows the count reached it
+	if err := natsjs.EnsureStream(ctx, js, "CARTS"); err == nil {
+		t.Fatal("3 replicas on a single server was accepted: the count was not sent")
+	}
+	t.Setenv("NATS_STREAM_REPLICAS", "1")
+	if err := natsjs.EnsureStream(ctx, js, "CARTS"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("NATS_STREAM_REPLICAS", "") // unset: the existing stream keeps its count
+	if err := natsjs.EnsureStream(ctx, js, "CARTS"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := js.Stream(ctx, "CARTS")
+	if err != nil || s.CachedInfo().Config.Replicas != 1 {
+		t.Fatalf("stream after an unset count: %v, %v", s, err)
+	}
+}

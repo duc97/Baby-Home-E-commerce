@@ -1,5 +1,5 @@
 # Run by infra/scripts/rules-test.sh. Series are cumulative counters: 10 req/s at the edge, errors as a share of that.
-rule_files: [rules.yml]
+rule_files: [rules.yml, rules-compose.yml]
 evaluation_interval: 1m
 tests:
   - name: 5% errors (burn 10) page only after ~3.6 h of the 6h window, not after 1 h
@@ -53,7 +53,7 @@ tests:
       - {series: 'nhabe_container_running{name="infra-vault-1"}', values: "1x20"}
     alert_rule_test:
       - eval_time: 15m
-        groupname: nhabe
+        groupname: nhabe-compose
         alertname: CriticalContainerMissing
         exp_alerts:
           - exp_labels: {severity: page}
@@ -66,7 +66,7 @@ tests:
       - {series: 'nhabe_container_running{name="infra-nats-1"}', values: "1x20"}
       - {series: 'nhabe_container_running{name="infra-vault-1"}', values: "1x20"}
     alert_rule_test:
-      - {eval_time: 15m, groupname: nhabe, alertname: CriticalContainerMissing, exp_alerts: []}
+      - {eval_time: 15m, groupname: nhabe-compose, alertname: CriticalContainerMissing, exp_alerts: []}
   - name: a parked event pages after 5 minutes, and a clean queue does not
     interval: 1m
     input_series:

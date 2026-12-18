@@ -1,4 +1,4 @@
-# Kyverno (k8s-plan §2): what PSA restricted does not cover. Signed images (ImageValidatingPolicy, cosign) need CI first (K0, K4).
+# Kyverno (k8s-plan §2): what PSA restricted does not cover. Signatures: images.yaml.
 # Autogen (Deployment/Job/StatefulSet) rewrites object.* to the pod template, which has no namespace: hence request.namespace;
 # matchConditions and variables made it skip the controllers or pass them vacuously (Kyverno 1.20, tested with deliberately bad pods).
 apiVersion: policies.kyverno.io/v1

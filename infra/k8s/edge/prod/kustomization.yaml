@@ -1,0 +1,4 @@
+# The real cluster's edge: the Gateway (edge/base) plus cloudflared in front of it. The lab reaches the Gateway by port-forward.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../base, cloudflared]

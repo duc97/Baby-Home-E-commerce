@@ -1,4 +1,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: nhabe-prod
-resources: [../base]
+resources: [../base, backup.yaml]
+patches:
+  - target: {kind: Cluster, name: pg} # WAL archiving through the plugin (backup.yaml)
+    patch: '- {op: add, path: /spec/plugins, value: [{name: barman-cloud.cloudnative-pg.io, isWALArchiver: true, parameters: {barmanObjectName: pg-backup}}]}'

@@ -1,4 +1,5 @@
-# The platform (k8s-plan §2, K4) as HelmReleases. Hardening, PSA labels, observability, cert-manager, KEDA and kured are K4.
+# The platform (k8s-plan §2, K4) as HelmReleases. PSA labels: clusters/; observability: monitoring/.
+# What only the kubeadm nodes need (TopoLVM, kured, kubelet-csr-approver) is in platform/prod.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata: {name: cilium}
@@ -21,6 +22,7 @@ spec:
   install: {createNamespace: true}
   chart:
     spec: {chart: cloudnative-pg, version: 0.30.0, sourceRef: {kind: HelmRepository, name: cnpg}}
+  values: {priorityClassName: system-cluster-critical} # it runs failover: never evicted for an app pod (k8s-plan K6)
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
@@ -28,7 +30,7 @@ metadata: {name: strimzi}
 spec:
   interval: 1h
   releaseName: strimzi
-  targetNamespace: kafka # watches its own namespace: the one Kafka of the cluster lives there (data/kafka)
+  targetNamespace: kafka # watches its own namespace (data/kafka); the real cluster adds kafka-staging (platform/prod)
   install: {createNamespace: true}
   chart:
     spec: {chart: strimzi-kafka-operator, version: 1.3.1, sourceRef: {kind: HelmRepository, name: strimzi}}
@@ -47,7 +49,9 @@ spec:
     server:
       ha: {enabled: true, replicas: 3, raft: {enabled: true}} # Shamir unseal by hand after each restart (k8s-plan K4)
       dataStorage: {size: 5Gi}
+      priorityClassName: nhabe-data
     injector:
+      priorityClassName: system-cluster-critical # its webhook gates every app pod's creation
       agentDefaults: {cpuRequest: 10m, memRequest: 32Mi, memLimit: 64Mi} # the chart's 250m / 64Mi per pod adds up (k8s-plan §1.1)
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
@@ -60,6 +64,7 @@ spec:
   install: {createNamespace: true}
   chart:
     spec: {chart: kyverno, version: 3.10.0, sourceRef: {kind: HelmRepository, name: kyverno}}
+  values: {admissionController: {priorityClassName: system-cluster-critical}} # its webhook fails closed: evicted = no pod starts
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
@@ -70,3 +75,15 @@ spec:
   targetNamespace: envoy-gateway-system # the Gateway, routes and §6.4 hardening are K4 (edge-test.sh)
   install: {createNamespace: true}
   chartRef: {kind: OCIRepository, name: envoy-gateway}
+---
+# KEDA: notification scales on the messages waiting in its NATS consumers (apps/base/services/notification.yaml).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata: {name: keda}
+spec:
+  interval: 1h
+  releaseName: keda
+  targetNamespace: keda
+  install: {createNamespace: true}
+  chart:
+    spec: {chart: keda, version: 2.21.2, sourceRef: {kind: HelmRepository, name: kedacore}}

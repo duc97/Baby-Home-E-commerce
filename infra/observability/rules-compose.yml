@@ -1,0 +1,68 @@
+# The one-machine Compose stack only: its host timer, container names, pgBackRest and Envoy. rules.yml holds what Kubernetes shares.
+# What to do when each one fires: infra/README.md "Alerts".
+groups:
+  - name: nhabe-compose
+    rules:
+      - alert: BackupStale # per repository: no base backup in 26h, or no repo1 metric at all
+        expr: time() - nhabe_pgbackrest_last_backup_timestamp_seconds > 26 * 3600 or absent(nhabe_pgbackrest_last_backup_timestamp_seconds{repo="1"})
+        for: 30m
+        labels: {severity: page}
+        annotations: {summary: "newest pgBackRest backup of repo{{ $labels.repo }} is older than 26h (repo1 is local, repo2 the encrypted off-machine copy; no series for repo1 = unreadable)"}
+      - alert: BackupNeverTaken # a configured repository with no backup at all (wrong passphrase, missing stanza): no series, so BackupStale cannot see it
+        expr: nhabe_pgbackrest_repo_configured unless on(repo) nhabe_pgbackrest_last_backup_timestamp_seconds
+        for: 26h
+        labels: {severity: page}
+        annotations: {summary: "pgBackRest repo{{ $labels.repo }} is configured but has no backup"}
+      - alert: EnvoyDown # the edge has no Docker healthcheck (its image has no client): its own stats are the check. An overloaded Envoy refuses the scrape too
+        expr: up{job="envoy"} == 0 or absent(up{job="envoy"})
+        for: 2m
+        labels: {severity: page}
+        annotations: {summary: "Envoy cannot be scraped: down or overloaded (the site is unreachable or refusing requests)"}
+      - alert: TempoDown # traces are lost while it is down (the services drop spans, they never wait for it)
+        expr: up{job="tempo"} == 0 or absent(up{job="tempo"})
+        for: 5m
+        labels: {severity: warn}
+        annotations: {summary: "Tempo cannot be scraped: traces are not being stored"}
+      - alert: LogsNotStored # logs are only in `docker logs` (rotating) while the pipeline is down or dropping
+        expr: up{job=~"fluent-bit|victorialogs"} == 0 or absent(up{job="fluent-bit"}) or absent(up{job="victorialogs"}) or increase(fluentbit_output_dropped_records_total[10m]) > 0
+        for: 5m
+        labels: {severity: warn}
+        annotations: {summary: "central logs are not being stored (Fluent Bit or VictoriaLogs down, or records dropped)"}
+      - alert: EnvoyGatewayUnhealthy # every gateway failed /readyz: Envoy then sends to them anyway (panic mode), so shoppers see errors, not a clean 503
+        expr: envoy_cluster_membership_healthy{envoy_cluster_name="gateway"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations: {summary: "Envoy sees no healthy gateway"}
+      - alert: WALArchiveFailing # the last archive attempt failed and none succeeded since; WAL age is no signal on an idle database
+        expr: nhabe_pg_archiver_last_failed_timestamp_seconds > nhabe_pg_archiver_last_archived_timestamp_seconds
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: "Postgres cannot archive WAL"}
+      - alert: ContainerRestarting
+        expr: increase(nhabe_container_restart_count[15m]) >= 3
+        labels: {severity: page}
+        annotations: {summary: '{{ $labels.name }} restarted {{ $value | printf "%.0f" }} times in 15 min'}
+      - alert: ContainerDown
+        expr: nhabe_container_running == 0
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: "{{ $labels.name }} is not running"}
+      - alert: ContainerUnhealthy
+        expr: nhabe_container_unhealthy == 1
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: "{{ $labels.name }} fails its healthcheck"}
+      - alert: HostMetricsStale # the host timer died, or a probe cannot run
+        expr: time() - node_textfile_mtime_seconds{file="nhabe.prom"} > 300 or absent(node_textfile_mtime_seconds{file="nhabe.prom"})
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: "host-metrics.sh stopped writing"}
+      - alert: HostProbeFailing
+        expr: nhabe_probe_success == 0
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: "host-metrics.sh cannot run the probe {{ $labels.probe }}"}
+      - alert: CriticalContainerMissing # a removed container leaves no series for ContainerDown to see; "infra" is the Compose project (vault-agent-postgres must not count)
+        expr: absent_over_time(nhabe_container_running{name=~"infra-(postgres|nats|vault)-1"}[10m]) or count(nhabe_container_running{name=~"infra-(postgres|nats|vault)-1"}) < 3
+        labels: {severity: page}
+        annotations: {summary: "postgres, nats or vault is missing from the host"}

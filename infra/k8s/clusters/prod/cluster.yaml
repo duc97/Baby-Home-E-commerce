@@ -1,0 +1,62 @@
+# Every namespace of the real cluster with its Pod Security level (k8s-plan K4): restricted for ours, privileged only where a
+# pod needs the host (Cilium and kube-vip, kured, TopoLVM, Fluent Bit + node-exporter), baseline for the rest of the platform.
+# PSA baseline and restricted already forbid hostPath, so Kyverno needs no rule for it.
+apiVersion: v1
+kind: Namespace
+metadata: {name: nhabe-prod, labels: {pod-security.kubernetes.io/enforce: restricted}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: nhabe-staging, labels: {pod-security.kubernetes.io/enforce: restricted}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: cloudflared, labels: {pod-security.kubernetes.io/enforce: restricted}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: flux-system, labels: {pod-security.kubernetes.io/enforce: restricted}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: topolvm-system, labels: {pod-security.kubernetes.io/enforce: privileged}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: observability, labels: {pod-security.kubernetes.io/enforce: privileged}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: kafka, labels: {pod-security.kubernetes.io/enforce: baseline}} # Strimzi's pods set no seccomp profile
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: kafka-staging, labels: {pod-security.kubernetes.io/enforce: baseline}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: vault, labels: {pod-security.kubernetes.io/enforce: baseline}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: vault-staging, labels: {pod-security.kubernetes.io/enforce: baseline}} # data/staging/vault.yaml
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: kyverno, labels: {pod-security.kubernetes.io/enforce: baseline}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: cnpg-system, labels: {pod-security.kubernetes.io/enforce: baseline}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: cert-manager, labels: {pod-security.kubernetes.io/enforce: restricted}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: envoy-gateway-system, labels: {pod-security.kubernetes.io/enforce: baseline}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: keda, labels: {pod-security.kubernetes.io/enforce: restricted}}

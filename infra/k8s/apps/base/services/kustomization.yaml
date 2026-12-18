@@ -16,6 +16,7 @@ configMapGenerator:
       - WEBAUTHN_ORIGINS=https://nhabe.example
       - TURNSTILE_HOSTNAMES=nhabe.example
       - NATS_URL=nats://nats:4222 # not authenticated until B9
+      - NATS_STREAM_REPLICAS=3 # one copy per NATS node (k8s-plan K5); lab and staging run one node
       - CATALOG_URL=http://catalog:8080
       - USER_URL=http://user:8080
       - CART_URL=http://cart:8080
@@ -30,6 +31,7 @@ configMapGenerator:
       - KAFKA_REPLICATION=3 # tracking creates its topics with it; the code default 1 breaks acks=all + min.insync=2 (k8s-plan K5)
       - OTLP_ENDPOINT=http://victoriametrics.observability:8428
       - TRACES_ENDPOINT=http://tempo.observability:4318
+      - OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=prod # telemetry label; the alerts skip staging (observability/rules.yml)
 secretGenerator:
   # Not secret: the Vault Agent templates, shared with Compose, so the injector can mount them (extra-secret takes only a Secret).
   # Each Vault role still reads only its own paths.

@@ -1,0 +1,133 @@
+# The edge's routes (infra/envoy/envoy.yaml) on the Gateway in edge/base. One HTTPRoute per set of policies: a
+# BackendTrafficPolicy covers a whole route. Limits are per client address and per Envoy replica (local, no shared state;
+# no burst in Envoy Gateway's local limit). IPv6 counts per address, not per /64 as in Compose.
+# No active health checks: readiness takes a pod out of the EndpointSlice. Circuit breakers are Envoy's defaults (1024 per
+# replica), not Compose's lower ones for the staff, config and media upstreams.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: gateway}
+spec:
+  parentRefs: [{name: edge, namespace: envoy-gateway-system}]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /api}}]
+      backendRefs: [{name: gateway, port: 8080}]
+      filters: &edge-secret # the only routes the secret goes to; the ClientTrafficPolicy drops a client's copy everywhere
+        - {type: RequestHeaderModifier, requestHeaderModifier: {set: [{name: X-Edge-Secret, value: "%ENVIRONMENT(EDGE_SECRET)%"}]}}
+      timeouts: {request: 30s}
+    - matches: [{path: {type: Exact, value: /api/v1/me/export}, method: GET}] # streams for as long as it takes; idle timeouts still apply
+      backendRefs: [{name: gateway, port: 8080}]
+      filters: *edge-secret
+      timeouts: {request: 0s}
+    - matches: [{path: {type: PathPrefix, value: /admin/api}}] # the gateway's staff-api listener
+      backendRefs: [{name: gateway, port: 8082}]
+      filters: *edge-secret
+      timeouts: {request: 30s}
+---
+# The VNPay return page: exactly this path and method, outside the limit.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: vnpay}
+spec:
+  parentRefs: [{name: edge, namespace: envoy-gateway-system}]
+  rules:
+    - matches: [{path: {type: Exact, value: /api/v1/webhooks/vnpay}, method: GET}]
+      backendRefs: [{name: gateway, port: 8080}]
+      filters: [{type: RequestHeaderModifier, requestHeaderModifier: {set: [{name: X-Edge-Secret, value: "%ENVIRONMENT(EDGE_SECRET)%"}]}}]
+      timeouts: {request: 30s} # longer than the gateway's ORDER_TIMEOUT (25s)
+---
+# The browser's behavior events go straight to tracking (B8.5): a flood shares no CPU with checkout. Wider limit, no retry.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: events}
+spec:
+  parentRefs: [{name: edge, namespace: envoy-gateway-system}]
+  rules:
+    - matches: [{path: {type: Exact, value: /api/v1/events}}]
+      backendRefs: [{name: tracking, port: 8080}]
+      timeouts: {request: 5s}
+---
+# The CV devices' config API (B13.1): only the device service, only config's device port. No retry: devices retry themselves.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: devices}
+spec:
+  parentRefs: [{name: edge, namespace: envoy-gateway-system}]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /config.v1.ConfigDeviceService/}, method: POST}]
+      backendRefs: [{name: config, port: 8081}]
+      filters:
+        - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [X-Staff-Token, X-User-Token, X-Service-Token, traceparent, tracestate]}}
+      timeouts: {request: 10s}
+---
+# The pages: the staff app, product images, and everything else to the storefront (its own 404 answers unknown paths).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: web}
+spec:
+  parentRefs: [{name: edge, namespace: envoy-gateway-system}]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /admin}}]
+      backendRefs: [{name: admin, port: 3000}]
+      timeouts: {request: 30s}
+    - matches: [{path: {type: PathPrefix, value: /media}}]
+      backendRefs: [{name: media, port: 8080}]
+      timeouts: {request: 30s}
+    - matches: [{path: {type: PathPrefix, value: /}}]
+      backendRefs: [{name: storefront, port: 3000}]
+      timeouts: {request: 30s}
+    # No service worker may ever be registered on this origin: one would outlive an XSS fix. A longer prefix wins over a header
+    # match, so each prefix that can serve a script is listed; /api's own routes are Exact or longer and serve JSON only.
+    - matches:
+        - {path: {type: PathPrefix, value: /}, headers: [{name: Service-Worker, value: script}]}
+        - {path: {type: PathPrefix, value: /admin}, headers: [{name: Service-Worker, value: script}]}
+        - {path: {type: PathPrefix, value: /media}, headers: [{name: Service-Worker, value: script}]}
+      filters: [{type: ExtensionRef, extensionRef: {group: gateway.envoyproxy.io, kind: HTTPRouteFilter, name: forbidden}}]
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata: {name: forbidden}
+spec: {directResponse: {statusCode: 403}}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata: {name: limited}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: gateway}, {group: gateway.networking.k8s.io, kind: HTTPRoute, name: web}]
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - {clientSelectors: [{sourceCIDR: {type: Distinct, value: 0.0.0.0/0}}], limit: {requests: 100, unit: Second}}
+        - {clientSelectors: [{sourceCIDR: {type: Distinct, value: "::/0"}}], limit: {requests: 100, unit: Second}}
+  retry: {numRetries: 2, retryOn: {triggers: [connect-failure, reset-before-request]}} # never on 5xx: that would re-POST createOrder
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata: {name: vnpay}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: vnpay}]
+  retry: {numRetries: 2, retryOn: {triggers: [connect-failure, reset-before-request]}}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata: {name: events}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: events}]
+  rateLimit: # a carrier or an office puts many visitors behind one address, each sending a batch every few seconds
+    type: Local
+    local:
+      rules:
+        - {clientSelectors: [{sourceCIDR: {type: Distinct, value: 0.0.0.0/0}}], limit: {requests: 500, unit: Second}}
+        - {clientSelectors: [{sourceCIDR: {type: Distinct, value: "::/0"}}], limit: {requests: 500, unit: Second}}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata: {name: devices}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: devices}]
+  rateLimit: # a site's devices share its NAT: size again with the real fleet
+    type: Local
+    local:
+      rules:
+        - {clientSelectors: [{sourceCIDR: {type: Distinct, value: 0.0.0.0/0}}], limit: {requests: 50, unit: Second}}
+        - {clientSelectors: [{sourceCIDR: {type: Distinct, value: "::/0"}}], limit: {requests: 50, unit: Second}}

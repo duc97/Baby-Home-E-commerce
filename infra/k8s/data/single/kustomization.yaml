@@ -1,0 +1,19 @@
+# One of each (k8s-plan §1.2), sized to fit apps/staging's quota: staging and the kind lab.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: Cluster}
+    patch: |-
+      - {op: replace, path: /spec/instances, value: 1}
+      - {op: remove, path: /spec/postgresql/synchronous} # no replica to wait for
+      - {op: add, path: /spec/enablePDB, value: false} # one instance: its PDB would block every node drain
+      - {op: replace, path: /spec/resources, value: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 512Mi}}}
+      - {op: replace, path: /spec/postgresql/parameters/shared_buffers, value: 128MB}
+      - {op: replace, path: /spec/postgresql/parameters/effective_cache_size, value: 384MB}
+      - {op: replace, path: /spec/priorityClassName, value: nhabe-staging}
+  - target: {kind: HelmRelease, name: nats}
+    patch: |-
+      - {op: replace, path: /spec/values/config/cluster, value: {enabled: false}}
+      - {op: replace, path: /spec/values/podTemplate/merge/spec/priorityClassName, value: nhabe-staging}
+  - target: {kind: Deployment} # cache, unleash
+    patch: '- {op: add, path: /spec/template/spec/priorityClassName, value: nhabe-staging}'

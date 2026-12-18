@@ -1,0 +1,30 @@
+# Who is evicted first when a node runs short (k8s-plan K6), highest first. nhabe-data sits above the apps: its pods are quorum
+# members on local disks, so an evicted one stays Pending (its PVC is bound to the node) instead of moving. preemptionPolicy:
+# Never only stops a pod from evicting others to get in; it does not protect it from being evicted.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: {name: nhabe-data} # CNPG, Vault, NATS, Kafka
+value: 2000000
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: {name: nhabe-critical} # checkout's path, the edge, Alertmanager
+value: 1000000
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: {name: nhabe-standard} # every pod that names no class
+value: 100000
+globalDefault: true
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: {name: nhabe-batch} # tracking, observability: they catch up after a pause
+value: 10000
+preemptionPolicy: Never
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: {name: nhabe-staging} # all of nhabe-staging: it never takes a node's room from prod
+value: 1000
+preemptionPolicy: Never

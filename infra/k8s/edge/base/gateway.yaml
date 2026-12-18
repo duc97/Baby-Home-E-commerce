@@ -1,0 +1,96 @@
+# The edge (backend-plan §6.4, k8s-plan K4): infra/envoy/envoy.yaml as Envoy Gateway resources. Routes and their limits live
+# with the apps (apps/base/routes). cloudflared is the only client (edge/prod); CF-Connecting-IP is therefore trusted.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: edge}
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef: {group: gateway.envoyproxy.io, kind: EnvoyProxy, name: edge, namespace: envoy-gateway-system}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata: {name: edge, namespace: envoy-gateway-system}
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService: {name: edge, type: ClusterIP} # no LoadBalancer on a LAN cluster: cloudflared calls in
+      envoyDeployment:
+        replicas: 2
+        pod:
+          priorityClassName: nhabe-critical
+          topologySpreadConstraints:
+            - {maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: DoNotSchedule,
+               labelSelector: {matchLabels: {app.kubernetes.io/component: proxy, gateway.envoyproxy.io/owning-gateway-name: edge}}}
+        container:
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 256Mi}}
+          # Sent to the gateway on its routes (apps/base/routes; staging's routes send the second). Each from its own Vault's
+          # secret/edge, first line only, by vault.sh. Staging's is optional: prod's edge never waits for staging.
+          env:
+            - {name: EDGE_SECRET, valueFrom: {secretKeyRef: {name: edge-secret, key: secret}}}
+            - {name: EDGE_SECRET_STAGING, valueFrom: {secretKeyRef: {name: edge-secret-staging, key: secret, optional: true}}}
+      envoyPDB: {minAvailable: 1}
+  telemetry:
+    accessLog:
+      settings:
+        - sinks: [{type: File, file: {path: /dev/stdout}}]
+          format:
+            type: JSON
+            json: # no query string, headers or bodies: the VNPay return URL and search terms are personal data
+              time: "%START_TIME%"
+              ip: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+              method: "%REQ(:METHOD)%"
+              path: "%PATH(WQ)%"
+              status: "%RESPONSE_CODE%"
+              flags: "%RESPONSE_FLAGS%"
+              ms: "%DURATION%"
+              upstream: "%UPSTREAM_HOST%"
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: edge, namespace: envoy-gateway-system}
+spec:
+  gatewayClassName: edge
+  listeners: # one per environment: a namespace's routes take its listener's host and can never claim another's. Staging's own
+    # port gives it its own connection manager, so its stats (prefix http-8080) stay out of prod's SLO (http-10080)
+    - {name: prod, protocol: HTTP, port: 80, hostname: nhabe.example, allowedRoutes: {namespaces: {from: Selector, selector: {matchLabels: {kubernetes.io/metadata.name: nhabe-prod}}}}}
+    - {name: staging, protocol: HTTP, port: 8080, hostname: staging.nhabe.example, allowedRoutes: {namespaces: {from: Selector, selector: {matchLabels: {kubernetes.io/metadata.name: nhabe-staging}}}}}
+    - {name: lab, protocol: HTTP, port: 80, allowedRoutes: {namespaces: {from: Selector, selector: {matchLabels: {kubernetes.io/metadata.name: nhabe-lab}}}}} # kind, reached by port-forward with any host
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata: {name: edge, namespace: envoy-gateway-system}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: edge}]
+  clientIPDetection: {customHeader: {name: CF-Connecting-IP, failClosed: true}} # set by Cloudflare; a request without it is refused
+  headers:
+    maxRequestHeaderLimit: 32Ki # Envoy Gateway's default is 60Ki
+    withUnderscoresAction: RejectRequest # X_Forwarded_For must not get past a backend that reads X-Forwarded-For
+    earlyRequestHeaders: {remove: [X-Edge-Secret]} # a client's copy never goes anywhere; the gateway routes set the real one
+    lateResponseHeaders: # browser hardening for every page; an app's own value wins (the admin's COOP)
+      addIfAbsent:
+        - {name: X-Content-Type-Options, value: nosniff}
+        - {name: Referrer-Policy, value: strict-origin-when-cross-origin}
+        - {name: Permissions-Policy, value: "camera=(), microphone=(), geolocation=()"}
+        - {name: Cross-Origin-Opener-Policy, value: same-origin}
+  path: {escapedSlashesAction: RejectRequest} # %2F must not slip past prefix routing
+  timeout:
+    http: {requestHeadersReceivedTimeout: 10s, requestReceivedTimeout: 60s, streamIdleTimeout: 60s, idleTimeout: 60s} # slowloris
+  connection:
+    bufferLimit: 32Ki
+    connectionLimit: {value: 10000, maxRequestsPerConnection: 1000}
+  # Far below Envoy's defaults (256 MiB): a stream or a connection cannot make Envoy buffer that much (rapid reset, slow readers).
+  http2: {maxConcurrentStreams: 100, initialStreamWindowSize: 64Ki, initialConnectionWindowSize: 1Mi}
+---
+# The proxies take traffic from cloudflared only, and metrics from observability.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: edge-proxies, namespace: envoy-gateway-system}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/component: proxy}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cloudflared}}}]
+      ports: [{port: 10080}, {port: 8080}] # prod, staging
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: observability}}}]
+      ports: [{port: 19001}]

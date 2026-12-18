@@ -28,7 +28,7 @@ spec:
       securityContext: {runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000} # the image's node user
       containers:
         - name: app
-          image: unleashorg/unleash-server:8.2.0
+          image: unleashorg/unleash-server:8.2.0@sha256:5020013b7a9a93c8ed3686d36b5025399714020b3fb5ef41afd84ba37a88c050
           command: [sh, -c, 'INIT_CLIENT_API_TOKENS=$(cat /vault/secrets/client_token) UNLEASH_DEFAULT_ADMIN_USERNAME=admin UNLEASH_DEFAULT_ADMIN_PASSWORD=$(cat /vault/secrets/admin_password) exec node dist/server.js']
           env:
             - {name: DATABASE_URL, valueFrom: {secretKeyRef: {name: pg-app, key: uri}}}

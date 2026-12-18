@@ -1,0 +1,12 @@
+# The real cluster (K3): the platform plus what kubeadm nodes need and kind does not.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: flux-system
+resources: [../base, nodes.yaml, backup.yaml]
+patches: # Kyverno's webhook fails closed: one admission replica per node so a drain never blocks every pod create
+  - target: {kind: HelmRelease, name: kyverno}
+    patch: |-
+      {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, metadata: {name: kyverno}, spec: {values: {admissionController: {replicas: 3}}}}
+  - target: {kind: HelmRelease, name: strimzi} # staging's own Kafka (data/kafka-staging)
+    patch: |-
+      {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, metadata: {name: strimzi}, spec: {values: {watchNamespaces: [kafka-staging]}}}

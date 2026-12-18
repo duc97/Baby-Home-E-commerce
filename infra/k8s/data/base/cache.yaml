@@ -26,7 +26,7 @@ spec:
       securityContext: {runAsUser: 999, runAsGroup: 999, fsGroup: 999} # the image's redis user
       containers:
         - name: app
-          image: redis:7-alpine
+          image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
           command: [redis-server, /vault/secrets/redis.conf, --maxmemory, 256mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
           ports: [{name: redis, containerPort: 6379}]
           readinessProbe: {tcpSocket: {port: redis}, periodSeconds: 5}

@@ -1,0 +1,22 @@
+# Images this repo builds run only when its CI on main signed them (cosign keyless, GitHub OIDC; k8s-plan K4). Third-party
+# images are not signed by us: nhabe-pods pins them by digest instead. Audit until CI has signed for a week (K0), then Deny.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata: {name: nhabe-signed}
+spec:
+  validationActions: [Audit]
+  autogen: {podControllers: {controllers: [deployments, jobs, statefulsets]}}
+  matchConstraints:
+    resourceRules: [{apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods]}]
+  matchImageReferences: [{glob: "ghcr.io/duc97/*"}]
+  attestors:
+    - name: ci
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: ^https://github\.com/duc97/Baby-Home-E-commerce/\.github/workflows/[^@]+@refs/heads/main$
+  validations:
+    - expression: >-
+        (images.containers + images.?initContainers.orValue([])).map(i, verifyImageSignatures(i, [attestors.ci])).all(n, n > 0)
+      message: images of this repo are signed by its CI on main

@@ -1,0 +1,31 @@
+# kubeadm init on node A; node.sh renders the ${…}. Kept in git: `kubeadm upgrade` reads the copy in the cluster.
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+skipPhases: [addon/kube-proxy] # Cilium replaces it
+nodeRegistration:
+  taints: [] # all three nodes run workloads (k8s-plan §1.3)
+  kubeletExtraArgs: [{name: node-labels, value: "nhabe.io/size=${SIZE}"}]
+patches: {directory: "${PATCHES}"}
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+kubernetesVersion: v${K8S}
+controlPlaneEndpoint: "${VIP}:6443" # kube-vip
+apiServer:
+  extraArgs: [{name: encryption-provider-config, value: /etc/kubernetes/enc/config.yaml}]
+  extraVolumes: [{name: enc, hostPath: /etc/kubernetes/enc, mountPath: /etc/kubernetes/enc, readOnly: true, pathType: Directory}]
+# Metrics for vmagent (monitoring/): the two serve HTTPS with authz, etcd's metrics port has no data; ufw admits nodes and pods only.
+controllerManager: {extraArgs: [{name: bind-address, value: 0.0.0.0}]}
+scheduler: {extraArgs: [{name: bind-address, value: 0.0.0.0}]}
+etcd: {local: {extraArgs: [{name: listen-metrics-urls, value: "http://0.0.0.0:2381"}]}}
+---
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+serverTLSBootstrap: true # serving certs signed by the cluster CA, approved by kubelet-csr-approver (platform/prod)
+# The scheduler does not count what the control plane really uses (its static pods request almost nothing): reserve it here.
+# 16 GB nodes: 1 + 1.5 + 0.5 eviction = 3 GiB (§1.3); node C's patch lowers kubeReserved.
+systemReserved: {cpu: 250m, memory: 1Gi}
+kubeReserved: {cpu: 500m, memory: 1536Mi}
+evictionHard: {memory.available: 500Mi, nodefs.available: 10%, nodefs.inodesFree: 5%, imagefs.available: 15%, imagefs.inodesFree: 5%} # setting one drops the other defaults
+shutdownGracePeriod: 60s # a reboot by hand still stops pods cleanly (preStop, SIGTERM)
+shutdownGracePeriodCriticalPods: 20s

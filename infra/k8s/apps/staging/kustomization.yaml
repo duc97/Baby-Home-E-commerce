@@ -2,18 +2,48 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: nhabe-staging
-resources: [../base/network, ../base/services, ../base/web, quota.yaml]
+resources: [../base/network, ../base/services, ../base/web, ../base/routes, quota.yaml]
 configMapGenerator:
   - name: nhabe-env
     behavior: merge
     literals:
       - ENV=staging
+      - NATS_STREAM_REPLICAS=1 # one NATS node (data/staging)
       - SITE_URL=https://staging.nhabe.example
       - WEBAUTHN_RP_ID=staging.nhabe.example
       - WEBAUTHN_ORIGINS=https://staging.nhabe.example
       - TURNSTILE_HOSTNAMES=staging.nhabe.example
+      - KAFKA_BROKERS=nhabe-kafka-bootstrap.kafka-staging:9092 # its own Kafka (data/kafka-staging), one node
+      - KAFKA_REPLICATION=1
+      - OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=staging
 patches:
+  - target: {kind: NetworkPolicy, name: storefront} # staging's Vault only, never prod's
+    patch: '- {op: replace, path: /spec/egress/1/to/0/namespaceSelector/matchLabels/kubernetes.io~1metadata.name, value: vault-staging}'
+  - target: {kind: NetworkPolicy, name: app} # staging's Vault and Kafka only
+    patch: |-
+      - {op: replace, path: /spec/egress/2/to/0/namespaceSelector/matchLabels/kubernetes.io~1metadata.name, value: kafka-staging}
+      - {op: replace, path: /spec/egress/3/to/0/namespaceSelector/matchLabels/kubernetes.io~1metadata.name, value: vault-staging}
+  - target: {kind: HTTPRoute, name: gateway} # staging's own edge secret (edge/base, vault.sh)
+    patch: |-
+      - {op: replace, path: /spec/rules/0/filters/0/requestHeaderModifier/set/0/value, value: "%ENVIRONMENT(EDGE_SECRET_STAGING)%"}
+      - {op: replace, path: /spec/rules/1/filters/0/requestHeaderModifier/set/0/value, value: "%ENVIRONMENT(EDGE_SECRET_STAGING)%"}
+      - {op: replace, path: /spec/rules/2/filters/0/requestHeaderModifier/set/0/value, value: "%ENVIRONMENT(EDGE_SECRET_STAGING)%"}
+  - target: {kind: HTTPRoute, name: vnpay}
+    patch: '- {op: replace, path: /spec/rules/0/filters/0/requestHeaderModifier/set/0/value, value: "%ENVIRONMENT(EDGE_SECRET_STAGING)%"}'
   - target: {kind: HorizontalPodAutoscaler}
     patch: |-
       - {op: replace, path: /spec/minReplicas, value: 1}
       - {op: replace, path: /spec/maxReplicas, value: 1} # staging tests behaviour, not load: the quota holds one of each
+  - target: {kind: ScaledObject}
+    patch: |-
+      - {op: replace, path: /spec/triggers/0/metadata/natsServerMonitoringEndpoint, value: nats-headless.nhabe-staging.svc.cluster.local:8222}
+      - {op: replace, path: /spec/triggers/1/metadata/natsServerMonitoringEndpoint, value: nats-headless.nhabe-staging.svc.cluster.local:8222}
+  - target: {kind: Deployment} # lowest priority; the Vault Agent asks staging's Vault (data/staging/vault.yaml)
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: any}
+      spec:
+        template:
+          metadata: {annotations: {vault.hashicorp.com/service: "http://vault-staging.vault-staging:8200"}}
+          spec: {priorityClassName: nhabe-staging}

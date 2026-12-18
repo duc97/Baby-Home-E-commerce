@@ -1,5 +1,5 @@
-# NATS JetStream, 3 nodes (k8s-plan §2). The streams still ask for 1 replica (go-common/natsjs): raising that is K5, or losing one
-# pod loses a stream. Not authenticated until B9, like Compose; Cilium WireGuard encrypts it between nodes.
+# NATS JetStream, 3 nodes (k8s-plan §2); every stream keeps 3 copies (NATS_STREAM_REPLICAS, apps/base/services), so one pod lost
+# loses nothing. Not authenticated until B9, like Compose; Cilium WireGuard encrypts it between nodes.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata: {name: nats}
@@ -17,6 +17,7 @@ spec:
       merge:
         metadata: {labels: {tier: data, app.kubernetes.io/part-of: nhabe}}
         spec:
+          priorityClassName: nhabe-data
           automountServiceAccountToken: false
           securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
     container:

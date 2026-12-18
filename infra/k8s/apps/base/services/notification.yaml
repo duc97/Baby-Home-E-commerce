@@ -33,3 +33,19 @@ apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata: {name: notification}
 spec: {maxUnavailable: 1, selector: {matchLabels: {app.kubernetes.io/name: notification}}}
+---
+# Scales on the backlog of its two NATS consumers (k8s-plan K6); the senders share rows by lease, so any count is safe.
+# Never to zero: the sender also retries rows already queued. Overlays set the namespace in the endpoint.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: {name: notification}
+spec:
+  scaleTargetRef: {name: notification}
+  minReplicaCount: 1
+  maxReplicaCount: 3
+  triggers:
+    - type: nats-jetstream
+      metadata: &nats {natsServerMonitoringEndpoint: nats-headless.nhabe-prod.svc.cluster.local:8222, account: $G, stream: ORDERS,
+                       consumer: notification-order, lagThreshold: "100"}
+    - type: nats-jetstream
+      metadata: {<<: *nats, stream: PAYMENTS, consumer: notification-payment}

@@ -6,8 +6,11 @@ package natsjs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -53,21 +56,47 @@ func Connect(url, name string, logger *slog.Logger) (jetstream.JetStream, func()
 	}, nil
 }
 
-// EnsureStream creates the stream or brings it to §8's settings: file storage, one replica, 7 days,
-// a 2 minute window in which a repeated Nats-Msg-Id is dropped. Publishers and consumers both call
-// it, so start-up order does not matter, and calling it from several instances is harmless. No size
-// limit yet (B9): a full disk is the alert, never a silently dropped user.deleted.
+// EnsureStream creates the stream or brings it to §8's settings: file storage, 7 days, a 2 minute
+// window in which a repeated Nats-Msg-Id is dropped, and NATS_STREAM_REPLICAS copies (unprefixed: it
+// describes the NATS cluster, not a service; 3 on k8s, K5). Unset keeps an existing stream's count, so
+// a process started without it never shrinks prod's streams; a new one gets 1. Publishers and consumers
+// both call it, so start-up order does not matter. No size limit yet (B9): a full disk is the alert,
+// never a silently dropped user.deleted.
 func EnsureStream(ctx context.Context, js jetstream.JetStream, name string) error {
 	subjects, ok := streams[name]
 	if !ok {
 		return fmt.Errorf("unknown stream %q", name)
 	}
-	_, err := js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
-		Name: name, Subjects: subjects, Storage: jetstream.FileStorage, Replicas: 1,
+	replicas, err := streamReplicas(os.Getenv("NATS_STREAM_REPLICAS"))
+	if err != nil {
+		return err
+	}
+	if replicas == 0 {
+		replicas = 1
+		if s, err := js.Stream(ctx, name); err == nil {
+			replicas = s.CachedInfo().Config.Replicas
+		} else if !errors.Is(err, jetstream.ErrStreamNotFound) {
+			return fmt.Errorf("stream %s: %w", name, err)
+		}
+	}
+	_, err = js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
+		Name: name, Subjects: subjects, Storage: jetstream.FileStorage, Replicas: replicas,
 		MaxAge: 7 * 24 * time.Hour, Duplicates: 2 * time.Minute,
 	})
 	if err != nil {
 		return fmt.Errorf("stream %s: %w", name, err)
 	}
 	return nil
+}
+
+// streamReplicas parses NATS_STREAM_REPLICAS: empty is 0 (keep what exists), else a count NATS accepts (1–5).
+func streamReplicas(v string) (int, error) {
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > 5 {
+		return 0, fmt.Errorf("NATS_STREAM_REPLICAS=%q: want 1 to 5", v)
+	}
+	return n, nil
 }

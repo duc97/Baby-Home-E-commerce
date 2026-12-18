@@ -3,3 +3,4 @@ kubeProxyReplacement: true
 k8sServiceHost: auto # the API endpoint from kubeadm's cluster-info: kind's control plane, or kube-vip's VIP (K3)
 encryption: {enabled: true, type: wireguard} # the LAN carries h2c, NATS and Postgres in plain text (k8s-plan §2)
 hubble: {relay: {enabled: true}}
+ipam: {operator: {clusterPoolIPv4PodCIDRList: [10.244.0.0/16]}} # the default 10.0.0.0/8 overlaps common LANs; node/node.sh's firewall admits it

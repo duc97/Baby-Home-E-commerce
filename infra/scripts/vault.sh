@@ -5,6 +5,7 @@
 #                     (not through an AI session) and store the output somewhere safe.
 #   vault.sh unseal   after every Vault restart: asks for unseal keys (hidden input)
 #   vault.sh setup    asks for the root token (or uses VAULT_TOKEN); idempotent
+#   vault.sh copy-kv  K7 only, before prod's first setup: Compose's secret/* into prod's Vault (SRC_VAULT_TOKEN, VAULT_TOKEN)
 #   vault.sh verify   checks the whole chain Vault → Agent → file → service; prints no secrets
 set -euo pipefail
 
@@ -219,6 +220,20 @@ setup() {
     printf 'path "secret/data/%s" {\n  capabilities = ["read"]\n}\n' unleash unleash-client | v policy write unleash-kv -
     k8s_role storefront edge-kv # Compose hands the storefront the edge secret through Envoy's agent
     k8s_role unleash unleash-kv
+    if [[ $VAULT_K8S_NS == nhabe-prod ]]; then # clusters/prod/vault-backup.yaml snapshots prod's Vault only
+      printf 'path "sys/storage/raft/snapshot" {\n  capabilities = ["read"]\n}\n' | v policy write vault-backup -
+      v write auth/kubernetes/role/vault-backup bound_service_account_names=vault-backup bound_service_account_namespaces=vault \
+        audience=vault token_policies=vault-backup token_ttl=10m >/dev/null
+    fi
+    # Envoy Gateway's proxies take the edge secret from a Secret (edge/base), read at start: a new value restarts them (the PDB
+    # keeps one serving). The first line only, as Compose's Envoy does: rotation lists the new one first.
+    # Each environment's Vault owns its own: edge-secret-staging is the one staging's routes send.
+    edge_name=edge-secret; [[ $VAULT_K8S_NS != nhabe-staging ]] || edge_name=edge-secret-staging
+    edge=$(v kv get -field=secret secret/edge | head -1) # fails here, before an empty Secret could be applied
+    old=$(kubectl get secret "$edge_name" -n envoy-gateway-system -o jsonpath='{.data.secret}' 2>/dev/null | base64 -d) || true
+    printf %s "$edge" | kubectl create secret generic "$edge_name" -n envoy-gateway-system \
+      --from-file=secret=/dev/stdin --dry-run=client -o yaml | kubectl apply --server-side -f - >/dev/null
+    [[ $old == "$edge" ]] || kubectl -n envoy-gateway-system rollout restart deploy -l app.kubernetes.io/component=proxy >/dev/null
   else
     v auth list | grep -q '^approle/' || v auth enable approle
   fi
@@ -266,6 +281,22 @@ verify() {
     psql -h postgres -U vault_admin -d postgres -tAc "SELECT 1" 2>&1 | grep -E "FATAL|^1$" || true
 }
 
+copy_kv() { # Compose's KV secrets into prod's Vault before its first setup (k8s-plan K7): the restored data needs the same JWT,
+  # OTP and CSRF keys, tracking's pseudonym key, Unleash's client token. Not secret/edge: the cluster's edge keeps its own.
+  [[ ${VAULT_K8S_NS:-} == nhabe-prod ]] || { echo "copy-kv: VAULT_K8S_NS=nhabe-prod only (staging never gets prod's secrets)" >&2; exit 2; }
+  : "${SRC_VAULT_TOKEN:?Compose Vault token}" "${VAULT_TOKEN:?prod Vault token}"
+  src() { (export VAULT_TOKEN=$SRC_VAULT_TOKEN; cd "$INFRA" && docker compose exec -T -e VAULT_TOKEN vault vault "$@"); }
+  v secrets list | grep -q '^secret/' || v secrets enable -path=secret kv-v2
+  local paths; paths=$(src kv list -format=json secret/ | jq -r '.[]') # a failed list stops here, never copies nothing silently
+  [[ -n $paths ]] || { echo "copy-kv: Compose's Vault lists no secret/*" >&2; exit 1; }
+  for p in $paths; do
+    [[ $p != */ ]] || { echo "copy-kv: nested path secret/$p is not handled" >&2; exit 1; }
+    [[ $p != edge ]] || continue
+    src kv get -format=json "secret/$p" | jq '.data.data' | v kv put "secret/$p" - >/dev/null
+    echo "secret/$p copied"
+  done
+}
+
 status() {
   compose exec -T vault vault status 2>&1 | grep -E "Initialized|Sealed|Storage Type|Version" || true
 }
@@ -280,6 +311,7 @@ case "${1:-}" in
     echo "unsealed"
     ;;
   setup) setup ;;
+  copy-kv) copy_kv ;;
   verify) verify ;;
-  *) echo "usage: $0 status | init | unseal | setup | verify" >&2; exit 2 ;;
+  *) echo "usage: $0 status | init | unseal | setup | copy-kv | verify" >&2; exit 2 ;;
 esac

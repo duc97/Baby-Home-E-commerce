@@ -1,0 +1,39 @@
+# Postgres backups (k8s-plan K5): WAL archived continuously plus a base backup every night, kept 7 days = PITR to any second
+# of the last week. Barman Cloud plugin (platform/prod/backup.yaml); the bucket's keys: Secret pg-backup (clusters/prod/sops).
+# shortcut: bucket and endpoint are placeholders until the R2/B2 account exists. Set them before data/prod joins Flux (K7):
+# a WAL segment that cannot be archived stays on the primary's volume and fills it in days (alert WALArchiveFailing, monitoring/).
+# The object store encrypts at rest; barman has no client-side encryption.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata: {name: pg-backup}
+spec:
+  retentionPolicy: 7d
+  configuration:
+    destinationPath: s3://nhabe-pg-backup/prod
+    endpointURL: https://ACCOUNT_ID.r2.cloudflarestorage.com
+    s3Credentials:
+      accessKeyId: {name: pg-backup, key: ACCESS_KEY_ID}
+      secretAccessKey: {name: pg-backup, key: ACCESS_SECRET_KEY}
+    wal: {compression: zstd}
+    data: {compression: zstd}
+  instanceSidecarConfiguration: # the sidecar in each Postgres pod: Kyverno wants its memory request and limit
+    resources: {requests: {cpu: 10m, memory: 128Mi}, limits: {memory: 512Mi}}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata: {name: pg-nightly}
+spec:
+  schedule: "0 0 20 * * *" # UTC: 03:00 in Vietnam
+  immediate: true # a base backup at once: WAL alone restores nothing
+  cluster: {name: pg}
+  method: plugin
+  pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
+  backupOwnerReference: self
+---
+# The sidecar reaches the object store over HTTPS (the data tier is default-deny otherwise).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: pg-backup-egress}
+spec:
+  endpointSelector: {matchLabels: {cnpg.io/cluster: pg}}
+  egress: [{toEntities: [world], toPorts: [{ports: [{port: "443", protocol: TCP}]}]}]

@@ -1,0 +1,29 @@
+# Postgres backups to object storage (k8s-plan K5): CNPG's Barman Cloud plugin, which needs cert-manager for its own mTLS.
+# What is backed up and where: data/prod/backup.yaml.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata: {name: jetstack}
+spec: {interval: 24h, url: https://charts.jetstack.io}
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata: {name: cert-manager}
+spec:
+  interval: 1h
+  releaseName: cert-manager
+  targetNamespace: cert-manager
+  chart:
+    spec: {chart: cert-manager, version: v1.21.3, sourceRef: {kind: HelmRepository, name: jetstack}}
+  values:
+    crds: {enabled: true, keep: true}
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata: {name: plugin-barman-cloud}
+spec:
+  interval: 1h
+  releaseName: plugin-barman-cloud
+  targetNamespace: cnpg-system # next to the operator
+  dependsOn: [{name: cert-manager}, {name: cnpg}]
+  chart:
+    spec: {chart: plugin-barman-cloud, version: 0.9.0, sourceRef: {kind: HelmRepository, name: cnpg}}

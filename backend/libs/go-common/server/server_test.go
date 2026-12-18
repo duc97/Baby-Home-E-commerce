@@ -323,6 +323,46 @@ func TestServesHTTP1AndUnencryptedHTTP2(t *testing.T) {
 	}
 }
 
+// A Service balances connections, so a client must move to a new connection now and then or
+// new pods get no calls: past the age limit, the next HTTP/2 call is answered and the one
+// after it arrives on a new connection.
+func TestAnAgedHTTP2ConnectionIsReplaced(t *testing.T) {
+	defer server.SetMaxConnAge(50 * time.Millisecond)()
+	logger, _ := testLogger(t)
+	ln := listen(t)
+	var conns atomic.Int32
+	srv := server.NewHTTPServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}), logger)
+	srv.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := runAsync(ctx, logger, server.Options{ShutdownTimeout: time.Second}, server.HTTP{Name: "api", Listener: ln, Server: srv})
+	defer func() { cancel(); _ = waitErr(t, done, 3*time.Second) }()
+
+	client := server.H2CClient()
+	get := func() {
+		resp, err := client.Get("http://" + ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+	}
+	get()
+	get()
+	if n := conns.Load(); n != 1 {
+		t.Fatalf("%d connections before the age limit, want 1", n)
+	}
+	time.Sleep(100 * time.Millisecond)
+	get() // answered on the old connection, which then goes away
+	get()
+	if n := conns.Load(); n != 2 {
+		t.Fatalf("%d connections after the age limit, want 2", n)
+	}
+}
+
 func TestNewHTTPServerSetsProtectiveTimeouts(t *testing.T) {
 	logger, _ := testLogger(t)
 	srv := server.NewHTTPServer(http.NotFoundHandler(), logger)

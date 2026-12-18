@@ -1,24 +1,31 @@
 # One CNPG cluster per environment (k8s-plan §1.2). Same settings as Compose's postgres (infra/docker-compose.yml) except memory,
-# which follows k8s-plan §2 (shared_buffers 512 MB). Replication mode, PgBouncer and backups to object storage are K5.
+# which follows k8s-plan §2 (shared_buffers 512 MB). Backups: data/prod/backup.yaml. HA and drains: README "Stateful data".
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata: {name: pg}
 spec:
   instances: 2
+  priorityClassName: nhabe-data
   imageName: ghcr.io/cloudnative-pg/postgresql:17 # pinned by digest with the app images once CI exists (K0)
   enableSuperuserAccess: true # pg-init and Vault's database engine (vault_admin's first password) log in as postgres
   bootstrap:
-    initdb: {database: unleash, owner: unleash, dataChecksums: true} # unleash reads its URL from the pg-app Secret CNPG makes
+    initdb: {database: unleash, owner: unleash, dataChecksums: true, localeCollate: en_US.utf8, localeCType: en_US.utf8} # unleash reads its URL from the pg-app Secret CNPG makes
   inheritedMetadata: {labels: {tier: data, app.kubernetes.io/part-of: nhabe}}
   managed:
     services:
       additional: [{selectorType: rw, serviceTemplate: {metadata: {name: postgres}}}] # the host every Vault template points at
-  affinity: {podAntiAffinityType: required}
+  affinity:
+    podAntiAffinityType: required
+    nodeAffinity: # the two 16 GB nodes (k8s-plan K5); node C only when one of them is gone
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - {weight: 100, preference: {matchExpressions: [{key: nhabe.io/size, operator: In, values: [large]}]}}
   storage: {size: 20Gi}
   resources:
     requests: {cpu: 250m, memory: 2Gi}
     limits: {memory: 2Gi}
   postgresql:
+    # A commit waits for the replica while it is up, so a failover loses none of those; with it gone, writes go on alone (K5).
+    synchronous: {method: any, number: 1, dataDurability: preferred}
     shared_preload_libraries: [pg_stat_statements]
     parameters:
       shared_buffers: 512MB
@@ -48,7 +55,7 @@ spec:
       securityContext: {runAsUser: 999, runAsGroup: 999} # the image's postgres user
       containers:
         - name: app
-          image: postgres:17
+          image: postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
           command: [sh, -ec, 'for f in /init/*; do case $f in *.sql) psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -f "$f" ;; *.sh) bash "$f" ;; esac; done']
           env:
             - {name: PGHOST, value: postgres}

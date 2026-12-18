@@ -1,0 +1,9 @@
+[Unit]
+Description=Nha Be etcd snapshot, encrypted with age
+After=kubelet.service
+
+[Service]
+Type=oneshot
+# Edit for the machine: the age public key (the private key stays off the cluster) and the checkout path.
+Environment=AGE_RECIPIENT=age1replace-me
+ExecStart=/opt/nhabe/infra/k8s/node/node.sh etcd-snapshot
