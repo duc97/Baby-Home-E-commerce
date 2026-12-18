@@ -96,6 +96,9 @@ setup() {
       username=vault_admin password=- \
       password_authentication=scram-sha-256
     v write -f database/rotate-root/postgres
+  else
+    # A service added after the first setup: the connection exists, so its allowed_roles must follow SERVICES.
+    v write database/config/postgres allowed_roles="${allowed%,}" >/dev/null
   fi
 
   for svc in "${SERVICES[@]}"; do
