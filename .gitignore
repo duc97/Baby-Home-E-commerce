@@ -106,3 +106,8 @@ Thumbs.db
 
 # B8.9 dev TLS material made by infra/scripts/kafka-tls.sh
 infra/kafka/tls/
+
+# AI assistant config (kept locally, not part of the project)
+CLAUDE.md
+AGENTS.md
+.claude/
